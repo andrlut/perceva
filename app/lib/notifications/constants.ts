@@ -124,6 +124,35 @@ export const MESSAGES_EN: MessageCatalog = {
   ],
 };
 
+/**
+ * "Carta pra 2027" (lib/letter.ts): the app comes back to the letter on four
+ * dates, one one-shot notification each, each with its OWN id so one can be
+ * re-armed or dropped without touching the others. Only armed for whoever
+ * kept a letter and has notifications on (useLetterReturns).
+ */
+export const LETTER_NOTIFICATION_PREFIX = 'perceva-letter-2027-';
+
+/** Route a tapped letter notification deep-links to. */
+export const LETTER_ROUTE = '/carta';
+
+export const LETTER_MESSAGES: Record<
+  NotificationLocale,
+  Record<'jan' | 'feb' | 'jul' | 'dec', NotificationMessage>
+> = {
+  'pt-BR': {
+    jan: { title: '2027 começou', body: 'Sua carta está guardada. O primeiro passo já está nas suas práticas.' },
+    feb: { title: 'Ainda é isso?', body: 'Um mês de 2027. Abra a sua carta e veja se os desejos continuam os mesmos.' },
+    jul: { title: 'Metade de 2027', body: 'Sua carta continua aqui. Vale reler o que você desejou.' },
+    dec: { title: 'Sua carta pra 2027', body: 'Hoje o lacre abre. Veja o que você desejou há um ano.' },
+  },
+  'en-US': {
+    jan: { title: '2027 is here', body: 'Your letter is kept. The first step is already in your practices.' },
+    feb: { title: 'Still what you want?', body: 'One month into 2027. Open your letter and see if the wishes still hold.' },
+    jul: { title: 'Halfway through 2027', body: 'Your letter is still here. Worth reading what you wished for.' },
+    dec: { title: 'Your letter to 2027', body: 'The seal opens today. See what you wished for a year ago.' },
+  },
+};
+
 /** Random pick — one per scheduling call, fixed at schedule time. */
 export function pickRandom<T>(arr: readonly T[]): T {
   return arr[Math.floor(Math.random() * arr.length)]!;

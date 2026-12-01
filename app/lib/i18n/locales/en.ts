@@ -468,7 +468,7 @@ const en = {
         spotlight: {
           title: 'Now showing',
           body: 'The gold card at the top shows what is worth opening now.',
-          ai: 'With a live partnership and a coupon still to take, it leads to Rewards, on the Partners page. While the Profile tab is still locked, it leads to the self-assessment, which is what opens it. After that it opens the Week in review, ready every Monday. In the account\'s first week, it opens Tutorial and videos.',
+          ai: 'During the year-end campaign, while the person has not kept the Letter to 2027, it leads to the letter. With a live partnership and a coupon still to take, it leads to Rewards, on the Partners page. While the Profile tab is still locked, it leads to the self-assessment, which is what opens it. After that it opens the Week in review, ready every Monday. In the account\'s first week, it opens Tutorial and videos.',
         },
         rewards: {
           title: 'Rewards',
@@ -479,6 +479,11 @@ const en = {
           title: 'Your AI',
           body: "The month's AI credits, or the invite to connect Claude, which is free.",
           ai: "Credits come with Premium: they renew on the 1st, do not roll over and pay for Tell your day. The Claude connector is free for everyone and reads the app's data. A tap opens the Your AI screen.",
+        },
+        letter: {
+          title: 'Letter to 2027',
+          body: 'The year-end campaign: three wishes for 2027 and the first step of each.',
+          ai: 'The card shows from December 20 to January 31. Whoever already kept a letter still sees the card after that, to read it again, call the witness or delete it. The tap opens the letter screen.',
         },
         together: {
           title: 'Together',
@@ -4108,6 +4113,181 @@ const en = {
         ai: {
           title: 'AI observations',
           body: 'On Premium, the AI reads the numbers, your mood notes and the life you want, and writes 3 observations and 1 practice for next week. It writes once a week and the text is kept for you only.',
+        },
+      },
+    },
+  },
+  /**
+   * Letter to 2027 — the year-end campaign (lib/letter.ts, app/carta.tsx).
+   * The dates are written here because they belong to the campaign.
+   */
+  letter: {
+    title: 'Letter to 2027',
+    stepA11y: 'Step {{n}} of {{total}}',
+    loadError: 'Could not load your letter.',
+    retry: 'Try again',
+    closed: {
+      title: 'The Letter to 2027 is closed',
+      body: 'It could be written until January 31, 2027.',
+    },
+    wishes: {
+      question: 'What do you want in 2027?',
+      hint: 'Up to three wishes, one per area. Start with "I want", not with "stop".',
+      placeholder1: 'I want the stamina to play with my kids',
+      placeholder2: 'I want to end the year with no card debt',
+      placeholder3: 'I want to see my parents every month',
+      inputA11y: 'Wish {{n}}',
+      needArea: 'Pick an area for this wish.',
+      needFirst: 'Write at least one wish.',
+      privacy: 'Only you read it. The wish text never goes on the card or to your witness.',
+      cta: 'Continue',
+    },
+    mic: {
+      startA11y: 'Speak wish {{n}}',
+      stopA11y: 'Stop listening',
+      listening: 'Listening. Tap the button to stop.',
+      permission: 'Allow the microphone for Perceva in your phone settings.',
+      unavailable: 'Dictation does not work on this phone. The keyboard microphone does the same.',
+      failed: 'Could not hear you just now. Try again.',
+    },
+    steps: {
+      question: 'The first step of each one',
+      hint: 'One practice per wish. It joins your Practices when you keep the letter.',
+      already: 'Already in your practices',
+      showAll: 'See all ({{count}})',
+      none: 'Not now',
+      saveError: 'Could not keep it. Check your connection and try again.',
+      cta: 'Keep the letter',
+    },
+    sealed: {
+      title: 'Kept until Dec 31, 2027',
+      sub: 'Only you read it, whenever you want. I will be back on:',
+      returns: {
+        feb: 'Feb 1',
+        jul: 'Jul 1',
+        dec: 'Dec 31, 2027',
+      },
+      notify: 'Turn on reminders for these dates',
+      witness: 'Call a witness',
+      card: 'See my card',
+      read: 'Read my letter',
+      hide: 'Hide my letter',
+      stepLine: 'First step: {{step}} · {{cadence}}',
+      rewrite: 'Rewrite',
+      erase: 'Delete my letter',
+    },
+    erase: {
+      title: 'Delete the letter?',
+      body: 'The wishes are deleted for good, every version. The practices you adopted stay.',
+      ok: 'Delete',
+      fail: 'Could not delete it just now. Try again.',
+    },
+    /** The invitation to the witness. Never carries a wish's text. */
+    share: {
+      withStep: {
+        one: 'I kept {{count}} wish for 2027 on Perceva, sealed until Dec 31, 2027.\nMy first step: {{step}} ({{cadence}}).\nWill you check on me on February 1?\n{{url}}',
+        other: 'I kept {{count}} wishes for 2027 on Perceva, sealed until Dec 31, 2027.\nMy first step: {{step}} ({{cadence}}).\nWill you check on me on February 1?\n{{url}}',
+      },
+      noStep: {
+        one: 'I kept {{count}} wish for 2027 on Perceva, sealed until Dec 31, 2027.\nWill you open it with me on February 1?\n{{url}}',
+        other: 'I kept {{count}} wishes for 2027 on Perceva, sealed until Dec 31, 2027.\nWill you open it with me on February 1?\n{{url}}',
+      },
+    },
+    /** The card for a screenshot. Areas and the first step only. */
+    card: {
+      title: {
+        one: 'I kept {{count}} wish',
+        other: 'I kept {{count}} wishes',
+      },
+      sealed: 'sealed until Dec 31, 2027',
+      stepLabel: 'My first step',
+      ask: 'Check on me in February?',
+    },
+    cardScreen: {
+      hint: 'Tap the card to leave only it on screen, then take a screenshot.',
+      invite: 'Send the invitation',
+      hideA11y: 'Leave only the card on screen',
+      showA11y: 'Show the buttons again',
+    },
+    /** The invitation on top of Practices. */
+    home: {
+      eyebrow: 'Year end',
+      title: 'Letter to 2027',
+      line: 'Three wishes and the first step of each. It takes 2 minutes.',
+      dismissA11y: 'Close the Letter to 2027 invitation',
+    },
+    /** The card's line on the Modules tab. */
+    hub: {
+      invite: 'Three wishes and a first step',
+      kept: 'Kept until Dec 31, 2027',
+    },
+    /** "Now showing" on the Modules tab. */
+    spotlight: {
+      title: 'Letter to 2027',
+      line: 'Keep three wishes and take the first step',
+    },
+    help: {
+      title: 'How the Letter to 2027 works',
+      a11y: 'How the Letter to 2027 works',
+      screenName: 'Letter to 2027',
+      purpose:
+        'It is where I keep up to three wishes for next year, pick the first step of each and call one person to follow along.',
+      examples: 'from the practices I already do',
+      items: {
+        wishes: {
+          title: 'Three wishes',
+          body: 'Write up to three things you want in 2027. Start with "I want".',
+          ai: 'Each wish takes up to 140 characters and one is enough to continue. Writing what the person wants to gain works better than what they want to stop doing. The wish text is private: it stays with the person and does not reach you through the connector, so do not ask to read it.',
+        },
+        areas: {
+          title: 'One area per wish',
+          body: 'Each wish sits in one of the six areas of your life, and each area is used once.',
+          ai: 'They are the app\'s six areas. The chosen area decides which practices show up on the next step. An area another wish already uses is dimmed.',
+        },
+        mic: {
+          title: 'Speak instead of typing',
+          body: 'The microphone next to the field writes what you say. It is free and the audio stays on the phone.',
+          ai: 'It is the phone\'s own speech recognition, with no AI and no credit. One tap starts it and another stops it. One wish is dictated at a time.',
+        },
+        step: {
+          title: 'The first step',
+          body: 'Each wish gets a practice from the catalog. It joins your Practices when you keep the letter.',
+          ai: 'The app suggests a practice from the wish\'s area. It can be swapped for another one of the same area, or set to Not now. A practice the person already has is not adopted again. After keeping, the chosen ones show up in Practices with the catalog\'s frequency, which can be changed there.',
+        },
+        seal: {
+          title: 'The seal',
+          body: 'The letter is kept until Dec 31, 2027. Only you read it.',
+          ai: 'The seal is symbolic: the person can read it again whenever they want. Anyone else only sees the areas and the first step, never the wish text.',
+        },
+        returns: {
+          title: 'The returns',
+          body: 'The app comes back to the letter on February 1, July 1 and December 31, 2027.',
+          ai: 'With notifications on, a reminder arrives on each date, and on January 1 too. Without them, the letter stays on the Letter to 2027 card of the Modules tab.',
+        },
+        witness: {
+          title: 'A witness',
+          body: 'Send the invitation to one person you respect. It carries a text with your first step and the link.',
+          ai: 'The button opens the phone\'s share sheet with a ready text: how many wishes were kept, the first step, and a request to check on February 1. The wish itself never goes along. The idea is one person, not a post.',
+        },
+        card: {
+          title: 'The card',
+          body: 'A story-shaped picture with the seal, the areas and the first step. Take a screenshot to send it.',
+          ai: 'Tapping the card hides the buttons so the screenshot comes out clean, and tapping again brings them back. The app does not produce the image file by itself yet.',
+        },
+        read: {
+          title: 'Read my letter',
+          body: 'Opens your wishes on screen, each with its area and first step.',
+          ai: 'It starts closed, so nobody reads over the shoulder. Tapping again hides it.',
+        },
+        rewrite: {
+          title: 'Rewrite',
+          body: 'The wishes can be changed until January 31, 2027.',
+          ai: 'Rewriting keeps a new version and holds the previous one in the history. Practices adopted before stay in Practices.',
+        },
+        delete: {
+          title: 'Delete',
+          body: 'Deletes the letter for good, every version.',
+          ai: 'Adopted practices are not deleted. After deleting, another letter can be written while the campaign is open.',
         },
       },
     },

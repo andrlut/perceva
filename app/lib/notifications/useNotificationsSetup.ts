@@ -1,9 +1,13 @@
+import type { QueryClient } from '@tanstack/react-query';
 import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { AppState, type AppStateStatus, Platform } from 'react-native';
 
+import { useYearLetter } from '@/lib/api/yearLetter';
+import { useSession } from '@/lib/auth';
 import { useT } from '@/lib/i18n';
+import { LETTER_ENABLED, LETTER_YEAR } from '@/lib/letter';
 import { useLoadedSettings, useSettingsStore } from '@/lib/settings';
 
 import type { NotificationLocale } from './constants';
@@ -42,12 +46,20 @@ let coldStartResponseConsumed = false;
  *
  * Call from RootLayout so it lives for the app's lifetime. No-op when
  * settings are still hydrating.
+ *
+ * RootLayout renders the QueryClientProvider itself, so this hook runs
+ * ABOVE it: the one query it reads takes the client as an argument.
  */
-export function useNotificationsSetup() {
+export function useNotificationsSetup(queryClient: QueryClient) {
   const { locale } = useT();
   const settings = useLoadedSettings();
   const settingsStatus = useSettingsStore((s) => s.status);
   const handlerInstalled = useRef(false);
+  // "Carta pra 2027": whoever kept a letter gets its returns armed with the
+  // rest. Read here so keeping or deleting the letter re-runs the setup.
+  const { isAuthenticated } = useSession();
+  const letter = useYearLetter(LETTER_YEAR, isAuthenticated && LETTER_ENABLED, queryClient);
+  const hasLetter = isAuthenticated && letter.data != null;
 
   // Map our app locale ('pt'/'en') to the OS-friendly variants the
   // notification module expects.
@@ -80,6 +92,7 @@ export function useNotificationsSetup() {
         weeklySummary: settings.weeklySummary,
         brief: { hour: settings.briefHour, minute: settings.briefMinute },
         dayEnd: { hour: settings.dayEndHour, minute: settings.dayEndMinute },
+        letterReturns: hasLetter,
       });
     })();
 
@@ -100,6 +113,7 @@ export function useNotificationsSetup() {
     settings.dayEndHour,
     settings.dayEndMinute,
     osLocale,
+    hasLetter,
   ]);
 
   // ── 3. AppState — foreground = register open + re-arm checkpoint ───

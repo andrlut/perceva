@@ -9,6 +9,7 @@ import {
   cancelAllNotifications,
   scheduleCheckpoint,
   scheduleDailyBrief,
+  scheduleLetterReturns,
   scheduleNightlyCheckin,
   scheduleWeeklySummary,
 } from './scheduler';
@@ -23,8 +24,10 @@ export {
   cancelAllNotifications,
   cancelCheckpoint,
   configureNotificationHandler,
+  cancelLetterReturns,
   scheduleCheckpoint,
   scheduleDailyBrief,
+  scheduleLetterReturns,
   scheduleNightlyCheckin,
   scheduleWeeklySummary,
 } from './scheduler';
@@ -43,6 +46,9 @@ export interface NotificationToggles {
   brief: { hour: number; minute: number };
   /** End-of-day check-in time, from AppSettings. */
   dayEnd: { hour: number; minute: number };
+  /** "Carta pra 2027": the person kept a letter, so its four returns are
+   *  armed (lib/letter.ts). Not a Settings toggle: it follows the letter. */
+  letterReturns?: boolean;
 }
 
 /**
@@ -85,6 +91,11 @@ export function setupNotifications(
     }
     if (toggles.weeklySummary) {
       await scheduleWeeklySummary(locale);
+    }
+    // In the same critical section as the rest: the clean slate above wiped
+    // the letter's returns too, so they are re-armed here or not at all.
+    if (toggles.letterReturns) {
+      await scheduleLetterReturns(locale);
     }
 
     await registerAppOpen();

@@ -38,7 +38,9 @@ import {
   usePartnerCampaignStatus,
 } from '@/lib/api/partners';
 import { useOwnedOneShotIds, useRewards } from '@/lib/api/rewards';
+import { useYearLetter } from '@/lib/api/yearLetter';
 import { useT } from '@/lib/i18n';
+import { LETTER_ENABLED, LETTER_YEAR, letterDoors } from '@/lib/letter';
 import { MODULE_REGISTRY, useModules, useSetModule, type ModuleKey } from '@/lib/modules';
 import {
   HUB_TOGETHER_CARD_ENABLED,
@@ -65,7 +67,8 @@ type Toast = { kind: 'on' | 'failed' | 'undoFailed'; key: ModuleKey };
  *
  *   Em cartaz        one wide gold card: what is worth opening now
  *                    (components/hub/spotlight.ts decides)
- *   Sempre com você  Recompensas, Sua IA and Juntos (coming)
+ *   Sempre com você  Recompensas, Sua IA, the year-end letter while its
+ *                    door is up (lib/letter.ts) and Juntos (coming)
  *   Seus módulos     one card per MODULE_REGISTRY key — the Premium modules
  *
  * A module card is a three-state control with one gesture, the tap:
@@ -124,6 +127,16 @@ function ModulesScreenContent() {
   // The month's grant only, like Sua IA's card: bought credits are apart.
   const aiCredits = readAiCredits(aiAccess.data);
 
+  // ── Carta pra 2027 ──────────────────────────────────────────────────────
+  // Which doors are up is the campaign's call; null while the letter query
+  // has not answered (no invitation is drawn on a guess).
+  const letter = useYearLetter(LETTER_YEAR, LETTER_ENABLED);
+  const hasLetter = letter.isSuccess ? letter.data != null : null;
+  const letterDoor = letterDoors(hasLetter);
+  // The invitation would lead "em cartaz" once the answer arrives: hold the
+  // card's place until then, so its content does not swap under the thumb.
+  const letterPending = letter.isLoading && letterDoors(false).invite;
+
   const [helpOpen, setHelpOpen] = useState(false);
   const guidePrompt = useModulesGuidePrompt();
   const [preview, setPreview] = useState<ModuleKey | null>(null);
@@ -162,6 +175,7 @@ function ModulesScreenContent() {
       ? Math.floor((Date.now() - new Date(createdAt).getTime()) / 86_400_000)
       : null;
   const spotlight = pickSpotlight({
+    letterInvite: letterDoor.invite,
     partnerName: pendingCoupons.partnerName,
     openCoupons,
     profileLocked,
@@ -181,6 +195,9 @@ function ModulesScreenContent() {
     tap();
     trackNav(spotlight.dest, 'hub_spotlight');
     switch (spotlight.id) {
+      case 'letter':
+        router.push({ pathname: '/carta', params: { source: 'hub_spotlight' } });
+        break;
       case 'partner':
         openPartnerCoupons();
         break;
@@ -262,6 +279,12 @@ function ModulesScreenContent() {
       rememberNavOrigin('rewards', 'modules');
       router.navigate('/(tabs)/rewards');
     }
+  };
+
+  const openLetter = () => {
+    tap();
+    trackNav('carta', 'hub');
+    router.push({ pathname: '/carta', params: { source: 'hub' } });
   };
 
   const openAi = () => {
@@ -375,6 +398,8 @@ function ModulesScreenContent() {
       character.refetch(),
       rewards.refetch(),
       aiAccess.refetch(),
+      // refetch() ignores `enabled`: guarded by the campaign's switch
+      LETTER_ENABLED ? letter.refetch() : null,
       rewardsLocked ? stats.refetch() : null,
       // invalidate (not refetch): respects the partner queries' `enabled`
       queryClient.invalidateQueries({ queryKey: partnerKeys.all }),
@@ -419,7 +444,7 @@ function ModulesScreenContent() {
               icon={spotlight.icon}
               title={t(spotlight.titleKey, spotlight.params)}
               line={t(spotlight.lineKey, spotlight.params)}
-              loading={couponsLoading}
+              loading={couponsLoading || letterPending}
               onPress={openSpotlight}
             />
 
@@ -441,6 +466,15 @@ function ModulesScreenContent() {
                   }
                   onPress={openAi}
                 />
+                {letterDoor.hubCard ? (
+                  <HubCard
+                    icon={hasLetter ? 'mail' : 'mail-outline'}
+                    tone="gold"
+                    name={t('letter.title')}
+                    line={t(hasLetter ? 'letter.hub.kept' : 'letter.hub.invite')}
+                    onPress={openLetter}
+                  />
+                ) : null}
                 {HUB_TOGETHER_CARD_ENABLED ? (
                   <HubCard
                     icon="people-outline"

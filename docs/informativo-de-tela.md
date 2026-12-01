@@ -56,6 +56,7 @@ O (i) do cabeçalho de cada tela é o **informativo**: ensina a mexer na tela. O
 | Recompensas | `components/guide/screens/RewardsGuide.tsx` | duas recompensas: resgatar, segurar, mirar |
 | Eu (rótulo da aba: Perfil) | `components/guide/screens/HeroGuide.tsx` | os três pilares mudando o hex, o 6/12 e os ícones das pontas |
 | Módulos | `components/guide/screens/ModulesGuide.tsx` | um cartão de módulo de verdade: o toque liga, e o aviso traz o Desfazer |
+| Carta pra 2027 | dentro de `app/carta.tsx` (lista `LETTER_GUIDE_ITEMS`) | sem caixa de teste: só os passos, como a Sua IA |
 
 Ajustes não tem informativo, de propósito.
 
