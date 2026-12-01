@@ -99,10 +99,18 @@ export function TodayHeader({
   // this row and the date keeps ~149px of a 360dp screen. "Segunda, 30 de
   // nov" needs ~225px, so even at the 80% floor it still cut the day number
   // ("Segunda, 3…"). There the weekday goes to its first three letters
-  // ("Seg, 30 de nov"), which fits once shrunk. From 392dp up the full date
-  // fits at 80%, and today's row (no pill) always did. Slicing is safe for
-  // both languages: every pt and en weekday abbreviates to its first three.
-  const shortWeekday = NAV_V2_ENABLED && onResetToday != null && width < 392;
+  // ("Seg, 30 de nov"), which fits once shrunk. Today's row (no pill) always
+  // fitted. Slicing is safe for both languages: every pt and en weekday
+  // abbreviates to its first three.
+  //
+  // Why 410: measured with the header's own font over every date from 2026
+  // to 2032, in both languages, at the 80% floor. The short form never cuts
+  // from 360dp up. The full form still cuts below 410: a few pt dates at
+  // 392/393 ("Domingo, 30 de mar") and the en "Wednesday, …" ones up to
+  // ~404 (the en "Today" pill is wider too). From 410 up nothing cuts. It
+  // is arithmetic, not a device test, and assumes the system font at its
+  // normal size.
+  const shortWeekday = NAV_V2_ENABLED && onResetToday != null && width < 410;
   const weekday = shortWeekday
     ? `${weekdayLabel.replace(/,$/, '').slice(0, 3)},`
     : weekdayLabel;
