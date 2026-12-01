@@ -3985,6 +3985,7 @@ const en = {
       too_long: 'Text too long. The limit is {{max}} characters.',
       empty_text: 'Say or type something first.',
       bad_date: 'Couldn\'t use that day just now. Check your phone\'s date and try again.',
+      past_unavailable: 'Telling past days isn\'t available right now. Try again later.',
       not_understood: 'Found nothing to log. Say the names of your practices and a mood from 1 to 5.',
       ai_failed: 'The AI failed just now. Try again.',
       not_configured: 'The AI isn\'t set up on the server yet.',

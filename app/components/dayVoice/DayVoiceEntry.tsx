@@ -14,7 +14,8 @@ import { tokens } from '@/theme';
  * (owner, 2026-11-25: "embutido no botão de marcar o humor"). `dateKey` is
  * the card's day: a past one opens the screen on it, so a forgotten day is
  * told instead of logged by hand (owner, 2026-11-30); a future one has no
- * door. Opens with `?autostart=1`, so with the native mic the phone is
+ * door. The card's day always goes in the route, so a card left open past
+ * midnight still tells its own day. Opens with `?autostart=1`, so with the native mic the phone is
  * already listening when the screen appears; after Registrar the person
  * lands back where they came from, with everything filled in to adjust.
  *
@@ -41,14 +42,14 @@ export function DayVoiceEntry({
 
   const today = todayDateKey();
   if (dateKey != null && dateKey > today) return null;
-  const pastDay = dateKey != null && dateKey < today ? dateKey : null;
+  const isPast = dateKey != null && dateKey < today;
 
   return (
     <Pressable
       onPress={() =>
         router.push({
           pathname: '/day-voice',
-          params: { autostart: '1', ...(pastDay ? { date: pastDay } : {}) },
+          params: { autostart: '1', ...(dateKey ? { date: dateKey } : {}) },
         })
       }
       style={({ pressed }) => [styles.field, style, pressed && { opacity: 0.75 }]}
@@ -60,7 +61,7 @@ export function DayVoiceEntry({
       </View>
       <View style={styles.body}>
         <Text style={styles.title} numberOfLines={1}>
-          {t(pastDay ? 'dayVoice.entryPast' : 'dayVoice.entry')}
+          {t(isPast ? 'dayVoice.entryPast' : 'dayVoice.entry')}
         </Text>
         <Text style={styles.hint} numberOfLines={1}>
           {t('dayVoice.entryHint')}

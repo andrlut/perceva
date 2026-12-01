@@ -2,6 +2,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { supabase } from '@/lib/supabase';
 
+import { noonOfDateKey } from '@/lib/time';
+
+import { endOfLocalDay } from './history';
 import { todayDateKey } from './mood';
 
 /**
@@ -36,7 +39,12 @@ export const aiKeys = {
 // 2 (18/11/2026): the text now covers the "Resumo da semana" — the week's
 // numbers, mood notes and redeemed rewards go to the model, and the AI's
 // observations are kept for the person (migration 20261118000005).
-export const AI_CONSENT_VERSION = 2;
+// 3 (30/11/2026): "Conte seu dia" reads any day the person tells, not only
+// today, and the text now names that day's note. The server still REQUIRES 2
+// on purpose: the only acceptance of 2 on file was the owner's, who asked for
+// this. New acceptances record 3, so each row says which text was read. Raise
+// the server's `consent_version` to 3 if anyone else shows up with 2.
+export const AI_CONSENT_VERSION = 3;
 
 export interface AiAccess {
   enabled: boolean;
@@ -100,6 +108,8 @@ export type DayVoiceFailure =
   | 'too_long'
   | 'empty_text'
   | 'bad_date'
+  /** Local only: the server ignored the past day (an older deploy). */
+  | 'past_unavailable'
   | 'not_understood'
   | 'ai_failed'
   | 'not_configured'
@@ -151,7 +161,14 @@ export function useDayVoiceDraft() {
           action: 'day_voice',
           text: params.text,
           today,
-          ...(isPast ? { date: params.date } : {}),
+          ...(isPast
+            ? {
+                date: params.date,
+                // The Home's cut for "this practice already existed that day"
+                // (useDayDetail), in this phone's timezone.
+                day_end: endOfLocalDay(noonOfDateKey(params.date)).toISOString(),
+              }
+            : {}),
           locale: params.locale === 'en' ? 'en' : 'pt',
         },
       });
@@ -160,7 +177,7 @@ export function useDayVoiceDraft() {
       // A server that doesn't know `date` (an older deploy) would draft TODAY:
       // refuse it rather than log a past day's account on the wrong day.
       if (res.ok && isPast && res.draft.date !== params.date) {
-        return { ok: false, reason: 'bad_date' };
+        return { ok: false, reason: 'past_unavailable' };
       }
       return res;
     },

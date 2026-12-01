@@ -1,10 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  AppState,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -33,6 +35,7 @@ import {
   type DayVoiceDraft,
   type DayVoiceFailure,
 } from '@/lib/api/ai';
+import { closeTasksOnDay } from '@/lib/api/history';
 import {
   dayFromParam,
   todayDateKey,
@@ -62,7 +65,8 @@ import { tokens } from '@/theme';
  * = today. A past day (one the person forgot to log) shows its date under
  * the title, the AI reads that day's practices, and every line is written
  * on it, the completions at noon like the rest of the retro logging. The day
- * is fixed when the screen opens, so midnight never moves what is being told.
+ * is fixed when the screen opens, so midnight never moves what is being told
+ * (only an empty box opened on "today" follows the new day on resume).
  *
  * Registrar uses the hooks the Home already uses, so the Home's Desfazer
  * undoes any line: useCompleteTask (complete_task), useSkipTasksBulk
@@ -131,6 +135,7 @@ function noteStamp(now: Date, isPast: boolean, locale: string): string {
 export default function DayVoiceScreen() {
   const { t, locale } = useT();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const params = useLocalSearchParams<{ autostart?: string; date?: string }>();
   const keyboardHeight = useKeyboardHeight();
   const access = useAiAccess();
@@ -148,7 +153,7 @@ export default function DayVoiceScreen() {
   const [remark, setRemark] = useState<string | null>(null);
   const [requestId, setRequestId] = useState<string | null>(null);
   const [proposedLines, setProposedLines] = useState(0);
-  const [dayKey] = useState(() => dayFromParam(params.date));
+  const [dayKey, setDayKey] = useState(() => dayFromParam(params.date));
   const isPastDay = dayKey < todayDateKey();
   const [draftDate, setDraftDate] = useState(dayKey);
   const [mood, setMood] = useState<MoodLine>(EMPTY_MOOD);
@@ -164,6 +169,23 @@ export default function DayVoiceScreen() {
   const textRef = useRef('');
   textRef.current = text;
   const autostarted = useRef(false);
+
+  // Back from the background, maybe on another day. With nothing told yet and
+  // no day named by the card, the box is about the new today; otherwise the
+  // day stays, and the re-render shows its date under the title.
+  const [, rerender] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') return;
+      if (!params.date && !textRef.current.trim()) {
+        const today = todayDateKey();
+        setDayKey(today);
+        setDraftDate(today);
+      }
+      rerender();
+    });
+    return () => sub.remove();
+  }, [params.date]);
 
   const dayMood = useMoodForDay(draftDate);
   const existingMood: MoodLog | null = dayMood.data ?? null;
@@ -407,6 +429,8 @@ export default function DayVoiceScreen() {
         failed.push(t('dayVoice.moodRowShort'));
       }
     }
+
+    if (isPast && saved.size) await closeTasksOnDay(queryClient, draftDate, saved);
 
     if (requestId) {
       const unchecked =

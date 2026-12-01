@@ -116,6 +116,7 @@ async function loadDay(
   db: SupabaseClient,
   day: string,
   today: string,
+  dayEnd: number,
   locale: 'pt' | 'en',
 ): Promise<{ ctx: DayCtx; tags: TagCatalogEntry[] }> {
   const [tasksRes, compRes, skipRes, moodRes, tagRes] = await Promise.all([
@@ -147,7 +148,9 @@ async function loadDay(
     const isSkipped = skipped.has(id);
     // A practice created after a past day was never open on it: it can be
     // marked done there, not skipped (the Home's `laterTasks`).
-    const existed = day === today || localDate(new Date(t.created_at as string)) <= day;
+    const createdAt = new Date(t.created_at as string);
+    const existed = day === today ||
+      (Number.isFinite(dayEnd) ? createdAt.getTime() <= dayEnd : localDate(createdAt) <= day);
     const open = existed && !isDone && !isSkipped && isScheduledOn(parseRecurrence(t.recurrence), day);
     return { id, title: t.title as string, icon: (t.icon as string | null) ?? null, open, done: isDone, skipped: isSkipped };
   });
@@ -229,7 +232,7 @@ Deno.serve(async (req) => {
   if (whoErr || !who?.user) return json(401, { ok: false, reason: 'unauthorized' });
   const uid = who.user.id;
 
-  let body: { action?: unknown; text?: unknown; today?: unknown; date?: unknown; locale?: unknown };
+  let body: { action?: unknown; text?: unknown; today?: unknown; date?: unknown; day_end?: unknown; locale?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -261,6 +264,9 @@ Deno.serve(async (req) => {
   // for another day — the app writes the draft on the day it asked for.
   const day = body.date ?? today;
   if (!isDateKey(day) || day > today) return json(200, { ok: false, reason: 'bad_date' });
+  // When that day ended on the phone (its timezone, not ours). It only says
+  // which of the person's own practices already existed on a past day.
+  const dayEnd = typeof body.day_end === 'string' ? Date.parse(body.day_end) : NaN;
 
   if (!ANTHROPIC_API_KEY) return json(200, { ok: false, reason: 'not_configured' });
 
@@ -329,7 +335,7 @@ Deno.serve(async (req) => {
 
   try {
     const [{ ctx, tags }, profile] = await Promise.all([
-      loadDay(db, day, today, locale),
+      loadDay(db, day, today, dayEnd, locale),
       loadProfile(db, uid, locale),
     ]);
 

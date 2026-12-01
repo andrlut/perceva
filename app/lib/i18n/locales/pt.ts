@@ -4018,6 +4018,7 @@ const pt: Translations = {
       too_long: 'Texto longo demais. O máximo é {{max}} caracteres.',
       empty_text: 'Fale ou escreva algo primeiro.',
       bad_date: 'Não deu pra contar esse dia agora. Confira a data do celular e tente de novo.',
+      past_unavailable: 'Contar dias passados não está disponível agora. Tente mais tarde.',
       not_understood: 'Não achei o que registrar. Diga o nome das práticas e um humor de 1 a 5.',
       ai_failed: 'A IA falhou agora. Tente de novo.',
       not_configured: 'A IA ainda não foi configurada no servidor.',

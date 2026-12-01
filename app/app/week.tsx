@@ -290,7 +290,7 @@ function AiCard({ s, start }: { s: WeekSummary; start: string }) {
     );
   } else if (access.data.consent === false || failure === 'no_consent') {
     // The consent lives on the "Conte seu dia" screen (AiConsent); its text
-    // covers this card too (consent_version 2).
+    // covers this card too (since version 2 of the text).
     body = (
       <>
         <Muted>{t('weekSummary.aiNoConsent')}</Muted>
