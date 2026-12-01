@@ -99,6 +99,8 @@ export type WeekInsightFailure =
   | 'premium_required'
   | 'too_old'
   | 'empty_week'
+  /** Already written once and then deleted: never written again (#607). */
+  | 'week_done'
   | 'no_consent'
   | 'not_allowed'
   | 'disabled'
@@ -119,6 +121,7 @@ export const weekSummaryKeys = {
   all: ['weekSummary'] as const,
   summary: (start: string) => [...weekSummaryKeys.all, 'summary', start] as const,
   insight: (start: string) => [...weekSummaryKeys.all, 'insight', start] as const,
+  written: (start: string) => [...weekSummaryKeys.all, 'written', start] as const,
 };
 
 // ─── Dates ───────────────────────────────────────────────────────────────────
@@ -187,6 +190,51 @@ export function useWeekInsight(start: string, enabled: boolean) {
         .limit(1);
       if (error) throw error;
       return (data?.[0] as WeekInsight | undefined) ?? null;
+    },
+  });
+}
+
+/**
+ * Was this week already written? The server writes a week once and locks it
+ * in the credits ledger (perceva-ai/week.ts, `week_done`), which the person
+ * can read but not delete. Asked only when there are no observations: a
+ * locked week without them is one the person deleted, so the card says so
+ * instead of offering (or auto-running) a request the server would refuse.
+ * The server stays the lock; a failed read here just falls back to it.
+ */
+export function useWeekWritten(start: string, enabled: boolean) {
+  return useQuery({
+    queryKey: weekSummaryKeys.written(start),
+    enabled,
+    queryFn: async (): Promise<boolean> => {
+      const { data, error } = await supabase
+        .from('ai_credit_ledger')
+        .select('id')
+        .eq('kind', 'usage')
+        .eq('feature', 'week')
+        .eq('status', 'ok')
+        .like('ref', `week:${start}:%`)
+        .limit(1);
+      if (error) throw error;
+      return (data ?? []).length > 0;
+    },
+  });
+}
+
+/** Deletes the week's observations (RLS: own rows only). The numbers of the
+ *  week are not touched, and the ledger keeps the week locked. */
+export function useDeleteWeekInsight() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (start: string): Promise<void> => {
+      const { error } = await supabase.from('week_insight').delete().eq('week_start', start);
+      if (error) throw error;
+    },
+    onSuccess: async (_data, start) => {
+      // A `false` read before the week was written would offer (or auto-run)
+      // a new request: forget it, so the card asks the ledger again.
+      await qc.resetQueries({ queryKey: weekSummaryKeys.written(start) });
+      qc.setQueryData(weekSummaryKeys.insight(start), null);
     },
   });
 }

@@ -32,9 +32,10 @@ export const aiKeys = {
 
 /**
  * The consent text version this build shows (components/dayVoice/AiConsent).
- * Bump it together with a material change of that text AND the server's
- * `consent_version` (app_config `ai`): whoever accepted an older text sees the
- * screen again.
+ * Bump it with every material change of that text. The server's
+ * `consent_version` (app_config `ai`) is the version it REQUIRES; raising it
+ * is a later, separate step (order below), and then whoever accepted an older
+ * text sees the screen again.
  */
 // 2 (18/11/2026): the text now covers the "Resumo da semana" — the week's
 // numbers, mood notes and redeemed rewards go to the model, and the AI's
@@ -42,9 +43,18 @@ export const aiKeys = {
 // 3 (30/11/2026): "Conte seu dia" reads any day the person tells, not only
 // today, and the text now names that day's note. The server still REQUIRES 2
 // on purpose: the only acceptance of 2 on file was the owner's, who asked for
-// this. New acceptances record 3, so each row says which text was read. Raise
-// the server's `consent_version` to 3 if anyone else shows up with 2.
-export const AI_CONSENT_VERSION = 3;
+// this.
+// 4 (01/12/2026): the text now lists what each feature really sends (the
+// practice names and mood tags of the week were missing), says the phone's
+// voice service may send the audio to its own servers, and says what is kept
+// at Perceva and at Anthropic (up to 30 days).
+//
+// PUBLISHING ORDER for any bump: 1) promote the app with the new text to
+// production; 2) wait until the builds in use have it; 3) only then raise
+// `consent_version` in app_config `ai`. The other way round,
+// ai_consent_grant refuses the old text (`outdated`) and nobody on the
+// current app can accept. Each acceptance records the version that was read.
+export const AI_CONSENT_VERSION = 4;
 
 export interface AiAccess {
   enabled: boolean;

@@ -34,9 +34,11 @@ import {
   lastClosedWeek,
   mondayOf,
   shiftWeek,
+  useDeleteWeekInsight,
   useGenerateWeekInsight,
   useWeekInsight,
   useWeekSummary,
+  useWeekWritten,
   type WeekInsight,
   type WeekInsightFailure,
   type WeekSummary,
@@ -44,6 +46,7 @@ import {
 import { useT } from '@/lib/i18n';
 import { useMetaLookup } from '@/lib/i18n/meta';
 import { useIsPremium } from '@/lib/premium';
+import { confirmAction, showInfo } from '@/lib/util/confirm';
 import { tokens } from '@/theme';
 
 /**
@@ -188,6 +191,7 @@ export default function WeekScreen() {
               ['days', 'checkmark-circle-outline'],
               ['rewards', 'hourglass-outline'],
               ['ai', 'sparkles-outline'],
+              ['delete', 'trash-outline'],
             ] as const
           ).map(([key, icon]) => (
             <GuideStep
@@ -212,8 +216,18 @@ function AiCard({ s, start }: { s: WeekSummary; start: string }) {
   const { t, locale } = useT();
   const isPremium = useIsPremium();
   const access = useAiAccess();
-  const insight = useWeekInsight(start, isPremium);
+  // For everyone: observations written while Premium stay readable, and
+  // deletable, after it ends (the server also returns them before its
+  // Premium check).
+  const insight = useWeekInsight(start, true);
   const gen = useGenerateWeekInsight();
+  const del = useDeleteWeekInsight();
+  // Without observations, the ledger says whether this week was already
+  // written (and deleted): the server never writes a week twice.
+  const written = useWeekWritten(
+    start,
+    isPremium && s.week.complete && insight.isSuccess && insight.data === null,
+  );
   const [failures, setFailures] = useState<Record<string, WeekInsightFailure>>({});
   const autoTried = useRef(new Set<string>());
 
@@ -244,6 +258,7 @@ function AiCard({ s, start }: { s: WeekSummary; start: string }) {
     (creditCost(access.data, 'week') ?? 0) === 0 &&
     insight.isSuccess &&
     insight.data === null &&
+    written.data === false &&
     start === lastClosedWeek() &&
     !gen.isPending &&
     !autoTried.current.has(start);
@@ -255,7 +270,7 @@ function AiCard({ s, start }: { s: WeekSummary; start: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shouldAuto, start]);
 
-  if (!isPremium) {
+  if (!isPremium && !insight.data) {
     return (
       <View style={[styles.aiCard, styles.aiLocked]}>
         <View style={styles.aiHead}>
@@ -269,16 +284,45 @@ function AiCard({ s, start }: { s: WeekSummary; start: string }) {
     );
   }
 
+  const confirmDelete = async () => {
+    const ok = await confirmAction(t('weekSummary.aiDeleteTitle'), t('weekSummary.aiDeleteBody'), {
+      okText: t('weekSummary.aiDelete'),
+      cancelText: t('common.cancel'),
+      destructive: true,
+    });
+    if (!ok) return;
+    del.mutate(start, {
+      onError: () => showInfo(t('weekSummary.aiDeleteFailTitle'), t('weekSummary.aiDeleteFailBody')),
+    });
+  };
+
   const failure = failures[start];
   const generating = gen.isPending && gen.variables?.start === start;
 
   let body: React.ReactNode;
   if (insight.data) {
-    body = <InsightBody insight={insight.data} />;
+    body = (
+      <>
+        <InsightBody insight={insight.data} />
+        <View style={styles.aiActions}>
+          <AiAction
+            icon="trash-outline"
+            label={t('weekSummary.aiDelete')}
+            a11y={t('weekSummary.aiDeleteTitle')}
+            onPress={confirmDelete}
+            disabled={del.isPending}
+          />
+        </View>
+      </>
+    );
   } else if (!s.week.complete) {
     body = <Muted>{t('weekSummary.aiWeekOpen')}</Muted>;
-  } else if (insight.isLoading || access.isLoading) {
+  } else if (insight.isLoading || written.isLoading || access.isLoading) {
     body = <ActivityIndicator color={tokens.semantic.coin} />;
+  } else if (written.data === true || failure === 'week_done') {
+    // Before the access and consent checks: turning the AI back on would not
+    // bring this week's observations back.
+    body = <Muted>{t('weekSummary.aiWeekDone')}</Muted>;
   } else if (access.data?.enabled !== true) {
     body = <Muted>{t('weekSummary.aiSoon')}</Muted>;
   } else if (generating) {
@@ -363,6 +407,35 @@ function InsightBody({ insight }: { insight: WeekInsight }) {
         </View>
       )}
     </View>
+  );
+}
+
+/** A quiet action at the foot of the AI card; siblings share this anatomy. */
+function AiAction({
+  icon,
+  label,
+  a11y,
+  onPress,
+  disabled,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  a11y: string;
+  onPress: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      style={({ pressed }) => [styles.aiAction, (pressed || disabled) && { opacity: 0.6 }]}
+      accessibilityRole="button"
+      accessibilityLabel={a11y}
+      accessibilityState={{ disabled: !!disabled }}
+    >
+      <Ionicons name={icon} size={16} color={tokens.text.mid} />
+      <Text style={styles.aiActionText}>{label}</Text>
+    </Pressable>
   );
 }
 
@@ -492,6 +565,15 @@ const styles = StyleSheet.create({
     borderRadius: tokens.radius.pill,
   },
   dimChipText: { fontFamily: 'Manrope_800ExtraBold', fontSize: 11.5 },
+  aiActions: {
+    flexDirection: 'row',
+    gap: tokens.space[4],
+    paddingTop: tokens.space[1],
+    borderTopWidth: 1,
+    borderTopColor: tokens.border.divider,
+  },
+  aiAction: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  aiActionText: { fontFamily: 'Manrope_700Bold', fontSize: 13, color: tokens.text.mid },
   goldBtn: {
     alignSelf: 'flex-start',
     paddingHorizontal: 18,
