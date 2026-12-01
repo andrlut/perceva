@@ -7,18 +7,8 @@
 // reading profile.subscription_tier exactly as before (P1 architecture
 // unchanged — RevenueCat just becomes who maintains the flag).
 //
-// Event → action:
-//   INITIAL_PURCHASE / RENEWAL / UNCANCELLATION / PRODUCT_CHANGE /
-//   NON_RENEWING_PURCHASE / SUBSCRIPTION_EXTENDED
-//       → tier = 'premium', premium_source = 'revenuecat'
-//   EXPIRATION
-//       → tier = 'free', ONLY where premium_source = 'revenuecat'
-//         (CANCELLATION is deliberately a no-op: it means auto-renew was
-//          turned off — access legally continues until EXPIRATION fires.)
-//   TRANSFER
-//       → revoke every transferred_from id (revenuecat-owned rows only),
-//         grant every transferred_to id.
-//   anything else → acknowledged and ignored (200, so RC stops retrying).
+// Only HTTP and auth live here. What each event does, and who may overwrite
+// whom: logic.ts. The writes: store.ts.
 //
 // Identity: the app calls Purchases.logIn(auth.uid) after login, so
 // app_user_id is the Supabase user UUID. Anonymous RC ids
@@ -32,46 +22,23 @@
 //     value" must exactly match the RC_WEBHOOK_SECRET function secret.
 //   - The trigger lock_subscription_tier only blocks 'authenticated'/'anon'
 //     roles; this function's service_role writes pass through by design.
-//   - Never revoke premium_source='manual' rows — those are Studio grants.
 // ============================================================================
 
-import { createClient } from 'jsr:@supabase/supabase-js@2';
+import { createClient } from '@supabase/supabase-js';
+
 import { secretKey } from '../_shared/keys.ts';
+import { handleEvent, type RcEvent } from './logic.ts';
+import { supabaseStore } from './store.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SUPABASE_SECRET_KEY = secretKey();
 const RC_WEBHOOK_SECRET = Deno.env.get('RC_WEBHOOK_SECRET')!;
-
-const GRANT_EVENTS = new Set([
-  'INITIAL_PURCHASE',
-  'RENEWAL',
-  'UNCANCELLATION',
-  'PRODUCT_CHANGE',
-  'NON_RENEWING_PURCHASE',
-  'SUBSCRIPTION_EXTENDED',
-]);
-
-const UUID_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function json(body: unknown, status: number): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: { 'Content-Type': 'application/json' },
   });
-}
-
-/** First Supabase-UUID-shaped id among the ids RC knows for this user. */
-function resolveUid(event: Record<string, unknown>): string | null {
-  const candidates = [
-    event.app_user_id,
-    event.original_app_user_id,
-    ...(Array.isArray(event.aliases) ? event.aliases : []),
-  ];
-  for (const c of candidates) {
-    if (typeof c === 'string' && UUID_RE.test(c)) return c;
-  }
-  return null;
 }
 
 Deno.serve(async (req) => {
@@ -85,7 +52,7 @@ Deno.serve(async (req) => {
     return json({ error: 'unauthorized' }, 401);
   }
 
-  let event: Record<string, unknown>;
+  let event: RcEvent;
   try {
     const body = await req.json();
     event = body?.event ?? {};
@@ -93,69 +60,12 @@ Deno.serve(async (req) => {
     return json({ error: 'bad_json' }, 400);
   }
 
-  const type = String(event.type ?? '');
   const admin = createClient(SUPABASE_URL, SUPABASE_SECRET_KEY, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  // Guard on the entitlement when the event carries one — a future non-premium
-  // entitlement must not flip the premium flag.
-  const entitlements = Array.isArray(event.entitlement_ids)
-    ? (event.entitlement_ids as string[])
-    : null;
-  if (entitlements && !entitlements.includes('premium')) {
-    return json({ ok: true, ignored: 'other_entitlement' }, 200);
-  }
-
-  const grant = async (uid: string) => {
-    const { error } = await admin
-      .from('profile')
-      .update({ subscription_tier: 'premium', premium_source: 'revenuecat' })
-      .eq('id', uid);
-    if (error) throw new Error(`grant ${uid}: ${error.message}`);
-  };
-
-  const revoke = async (uid: string) => {
-    const { error } = await admin
-      .from('profile')
-      .update({ subscription_tier: 'free' })
-      .eq('id', uid)
-      .eq('premium_source', 'revenuecat');
-    if (error) throw new Error(`revoke ${uid}: ${error.message}`);
-  };
-
   try {
-    if (type === 'TRANSFER') {
-      // Entitlement moved between accounts (e.g. same store account, new
-      // Perceva login). RC sends both sides as arrays of app_user_ids.
-      const from = (Array.isArray(event.transferred_from) ? event.transferred_from : [])
-        .filter((id): id is string => typeof id === 'string' && UUID_RE.test(id));
-      const to = (Array.isArray(event.transferred_to) ? event.transferred_to : [])
-        .filter((id): id is string => typeof id === 'string' && UUID_RE.test(id));
-      for (const uid of from) await revoke(uid);
-      for (const uid of to) await grant(uid);
-      return json({ ok: true, transferred: { from, to } }, 200);
-    }
-
-    const uid = resolveUid(event);
-    if (!uid) {
-      // Anonymous purchase — nothing to write yet; RC re-notifies after logIn.
-      console.log(`no uuid app_user_id for event ${type}; acknowledged`);
-      return json({ ok: true, ignored: 'anonymous_user' }, 200);
-    }
-
-    if (GRANT_EVENTS.has(type)) {
-      await grant(uid);
-      return json({ ok: true, action: 'granted', uid }, 200);
-    }
-
-    if (type === 'EXPIRATION') {
-      await revoke(uid);
-      return json({ ok: true, action: 'revoked', uid }, 200);
-    }
-
-    // CANCELLATION, BILLING_ISSUE, TEST, etc. — acknowledged, no state change.
-    return json({ ok: true, ignored: type }, 200);
+    return json(await handleEvent(event, supabaseStore(admin)), 200);
   } catch (err) {
     // Non-200 → RevenueCat retries with backoff, which is what we want for
     // transient DB errors.
