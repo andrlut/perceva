@@ -3967,6 +3967,7 @@ const pt: Translations = {
   dayVoice: {
     title: 'Conte seu dia',
     entry: 'Conte como foi seu dia',
+    entryPast: 'Conte como foi esse dia',
     entryHint: 'Fale, e a IA preenche tudo pra você conferir',
     entryA11y: 'Contar o dia por voz',
     placeholder: 'Toque no microfone do teclado e fale: o que você fez, o que não fez e um humor de 1 a 5.',
@@ -3988,7 +3989,7 @@ const pt: Translations = {
     quotaMonth: 'Restam {{left}} de {{total}} créditos este mês',
     cardEyebrow: 'A IA entendeu',
     moodRow: 'Humor {{value}} · {{label}}',
-    moodKeep: 'Humor de hoje mantido · {{label}}',
+    moodKeep: 'Humor do dia mantido · {{label}}',
     moodPick: 'Humor: toque num rosto',
     moodRowShort: 'humor',
     moodChangeA11y: 'Mudar o humor',
@@ -3997,7 +3998,7 @@ const pt: Translations = {
     noteEditA11y: 'Editar a nota',
     noteStamp: 'por voz',
     completeRow: 'Concluir',
-    skipRow: 'Pular hoje',
+    skipRow: 'Pular',
     tapToChange: 'toque pra mudar',
     edit: 'Editar',
     register: 'Registrar',
@@ -4016,6 +4017,7 @@ const pt: Translations = {
       budget: 'A IA está descansando até amanhã.',
       too_long: 'Texto longo demais. O máximo é {{max}} caracteres.',
       empty_text: 'Fale ou escreva algo primeiro.',
+      bad_date: 'Não deu pra contar esse dia agora. Confira a data do celular e tente de novo.',
       not_understood: 'Não achei o que registrar. Diga o nome das práticas e um humor de 1 a 5.',
       ai_failed: 'A IA falhou agora. Tente de novo.',
       not_configured: 'A IA ainda não foi configurada no servidor.',
@@ -4039,15 +4041,20 @@ const pt: Translations = {
           body: 'Toque no microfone do teclado (ou no botão de microfone) e conte o dia. Quem transcreve é o celular; o áudio não vem pro Perceva.',
           ai: 'A transcrição é do reconhecedor do próprio celular (Gboard ou ditado do iPhone). Só o texto vai pra IA, e ele não fica guardado. Também dá pra escrever direto na caixa.',
         },
+        days: {
+          title: 'Esqueceu um dia?',
+          body: 'Vá até o dia, na aba Práticas ou no calendário, e toque em "Conte como foi esse dia".',
+          ai: 'Vale pra qualquer dia passado. A data aparece embaixo do título da tela, e o humor, a nota e as práticas são registrados naquele dia. É um dia por vez: prática que eu disser que fiz em outro dia fica de fora. Cada envio gasta 1 crédito, como no dia de hoje.',
+        },
         practices: {
           title: 'Diga o nome das práticas',
           body: '"Fiz academia e meditei." A IA acha cada uma entre as suas, pelo sentido.',
-          ai: 'Ela só propõe práticas que existem na minha lista: as abertas hoje e as outras ativas. Prática já feita hoje não entra de novo. Se eu citar algo que não é prática minha, ela avisa numa frase embaixo do cartão.',
+          ai: 'Ela só propõe práticas que existem na minha lista: as abertas no dia e as outras ativas. Prática já feita no dia não entra de novo. Se eu citar algo que não é prática minha, ela avisa numa frase embaixo do cartão.',
         },
         skips: {
           title: 'Diga também o que não fez',
-          body: '"Não corri hoje" vira pular a prática hoje.',
-          ai: 'Pular só vale pra prática aberta hoje e não gasta nada. O que eu não citar fica como está, aberto na tela Hoje.',
+          body: '"Não corri" vira pular a prática naquele dia.',
+          ai: 'Pular só vale pra prática aberta no dia e não gasta nada. O que eu não citar fica como está, aberto no dia.',
         },
         mood: {
           title: 'Dê um humor de 1 a 5',
@@ -4066,8 +4073,8 @@ const pt: Translations = {
         },
         register: {
           title: 'Registrar',
-          body: 'Salva tudo de uma vez. Pra desfazer, use a lista de feitas da tela Hoje, como sempre.',
-          ai: 'Concluir dá XP e moedas como o check da prática. Desfazer devolve. O humor e a nota podem ser mudados no check-in de humor.',
+          body: 'Salva tudo de uma vez. Pra desfazer, use a lista de feitas do dia, como sempre.',
+          ai: 'Concluir dá XP e moedas como o check da prática. Num dia passado, a conclusão fica ao meio-dia daquele dia. Desfazer devolve. O humor e a nota podem ser mudados no check-in de humor.',
         },
         edit: {
           title: 'Editar',
@@ -4076,8 +4083,8 @@ const pt: Translations = {
         },
         privacy: {
           title: 'O que vai pra IA',
-          body: 'O que você contar e o contexto de hoje vão pro Claude. Nada do que você disse fica guardado.',
-          ai: 'A IA é o Claude, da Anthropic. Vão o texto, as práticas, o humor e as tags de hoje, e também o meu "Sobre você" e "A vida que eu quero", se eu preenchi. O Perceva guarda só números (quantos pedidos e o custo), e a Anthropic não usa o texto pra treinar a IA. Desligo em Ajustes › Sua IA; aí a IA para até eu aceitar de novo.',
+          body: 'O que você contar e o contexto do dia vão pro Claude. Nada do que você disse fica guardado.',
+          ai: 'A IA é o Claude, da Anthropic. Vão o texto e, do dia que eu contar, as práticas, o humor, as tags e a nota, e também o meu "Sobre você" e "A vida que eu quero", se eu preenchi. O Perceva guarda só números (quantos pedidos e o custo), e a Anthropic não usa o texto pra treinar a IA. Desligo em Ajustes › Sua IA; aí a IA para até eu aceitar de novo.',
         },
         limit: {
           title: 'Créditos',
@@ -4092,7 +4099,7 @@ const pt: Translations = {
       sendsTitle: 'O que vai para o Claude',
       sendsSub: 'A IA da Anthropic, nos EUA, só pra montar o rascunho do dia e as observações da semana.',
       sendsSpeech: 'O que você falar ou escrever aqui',
-      sendsDay: 'Suas práticas, o humor e as tags de hoje',
+      sendsDay: 'As práticas, o humor, as tags e a nota do dia que você contar',
       sendsWeek: 'No Resumo da semana (Premium): os números, as anotações do humor e as recompensas da semana',
       sendsProfile: 'Seu "Sobre você" e "A vida que eu quero", se preenchidos',
       keepsTitle: 'O que fica guardado',

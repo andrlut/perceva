@@ -3,14 +3,18 @@ import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { useAiAccess } from '@/lib/api/ai';
+import { todayDateKey } from '@/lib/api/mood';
 import { useT } from '@/lib/i18n';
 import { tokens } from '@/theme';
 
 /**
- * The door into "Conte seu dia" (/day-voice). Lives in today's mood card on
- * the Home and on top of the mood check-in — marking the mood is where
- * telling the day belongs (owner, 2026-11-25: "embutido no botão de marcar o
- * humor"). Opens with `?autostart=1`, so with the native mic the phone is
+ * The door into "Conte seu dia" (/day-voice). Lives in the mood card of any
+ * day (the Home, past days included, and the calendar's day panel) and on top
+ * of the mood check-in — marking the mood is where telling the day belongs
+ * (owner, 2026-11-25: "embutido no botão de marcar o humor"). `dateKey` is
+ * the card's day: a past one opens the screen on it, so a forgotten day is
+ * told instead of logged by hand (owner, 2026-11-30); a future one has no
+ * door. Opens with `?autostart=1`, so with the native mic the phone is
  * already listening when the screen appears; after Registrar the person
  * lands back where they came from, with everything filled in to adjust.
  *
@@ -21,16 +25,32 @@ import { tokens } from '@/theme';
  * makes it go. (A separate module switch in Ajustes › Módulos, 2026-11-25,
  * had the same name and left the owner with the consent on and no door.)
  */
-export function DayVoiceEntry({ style }: { style?: StyleProp<ViewStyle> }) {
+export function DayVoiceEntry({
+  dateKey,
+  style,
+}: {
+  /** Local YYYY-MM-DD of the card; omitted = today. */
+  dateKey?: string;
+  style?: StyleProp<ViewStyle>;
+}) {
   const { t } = useT();
   const router = useRouter();
   const access = useAiAccess();
 
   if (!access.data?.enabled || access.data.consent !== true) return null;
 
+  const today = todayDateKey();
+  if (dateKey != null && dateKey > today) return null;
+  const pastDay = dateKey != null && dateKey < today ? dateKey : null;
+
   return (
     <Pressable
-      onPress={() => router.push('/day-voice?autostart=1')}
+      onPress={() =>
+        router.push({
+          pathname: '/day-voice',
+          params: { autostart: '1', ...(pastDay ? { date: pastDay } : {}) },
+        })
+      }
       style={({ pressed }) => [styles.field, style, pressed && { opacity: 0.75 }]}
       accessibilityRole="button"
       accessibilityLabel={t('dayVoice.entryA11y')}
@@ -40,7 +60,7 @@ export function DayVoiceEntry({ style }: { style?: StyleProp<ViewStyle> }) {
       </View>
       <View style={styles.body}>
         <Text style={styles.title} numberOfLines={1}>
-          {t('dayVoice.entry')}
+          {t(pastDay ? 'dayVoice.entryPast' : 'dayVoice.entry')}
         </Text>
         <Text style={styles.hint} numberOfLines={1}>
           {t('dayVoice.entryHint')}

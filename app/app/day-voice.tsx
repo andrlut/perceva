@@ -33,13 +33,20 @@ import {
   type DayVoiceDraft,
   type DayVoiceFailure,
 } from '@/lib/api/ai';
-import { todayDateKey, useLogMood, useMoodForDay, useMoodTags } from '@/lib/api/mood';
+import {
+  dayFromParam,
+  todayDateKey,
+  useLogMood,
+  useMoodForDay,
+  useMoodTags,
+} from '@/lib/api/mood';
 import { useActiveTasks, useCompleteTask, useSkipTasksBulk } from '@/lib/api/tasks';
 import type { MoodLog } from '@/lib/db/types';
 import { useT } from '@/lib/i18n';
 import { moodLevel, type MoodValue } from '@/lib/mood';
 import { useDictation } from '@/lib/speech';
 import { supabase } from '@/lib/supabase';
+import { formatDateKey, noonOfDateKey } from '@/lib/time';
 import { useKeyboardHeight } from '@/lib/use-keyboard-height';
 import { rewardForTaskSubs } from '@/lib/xp';
 import { tokens } from '@/theme';
@@ -48,7 +55,14 @@ import { tokens } from '@/theme';
  * "Conte seu dia" — the person tells the day (keyboard microphone, or the
  * native mic button on builds that carry it), the AI (Edge Function
  * perceva-ai, Claude Haiku 5.5) proposes a card — mood, tags, note,
- * practices done or skipped today — and NOTHING is written until Registrar.
+ * practices done or skipped on that day — and NOTHING is written until
+ * Registrar.
+ *
+ * WHICH DAY: `?date=YYYY-MM-DD`, from the card that opened the screen; none
+ * = today. A past day (one the person forgot to log) shows its date under
+ * the title, the AI reads that day's practices, and every line is written
+ * on it, the completions at noon like the rest of the retro logging. The day
+ * is fixed when the screen opens, so midnight never moves what is being told.
  *
  * Registrar uses the hooks the Home already uses, so the Home's Desfazer
  * undoes any line: useCompleteTask (complete_task), useSkipTasksBulk
@@ -101,15 +115,23 @@ interface PracticeLine {
 const EMPTY_MOOD: MoodLine = { proposed: false, checked: false, value: null, tags: [], edited: false, picking: false };
 const EMPTY_NOTE: NoteLine = { proposed: false, checked: false, text: '', edited: false, editing: false };
 
-/** "HH:MM" local — stamps an appended note, like the MCP's merge. */
-function localHHMM(d: Date): string {
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+/** "HH:MM" local — stamps an appended note, like the MCP's merge. On a past
+ *  day's note the bare time would read as that day's, so the date it was
+ *  written comes first. */
+function noteStamp(now: Date, isPast: boolean, locale: string): string {
+  const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  if (!isPast) return time;
+  const date = now.toLocaleDateString(locale === 'en' ? 'en-US' : 'pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+  });
+  return `${date} ${time}`;
 }
 
 export default function DayVoiceScreen() {
   const { t, locale } = useT();
   const router = useRouter();
-  const params = useLocalSearchParams<{ autostart?: string }>();
+  const params = useLocalSearchParams<{ autostart?: string; date?: string }>();
   const keyboardHeight = useKeyboardHeight();
   const access = useAiAccess();
   const grantConsent = useGrantAiConsent();
@@ -126,7 +148,9 @@ export default function DayVoiceScreen() {
   const [remark, setRemark] = useState<string | null>(null);
   const [requestId, setRequestId] = useState<string | null>(null);
   const [proposedLines, setProposedLines] = useState(0);
-  const [draftDate, setDraftDate] = useState(todayDateKey());
+  const [dayKey] = useState(() => dayFromParam(params.date));
+  const isPastDay = dayKey < todayDateKey();
+  const [draftDate, setDraftDate] = useState(dayKey);
   const [mood, setMood] = useState<MoodLine>(EMPTY_MOOD);
   const [note, setNote] = useState<NoteLine>(EMPTY_NOTE);
   const [practices, setPractices] = useState<PracticeLine[]>([]);
@@ -245,7 +269,7 @@ export default function DayVoiceScreen() {
     setError(null);
     setRemark(null);
     setPhase('loading');
-    const res = await draftMutation.mutateAsync({ text: body, locale });
+    const res = await draftMutation.mutateAsync({ text: body, locale, date: dayKey });
     if (!res.ok) {
       setPhase('input');
       if (res.reason === 'no_consent') {
@@ -308,7 +332,10 @@ export default function DayVoiceScreen() {
     }
 
     setRegistering(true);
+    const isPast = draftDate < todayDateKey();
     const failed: string[] = [];
+    const saved = new Set<string>();
+    let moodSaved = false;
 
     for (const line of chosen.filter((p) => p.kind === 'complete')) {
       const task = taskById.get(line.task_id);
@@ -317,7 +344,15 @@ export default function DayVoiceScreen() {
         continue;
       }
       try {
-        await completeTask.mutateAsync({ task, subs: task.subs, completedLocalDate: draftDate });
+        await completeTask.mutateAsync({
+          task,
+          subs: task.subs,
+          completedLocalDate: draftDate,
+          // Also what tells the hook this isn't a live tap, so it leaves
+          // today's open list alone.
+          ...(isPast ? { completedAt: noonOfDateKey(draftDate).toISOString() } : {}),
+        });
+        saved.add(line.task_id);
       } catch {
         failed.push(line.title);
       }
@@ -326,7 +361,11 @@ export default function DayVoiceScreen() {
     const skips = chosen.filter((p) => p.kind === 'skip');
     if (skips.length) {
       try {
-        await skipBulk.mutateAsync({ taskIds: skips.map((s) => s.task_id) });
+        await skipBulk.mutateAsync({
+          taskIds: skips.map((s) => s.task_id),
+          ...(isPast ? { date: draftDate } : {}),
+        });
+        for (const s of skips) saved.add(s.task_id);
       } catch {
         failed.push(...skips.map((s) => s.title));
       }
@@ -354,7 +393,7 @@ export default function DayVoiceScreen() {
           const merged = !add
             ? prevNote
             : prevNote
-              ? `${prevNote}\n\n— ${localHHMM(new Date())} · ${t('dayVoice.noteStamp')}\n${add}`
+              ? `${prevNote}\n\n— ${noteStamp(new Date(), isPast, locale)} · ${t('dayVoice.noteStamp')}\n${add}`
               : add;
           await logMood.mutateAsync({
             mood: finalMood as MoodValue,
@@ -363,6 +402,7 @@ export default function DayVoiceScreen() {
             loggedFor: draftDate,
           });
         }
+        moodSaved = true;
       } catch {
         failed.push(t('dayVoice.moodRowShort'));
       }
@@ -379,6 +419,13 @@ export default function DayVoiceScreen() {
 
     setRegistering(false);
     if (failed.length) {
+      // What went through leaves the card: Registrar again retries only what
+      // failed, and never logs a practice (XP, coins) or the note twice.
+      setPractices((list) => list.filter((p) => !saved.has(p.task_id)));
+      if (moodSaved) {
+        setMood(EMPTY_MOOD);
+        setNote(EMPTY_NOTE);
+      }
       Alert.alert(t('dayVoice.saveFailTitle'), t('dayVoice.partialFail', { items: failed.join(', ') }));
       return;
     }
@@ -527,9 +574,16 @@ export default function DayVoiceScreen() {
           >
             <Ionicons name="close" size={22} color={tokens.text.hi} />
           </Pressable>
-          <Text style={styles.headerTitle} numberOfLines={1}>
-            {t('dayVoice.title')}
-          </Text>
+          <View style={styles.flex}>
+            <Text style={styles.headerTitle} numberOfLines={1}>
+              {t('dayVoice.title')}
+            </Text>
+            {isPastDay ? (
+              <Text style={styles.headerDay} numberOfLines={1}>
+                {formatDateKey(dayKey, locale)}
+              </Text>
+            ) : null}
+          </View>
           <ScreenInfoButton onPress={() => setHelpOpen(true)} a11yLabel={t('dayVoice.help.a11y')} />
         </View>
 
@@ -782,8 +836,12 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     ...tokens.type.h3,
-    flex: 1,
     color: tokens.text.hi,
+  },
+  headerDay: {
+    fontFamily: 'Manrope_700Bold',
+    fontSize: 13,
+    color: tokens.brand.violet2,
   },
   content: {
     padding: tokens.space[4],

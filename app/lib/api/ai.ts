@@ -6,8 +6,9 @@ import { todayDateKey } from './mood';
 
 /**
  * The app's native AI (Edge Function `perceva-ai`). First feature: "Conte seu
- * dia" — the person dictates the day, the AI returns a DRAFT (mood, tags,
- * note, practices done/skipped today) and the app writes only after the tap
+ * dia" — the person dictates the day (today, or a past one they forgot), the
+ * AI returns a DRAFT (mood, tags, note, practices done/skipped on that day)
+ * and the app writes only after the tap
  * on Registrar, with the hooks it already has. Nothing here writes data.
  *
  * Gate: `ai_access()` says whether this account has the AI at all (the
@@ -98,6 +99,7 @@ export type DayVoiceFailure =
   | 'budget'
   | 'too_long'
   | 'empty_text'
+  | 'bad_date'
   | 'not_understood'
   | 'ai_failed'
   | 'not_configured'
@@ -136,17 +138,31 @@ export type DayVoiceResult =
 export function useDayVoiceDraft() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (params: { text: string; locale: string }): Promise<DayVoiceResult> => {
+    mutationFn: async (params: {
+      text: string;
+      locale: string;
+      /** The local day being told (YYYY-MM-DD): today or a past one. */
+      date: string;
+    }): Promise<DayVoiceResult> => {
+      const today = todayDateKey();
+      const isPast = params.date < today;
       const { data, error } = await supabase.functions.invoke('perceva-ai', {
         body: {
           action: 'day_voice',
           text: params.text,
-          today: todayDateKey(),
+          today,
+          ...(isPast ? { date: params.date } : {}),
           locale: params.locale === 'en' ? 'en' : 'pt',
         },
       });
       if (error || !data) return { ok: false, reason: 'network' };
-      return data as DayVoiceResult;
+      const res = data as DayVoiceResult;
+      // A server that doesn't know `date` (an older deploy) would draft TODAY:
+      // refuse it rather than log a past day's account on the wrong day.
+      if (res.ok && isPast && res.draft.date !== params.date) {
+        return { ok: false, reason: 'bad_date' };
+      }
+      return res;
     },
     // The quota moved (or came back): refresh the counter under the box.
     onSettled: () => qc.invalidateQueries({ queryKey: aiKeys.access() }),

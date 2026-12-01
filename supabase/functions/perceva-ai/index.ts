@@ -3,7 +3,8 @@
 //
 // The person dictates their day (the phone's own speech recognizer, so only
 // TEXT reaches this server); Claude Haiku 5.5 turns it into a DRAFT — mood,
-// tags, note, practices done or skipped today — through proposal-only tools,
+// tags, note, practices done or skipped on the day being told (today, or a
+// past day the person forgot: `date`) — through proposal-only tools,
 // and this function validates every line and returns it WITHOUT WRITING.
 // The app shows the draft on a card and writes only after the tap on
 // Registrar, with the RPCs it already has (complete_task, task_skip, the
@@ -113,6 +114,7 @@ const anthropic = new Anthropic({
 
 async function loadDay(
   db: SupabaseClient,
+  day: string,
   today: string,
   locale: 'pt' | 'en',
 ): Promise<{ ctx: DayCtx; tags: TagCatalogEntry[] }> {
@@ -122,9 +124,9 @@ async function loadDay(
       .eq('is_archived', false)
       .order('sort_order', { ascending: true, nullsFirst: false })
       .order('created_at', { ascending: true }),
-    db.from('task_completion').select('task_id').eq('completed_local_date', today),
-    db.from('task_skip').select('task_id').eq('skipped_for', today),
-    db.from('mood_log').select('mood,note,tags').eq('logged_for', today).limit(1),
+    db.from('task_completion').select('task_id').eq('completed_local_date', day),
+    db.from('task_skip').select('task_id').eq('skipped_for', day),
+    db.from('mood_log').select('mood,note,tags').eq('logged_for', day).limit(1),
     db.from('mood_tag')
       .select('slug,label_pt,label_en')
       .eq('is_active', true)
@@ -143,7 +145,10 @@ async function loadDay(
     const id = t.id as string;
     const isDone = done.has(id);
     const isSkipped = skipped.has(id);
-    const open = !isDone && !isSkipped && isScheduledOn(parseRecurrence(t.recurrence), today);
+    // A practice created after a past day was never open on it: it can be
+    // marked done there, not skipped (the Home's `laterTasks`).
+    const existed = day === today || localDate(new Date(t.created_at as string)) <= day;
+    const open = existed && !isDone && !isSkipped && isScheduledOn(parseRecurrence(t.recurrence), day);
     return { id, title: t.title as string, icon: (t.icon as string | null) ?? null, open, done: isDone, skipped: isSkipped };
   });
   rows.sort((a, b) => Number(b.open) - Number(a.open));
@@ -152,8 +157,11 @@ async function loadDay(
   const m = moodRes.data?.[0] as { mood: number; note: string | null; tags: string[] | null } | undefined;
   return {
     ctx: {
-      today,
-      dateLabel: dateLabel(today, locale),
+      day,
+      dateLabel: dateLabel(day, locale),
+      past: day === today
+        ? null
+        : { today, todayLabel: dateLabel(today, locale), daysAgo: daysBetween(day, today) },
       practices,
       mood: m ? { mood: m.mood, tags: m.tags ?? [], note: m.note } : null,
     },
@@ -221,7 +229,7 @@ Deno.serve(async (req) => {
   if (whoErr || !who?.user) return json(401, { ok: false, reason: 'unauthorized' });
   const uid = who.user.id;
 
-  let body: { action?: unknown; text?: unknown; today?: unknown; locale?: unknown };
+  let body: { action?: unknown; text?: unknown; today?: unknown; date?: unknown; locale?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -247,6 +255,12 @@ Deno.serve(async (req) => {
   const today = isDateKey(body.today) && Math.abs(daysBetween(serverToday, body.today)) <= 1
     ? body.today
     : serverToday;
+
+  // The day being told: today, unless the app names a past one. A date that
+  // can't be honored is refused before anything is reserved, never swapped
+  // for another day — the app writes the draft on the day it asked for.
+  const day = body.date ?? today;
+  if (!isDateKey(day) || day > today) return json(200, { ok: false, reason: 'bad_date' });
 
   if (!ANTHROPIC_API_KEY) return json(200, { ok: false, reason: 'not_configured' });
 
@@ -315,7 +329,7 @@ Deno.serve(async (req) => {
 
   try {
     const [{ ctx, tags }, profile] = await Promise.all([
-      loadDay(db, today, locale),
+      loadDay(db, day, today, locale),
       loadProfile(db, uid, locale),
     ]);
 

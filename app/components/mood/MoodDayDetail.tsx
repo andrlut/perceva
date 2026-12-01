@@ -2,6 +2,7 @@ import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 
+import { DayVoiceEntry } from '@/components/dayVoice/DayVoiceEntry';
 import { MoodCardHeader } from '@/components/mood/MoodCardHeader';
 import { MoodEntrySummary } from '@/components/mood/MoodEntrySummary';
 import { MoodFaceRow } from '@/components/mood/MoodFaceRow';
@@ -26,7 +27,8 @@ interface Props {
  *     when it is past — and the "Preencher" chip into the full check-in for it;
  *   - entry: the read-back (MoodEntrySummary) and the "Editar" chip.
  * The chips live in MoodCardHeader, with the AI chip beside them for whoever
- * switched it on — scoped to this date.
+ * switched it on — scoped to this date. Under the faces (or the read-back),
+ * "Conte seu dia" for this date, exactly like the today strip.
  * The empty state used to be a sentence and a 12px "Registrar humor" link in
  * the corner, which is exactly what the owner could not find.
  */
@@ -81,6 +83,7 @@ export function MoodDayDetail({ dateKey }: Props) {
         <View style={[logMood.isPending && { opacity: 0.5 }]}>
           <MoodFaceRow value={null} onSelect={quickLog} size="sm" showLabels={false} />
         </View>
+        <DayVoiceEntry dateKey={dateKey} />
       </View>
     );
   }
@@ -98,6 +101,7 @@ export function MoodDayDetail({ dateKey }: Props) {
         dateKey={dateKey}
       />
       <MoodEntrySummary entry={entry} />
+      <DayVoiceEntry dateKey={dateKey} />
     </View>
   );
 }

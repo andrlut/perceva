@@ -20,6 +20,7 @@ const PREFIX = 'dayVoice.help';
 
 export const DAY_VOICE_GUIDE_ITEMS = [
   'speak',
+  'days',
   'practices',
   'skips',
   'mood',
@@ -55,6 +56,7 @@ export function DayVoiceGuide() {
 
   const steps: Record<Key, { icon: keyof typeof Ionicons.glyphMap; replica?: React.ReactNode }> = {
     speak: { icon: 'mic-outline', replica: <Said text={t(`${PREFIX}.sampleSaid`)} /> },
+    days: { icon: 'calendar-outline' },
     practices: {
       icon: 'checkmark-circle-outline',
       replica: (

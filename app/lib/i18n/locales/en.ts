@@ -3934,6 +3934,7 @@ const en = {
   dayVoice: {
     title: 'Tell your day',
     entry: 'Tell how your day went',
+    entryPast: 'Tell how that day went',
     entryHint: 'Talk, and the AI fills it all in for you to check',
     entryA11y: 'Tell your day by voice',
     placeholder: 'Tap the keyboard\'s microphone and say what you did, what you didn\'t, and a mood from 1 to 5.',
@@ -3955,7 +3956,7 @@ const en = {
     quotaMonth: '{{left}} of {{total}} credits left this month',
     cardEyebrow: 'What the AI understood',
     moodRow: 'Mood {{value}} · {{label}}',
-    moodKeep: 'Today\'s mood kept · {{label}}',
+    moodKeep: 'Day\'s mood kept · {{label}}',
     moodPick: 'Mood: tap a face',
     moodRowShort: 'mood',
     moodChangeA11y: 'Change the mood',
@@ -3964,7 +3965,7 @@ const en = {
     noteEditA11y: 'Edit the note',
     noteStamp: 'by voice',
     completeRow: 'Complete',
-    skipRow: 'Skip today',
+    skipRow: 'Skip',
     tapToChange: 'tap to change',
     edit: 'Edit',
     register: 'Log it',
@@ -3983,6 +3984,7 @@ const en = {
       budget: 'The AI is resting until tomorrow.',
       too_long: 'Text too long. The limit is {{max}} characters.',
       empty_text: 'Say or type something first.',
+      bad_date: 'Couldn\'t use that day just now. Check your phone\'s date and try again.',
       not_understood: 'Found nothing to log. Say the names of your practices and a mood from 1 to 5.',
       ai_failed: 'The AI failed just now. Try again.',
       not_configured: 'The AI isn\'t set up on the server yet.',
@@ -4006,15 +4008,20 @@ const en = {
           body: 'Tap the keyboard\'s microphone (or the microphone button) and tell your day. The phone transcribes; the audio never comes to Perceva.',
           ai: 'Transcription is done by the phone\'s own recognizer (Gboard or iPhone dictation). Only the text goes to the AI, and it isn\'t stored. You can also type straight into the box.',
         },
+        days: {
+          title: 'Forgot a day?',
+          body: 'Go to that day, in the Practices tab or the calendar, and tap "Tell how that day went".',
+          ai: 'Works for any past day. The date shows under the screen\'s title, and the mood, note and practices are logged on that day. It\'s one day at a time: a practice I say I did on another day is left out. Each send uses 1 credit, same as today.',
+        },
         practices: {
           title: 'Say your practices\' names',
           body: '"I went to the gym and meditated." The AI finds each one among yours, by meaning.',
-          ai: 'It only proposes practices on my list: the ones open today and the other active ones. A practice already done today isn\'t proposed again. If I mention something that isn\'t one of my practices, it says so in a line under the card.',
+          ai: 'It only proposes practices on my list: the ones open on the day and the other active ones. A practice already done on the day isn\'t proposed again. If I mention something that isn\'t one of my practices, it says so in a line under the card.',
         },
         skips: {
           title: 'Say what you didn\'t do, too',
-          body: '"I didn\'t run today" becomes skipping that practice today.',
-          ai: 'Skipping only applies to a practice open today and costs nothing. Whatever I don\'t mention stays as it is, open on the Today screen.',
+          body: '"I didn\'t run" becomes skipping that practice on that day.',
+          ai: 'Skipping only applies to a practice open on the day and costs nothing. Whatever I don\'t mention stays as it is, open on that day.',
         },
         mood: {
           title: 'Give a mood from 1 to 5',
@@ -4033,8 +4040,8 @@ const en = {
         },
         register: {
           title: 'Log it',
-          body: 'Saves everything at once. To undo, use the done list on the Today screen, as always.',
-          ai: 'Completing gives XP and coins like the practice\'s check. Undo gives them back. The mood and note can be changed in the mood check-in.',
+          body: 'Saves everything at once. To undo, use the day\'s done list, as always.',
+          ai: 'Completing gives XP and coins like the practice\'s check. On a past day, the completion is filed at noon of that day. Undo gives them back. The mood and note can be changed in the mood check-in.',
         },
         edit: {
           title: 'Edit',
@@ -4043,8 +4050,8 @@ const en = {
         },
         privacy: {
           title: 'What goes to the AI',
-          body: 'What you tell and today\'s context go to Claude. Nothing you said is kept.',
-          ai: 'The AI is Claude, by Anthropic. It gets the text, today\'s practices, mood and tags, and also my "About you" and "The life I want", if I filled them in. Perceva keeps only numbers (how many requests and the cost), and Anthropic does not train its AI on the text. I switch it off in Settings › Your AI; then the AI stops until I accept again.',
+          body: 'What you tell and the day\'s context go to Claude. Nothing you said is kept.',
+          ai: 'The AI is Claude, by Anthropic. It gets the text and, for the day I tell, the practices, mood, tags and note, and also my "About you" and "The life I want", if I filled them in. Perceva keeps only numbers (how many requests and the cost), and Anthropic does not train its AI on the text. I switch it off in Settings › Your AI; then the AI stops until I accept again.',
         },
         limit: {
           title: 'Credits',
@@ -4059,7 +4066,7 @@ const en = {
       sendsTitle: 'What goes to Claude',
       sendsSub: 'Anthropic\'s AI, in the US, only to build the day\'s draft and the week\'s observations.',
       sendsSpeech: 'What you say or type here',
-      sendsDay: 'Your practices, mood and tags for today',
+      sendsDay: 'The practices, mood, tags and note of the day you tell',
       sendsWeek: 'In the Week in review (Premium): the week\'s numbers, mood notes and redeemed rewards',
       sendsProfile: 'Your "About you" and "The life I want", if filled in',
       keepsTitle: 'What is kept',
