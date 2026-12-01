@@ -18,9 +18,13 @@ import { tokens } from '@/theme';
  * Sending and its failures stay inside the sheet: an app dialog on top of a
  * Modal that is closing can get lost on iOS.
  *
- * Give it a `key` per target, so a new draft or week starts unreported.
+ * Keyed by its target, so a new draft or week always starts unreported.
  */
 export function AiReportAction({ target }: { target: AiReportTarget }) {
+  return <ReportAction key={'requestId' in target ? target.requestId : target.weekStart} target={target} />;
+}
+
+function ReportAction({ target }: { target: AiReportTarget }) {
   const { t } = useT();
   const sheetBottom = useSheetBottomInset();
   const report = useReportAi();
@@ -29,11 +33,15 @@ export function AiReportAction({ target }: { target: AiReportTarget }) {
   // `true` = stored; `false` = the server refused it (the content is gone).
   const reported = report.data === true;
 
-  const close = () => {
-    if (report.isPending) return;
-    setOpen(false);
+  const canSend = reason != null && !report.isPending;
+
+  const start = () => {
+    report.reset();
     setReason(null);
-    if (!reported) report.reset();
+    setOpen(true);
+  };
+  const close = () => {
+    if (!report.isPending) setOpen(false);
   };
 
   return (
@@ -41,7 +49,7 @@ export function AiReportAction({ target }: { target: AiReportTarget }) {
       <AiAction
         icon={reported ? 'checkmark' : 'flag-outline'}
         label={t(reported ? 'aiReport.reported' : 'aiReport.action')}
-        onPress={() => setOpen(true)}
+        onPress={start}
         disabled={reported}
       />
 
@@ -58,89 +66,77 @@ export function AiReportAction({ target }: { target: AiReportTarget }) {
           <View style={[styles.sheet, { paddingBottom: sheetBottom }]} accessibilityViewIsModal>
             <View style={styles.handle} />
             {reported ? (
-              <>
-                <View style={styles.sent} accessibilityLiveRegion="polite">
-                  <Ionicons name="checkmark-circle" size={22} color={tokens.semantic.xp} />
-                  <Text style={styles.sentText}>{t('aiReport.sent')}</Text>
-                </View>
-                <View style={styles.buttons}>
-                  <Pressable
-                    onPress={close}
-                    style={({ pressed }) => [styles.btn, styles.btnGhost, pressed && { opacity: 0.7 }]}
-                    accessibilityRole="button"
-                  >
-                    <Text style={styles.btnGhostText}>{t('common.close')}</Text>
-                  </Pressable>
-                </View>
-              </>
+              <View style={styles.sent} accessibilityLiveRegion="polite">
+                <Ionicons name="checkmark-circle" size={22} color={tokens.semantic.xp} />
+                <Text style={styles.sentText}>{t('aiReport.sent')}</Text>
+              </View>
             ) : (
-              <>
-                <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
-                  <Text style={styles.title} accessibilityRole="header">
-                    {t('aiReport.title')}
-                  </Text>
-                  <View style={styles.options} accessibilityRole="radiogroup">
-                    {AI_REPORT_REASONS.map((r) => (
-                      <Pressable
-                        key={r}
-                        onPress={() => setReason(r)}
-                        disabled={report.isPending}
-                        style={({ pressed }) => [styles.option, pressed && { opacity: 0.8 }]}
-                        accessibilityRole="radio"
-                        accessibilityState={{ checked: reason === r, disabled: report.isPending }}
-                      >
-                        <Ionicons
-                          name={reason === r ? 'radio-button-on' : 'radio-button-off'}
-                          size={20}
-                          color={reason === r ? tokens.semantic.coin : tokens.text.mid}
-                        />
-                        <Text style={styles.optionText}>{t(`aiReport.reasons.${r}`)}</Text>
-                      </Pressable>
-                    ))}
-                  </View>
-                  <View style={styles.box}>
-                    <Text style={styles.boxText}>{t('aiReport.goes')}</Text>
-                    <Text style={styles.boxText}>{t('aiReport.notCopied')}</Text>
-                    <Text style={styles.boxText}>{t('aiReport.linked')}</Text>
-                    <Text style={styles.boxText}>{t('aiReport.kept')}</Text>
-                  </View>
-                  {report.isError || report.data === false ? (
-                    <Text style={styles.error} accessibilityLiveRegion="polite">
-                      {t('aiReport.fail')}
-                      {report.isError ? ` ${t('aiReport.failNetwork')}` : ''}
-                    </Text>
-                  ) : null}
-                </ScrollView>
-                <View style={styles.buttons}>
-                  <Pressable
-                    onPress={close}
-                    disabled={report.isPending}
-                    style={({ pressed }) => [styles.btn, styles.btnGhost, pressed && { opacity: 0.7 }]}
-                    accessibilityRole="button"
-                  >
-                    <Text style={styles.btnGhostText}>{t('common.cancel')}</Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => reason && report.mutate({ reason, target })}
-                    disabled={!reason || report.isPending}
-                    style={({ pressed }) => [
-                      styles.btn,
-                      styles.btnGold,
-                      (!reason || report.isPending) && { opacity: 0.5 },
-                      pressed && { opacity: 0.85 },
-                    ]}
-                    accessibilityRole="button"
-                    accessibilityState={{ disabled: !reason || report.isPending }}
-                  >
-                    {report.isPending ? (
-                      <ActivityIndicator color={tokens.semantic.coinInk} />
-                    ) : (
-                      <Text style={styles.btnGoldText}>{t('aiReport.send')}</Text>
-                    )}
-                  </Pressable>
+              <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+                <Text style={styles.title} accessibilityRole="header">
+                  {t('aiReport.title')}
+                </Text>
+                <View style={styles.options} accessibilityRole="radiogroup">
+                  {AI_REPORT_REASONS.map((r) => (
+                    <Pressable
+                      key={r}
+                      onPress={() => setReason(r)}
+                      disabled={report.isPending}
+                      style={({ pressed }) => [styles.option, pressed && { opacity: 0.8 }]}
+                      accessibilityRole="radio"
+                      accessibilityState={{ checked: reason === r }}
+                    >
+                      <Ionicons
+                        name={reason === r ? 'radio-button-on' : 'radio-button-off'}
+                        size={20}
+                        color={reason === r ? tokens.semantic.coin : tokens.text.mid}
+                      />
+                      <Text style={styles.optionText}>{t(`aiReport.reasons.${r}`)}</Text>
+                    </Pressable>
+                  ))}
                 </View>
-              </>
+                <View style={styles.box}>
+                  <Text style={styles.boxText}>{t('aiReport.goes')}</Text>
+                  <Text style={styles.boxText}>{t('aiReport.notCopied')}</Text>
+                  <Text style={styles.boxText}>{t('aiReport.linked')}</Text>
+                  <Text style={styles.boxText}>{t('aiReport.kept')}</Text>
+                </View>
+                {report.isError || report.data === false ? (
+                  <Text style={styles.error} accessibilityLiveRegion="polite">
+                    {t('aiReport.fail')}
+                    {report.isError ? ` ${t('aiReport.failNetwork')}` : ''}
+                  </Text>
+                ) : null}
+              </ScrollView>
             )}
+            <View style={styles.buttons}>
+              <Pressable
+                onPress={close}
+                disabled={report.isPending}
+                style={({ pressed }) => [styles.btn, styles.btnGhost, pressed && { opacity: 0.7 }]}
+                accessibilityRole="button"
+              >
+                <Text style={styles.btnGhostText}>{t(reported ? 'common.close' : 'common.cancel')}</Text>
+              </Pressable>
+              {reported ? null : (
+                <Pressable
+                  onPress={() => reason && report.mutate({ reason, target })}
+                  disabled={!canSend}
+                  style={({ pressed }) => [
+                    styles.btn,
+                    styles.btnGold,
+                    !canSend && { opacity: 0.5 },
+                    pressed && { opacity: 0.85 },
+                  ]}
+                  accessibilityRole="button"
+                >
+                  {report.isPending ? (
+                    <ActivityIndicator color={tokens.semantic.coinInk} />
+                  ) : (
+                    <Text style={styles.btnGoldText}>{t('aiReport.send')}</Text>
+                  )}
+                </Pressable>
+              )}
+            </View>
           </View>
         </View>
       </Modal>

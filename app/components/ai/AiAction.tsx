@@ -30,7 +30,6 @@ export function AiAction({
       style={({ pressed }) => [styles.action, (pressed || disabled) && { opacity: 0.6 }]}
       accessibilityRole="button"
       accessibilityLabel={a11y ?? label}
-      accessibilityState={{ disabled: !!disabled }}
     >
       <Ionicons name={icon} size={16} color={tokens.text.mid} />
       <Text style={styles.label}>{label}</Text>

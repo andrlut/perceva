@@ -5,7 +5,8 @@ import { useT } from '@/lib/i18n';
 import { tokens } from '@/theme';
 
 /**
- * The LGPD consent of "Conte seu dia", shown once on /day-voice before the
+ * The LGPD consent of the app's AI ("Conte seu dia" and "Resumo da
+ * semana"), shown once on /day-voice before the
  * first request (and again after a revoke in Ajustes, or when the text's
  * version goes up — AI_CONSENT_VERSION). Body only: the screen's footer
  * carries "Agora não" / "Aceitar e continuar", in the same chassis as the

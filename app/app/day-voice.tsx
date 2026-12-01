@@ -708,7 +708,7 @@ export default function DayVoiceScreen() {
                 ) : null}
                 {requestId ? (
                   <AiActionRow>
-                    <AiReportAction key={requestId} target={{ requestId }} />
+                    <AiReportAction target={{ requestId }} />
                   </AiActionRow>
                 ) : null}
               </View>

@@ -94,6 +94,13 @@ export interface WeekInsight {
   created_at: string;
 }
 
+/** A closed week's observations: there, deleted by the person (the server
+ *  never writes a week twice, #607), or not written yet. */
+export type WeekInsightState =
+  | { status: 'ready'; insight: WeekInsight }
+  | { status: 'deleted' }
+  | { status: 'none' };
+
 export type WeekInsightFailure =
   | 'week_open'
   | 'premium_required'
@@ -121,7 +128,6 @@ export const weekSummaryKeys = {
   all: ['weekSummary'] as const,
   summary: (start: string) => [...weekSummaryKeys.all, 'summary', start] as const,
   insight: (start: string) => [...weekSummaryKeys.all, 'insight', start] as const,
-  written: (start: string) => [...weekSummaryKeys.all, 'written', start] as const,
 };
 
 // ─── Dates ───────────────────────────────────────────────────────────────────
@@ -176,38 +182,34 @@ export function useWeekSummary(start: string) {
   });
 }
 
-/** The cached observations of a week, or null. RLS: own rows only. */
-export function useWeekInsight(start: string, enabled: boolean) {
+/**
+ * A closed week's observations (RLS: own rows only). Without them, the
+ * credits ledger says whether the week was already written: perceva-ai/week.ts
+ * locks a written week under a `week:<monday>:` ref, which the person can read
+ * but not delete. So a deleted week says so instead of offering, or
+ * auto-running, a request the server would refuse (`week_done`).
+ *
+ * A failed read stays an error: the card offers the button and never runs on
+ * its own, and the server is still the lock. `staleTime: Infinity`: only the
+ * generation and the delete below change the state. Reading again while a
+ * generation settles could find the lock but not yet the observations.
+ */
+export function useWeekInsight(start: string, closed: boolean) {
   return useQuery({
     queryKey: weekSummaryKeys.insight(start),
-    enabled,
+    enabled: closed,
     staleTime: Infinity,
-    queryFn: async (): Promise<WeekInsight | null> => {
+    queryFn: async (): Promise<WeekInsightState> => {
       const { data, error } = await supabase
         .from('week_insight')
         .select('week_start,locale,observations,suggestion,created_at')
         .eq('week_start', start)
         .limit(1);
       if (error) throw error;
-      return (data?.[0] as WeekInsight | undefined) ?? null;
-    },
-  });
-}
+      const insight = data?.[0] as WeekInsight | undefined;
+      if (insight) return { status: 'ready', insight };
 
-/**
- * Was this week already written? The server writes a week once and locks it
- * in the credits ledger (perceva-ai/week.ts, `week_done`), which the person
- * can read but not delete. Asked only when there are no observations: a
- * locked week without them is one the person deleted, so the card says so
- * instead of offering (or auto-running) a request the server would refuse.
- * The server stays the lock; a failed read here just falls back to it.
- */
-export function useWeekWritten(start: string, enabled: boolean) {
-  return useQuery({
-    queryKey: weekSummaryKeys.written(start),
-    enabled,
-    queryFn: async (): Promise<boolean> => {
-      const { data, error } = await supabase
+      const { data: written, error: ledgerError } = await supabase
         .from('ai_credit_ledger')
         .select('id')
         .eq('kind', 'usage')
@@ -215,8 +217,8 @@ export function useWeekWritten(start: string, enabled: boolean) {
         .eq('status', 'ok')
         .like('ref', `week:${start}:%`)
         .limit(1);
-      if (error) throw error;
-      return (data ?? []).length > 0;
+      if (ledgerError) throw ledgerError;
+      return { status: written?.length ? 'deleted' : 'none' };
     },
   });
 }
@@ -230,11 +232,8 @@ export function useDeleteWeekInsight() {
       const { error } = await supabase.from('week_insight').delete().eq('week_start', start);
       if (error) throw error;
     },
-    onSuccess: async (_data, start) => {
-      // A `false` read before the week was written would offer (or auto-run)
-      // a new request: forget it, so the card asks the ledger again.
-      await qc.resetQueries({ queryKey: weekSummaryKeys.written(start) });
-      qc.setQueryData(weekSummaryKeys.insight(start), null);
+    onSuccess: (_data, start) => {
+      qc.setQueryData<WeekInsightState>(weekSummaryKeys.insight(start), { status: 'deleted' });
     },
   });
 }
@@ -257,7 +256,12 @@ export function useGenerateWeekInsight() {
       return data as WeekInsightResult;
     },
     onSuccess: (res, params) => {
-      if (res.ok) qc.setQueryData(weekSummaryKeys.insight(params.start), res.insight);
+      const state: WeekInsightState | null = res.ok
+        ? { status: 'ready', insight: res.insight }
+        : res.reason === 'week_done'
+          ? { status: 'deleted' }
+          : null;
+      if (state) qc.setQueryData<WeekInsightState>(weekSummaryKeys.insight(params.start), state);
     },
     onSettled: () => qc.invalidateQueries({ queryKey: aiKeys.access() }),
   });
