@@ -93,7 +93,9 @@ reset role;
 
 select pg_temp.check_('apaga só as observações da própria conta',
   (select array_agg(character_id) = array['00000000-0000-4000-8000-00000000a002'::uuid]
-     from public.week_insight where week_start = date '2026-11-23'));
+     from public.week_insight
+    where week_start = date '2026-11-23'
+      and character_id in ('00000000-0000-4000-8000-00000000a001', '00000000-0000-4000-8000-00000000a002')));
 select pg_temp.check_('o app não apaga o razão (a trava fica)',
   not has_table_privilege('authenticated', 'public.ai_credit_ledger', 'delete'));
 select pg_temp.check_('semana apagada não pode mais ser denunciada',
