@@ -251,6 +251,36 @@ export function useRevokeAiConsent() {
   });
 }
 
+/** The closed list of reasons ai_report_create accepts. */
+export const AI_REPORT_REASONS = ['offensive', 'wrong', 'harmful', 'other'] as const;
+export type AiReportReason = (typeof AI_REPORT_REASONS)[number];
+
+/** What is reported: a "Conte seu dia" draft by its request, or a week's
+ *  observations by the week (the server finds the request). */
+export type AiReportTarget = { requestId: string } | { weekStart: string };
+
+/**
+ * Reports AI content (the "Denunciar" sheet). Sends the reason and what
+ * identifies the request, NEVER text: not the account of the day, the notes
+ * or what the AI wrote. The server adds the feature, the date and the
+ * account, only for the person's own requests, and deletes the report after
+ * 180 days. Resolves false when there is nothing to report anymore (the
+ * week's observations were deleted); throws on a failed call.
+ */
+export function useReportAi() {
+  return useMutation({
+    mutationFn: async (params: { reason: AiReportReason; target: AiReportTarget }): Promise<boolean> => {
+      const { target } = params;
+      const { data, error } = await supabase.rpc('ai_report_create', {
+        p_reason: params.reason,
+        ...('requestId' in target ? { p_ref: target.requestId } : { p_week: target.weekStart }),
+      });
+      if (error) throw error;
+      return (data as { ok?: boolean } | null)?.ok === true;
+    },
+  });
+}
+
 /**
  * AI credits the person can spend now (`left`) out of the month's grant
  * (`total`), or null before the access loads. `left` includes the paid

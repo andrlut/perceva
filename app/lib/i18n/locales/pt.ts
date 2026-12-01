@@ -4148,6 +4148,10 @@ const pt: Translations = {
           title: 'Observações da IA',
           body: 'No Premium, a IA lê os números, os nomes das práticas, as recompensas, o humor com as tags e as anotações, parte do "Sobre você" e a vida que você quer. Uma vez por semana, escreve até 3 observações e 1 prática pra próxima.',
         },
+        report: {
+          title: 'Denunciar',
+          body: 'Se as observações tiverem algo errado, toque em Denunciar, escolha um motivo e envie. A folha diz o que vai pra equipe do Perceva.',
+        },
         delete: {
           title: 'Apagar',
           body: 'Apaga as observações e a sugestão daquela semana. Os números ficam, e a IA não escreve a mesma semana de novo.',
@@ -4265,6 +4269,25 @@ const pt: Translations = {
     },
   },
 
+  aiReport: {
+    action: 'Denunciar',
+    reported: 'Denunciado',
+    title: 'O que há de errado?',
+    reasons: {
+      offensive: 'Ofensivo ou impróprio',
+      wrong: 'Inventou ou errou algo',
+      harmful: 'Pode fazer mal',
+      other: 'Outro problema',
+    },
+    goes: 'Vai pra equipe do Perceva: o motivo, a função, o código do pedido, a data e a sua conta.',
+    notCopied: 'A denúncia não copia o que você contou, suas notas nem o que a IA escreveu.',
+    linked: 'No Resumo, ela pode ser ligada às observações salvas até você apagar.',
+    kept: 'Some em até 181 dias, ou antes, se você excluir a conta.',
+    send: 'Enviar',
+    sent: 'Denúncia enviada. Obrigado por avisar.',
+    fail: 'Não deu pra enviar.',
+    failNetwork: 'Confira a internet e tente de novo.',
+  },
   dayVoice: {
     title: 'Conte seu dia',
     entry: 'Conte como foi seu dia',
@@ -4373,6 +4396,11 @@ const pt: Translations = {
           body: 'Cada linha tem uma caixa. Desmarque o que não quer registrar.',
           ai: 'Nada é salvo antes de Registrar. Desmarcar tira só aquela linha.',
         },
+        report: {
+          title: 'Denunciar',
+          body: 'Se o rascunho tiver algo errado, toque em Denunciar, escolha um motivo e envie.',
+          ai: 'Vai pra equipe do Perceva: o motivo, a função, o código do pedido, a data e a minha conta. A denúncia não copia o que eu contei, minhas notas nem o que a IA escreveu. Ela some em até 181 dias, ou antes, se eu excluir a conta.',
+        },
         register: {
           title: 'Registrar',
           body: 'Salva tudo de uma vez. Pra desfazer, use a lista de feitas do dia, como sempre.',
@@ -4386,7 +4414,7 @@ const pt: Translations = {
         privacy: {
           title: 'O que vai pra IA',
           body: 'O texto que você contar, suas práticas e o contexto do dia vão pro Claude. O Perceva não guarda esse texto, só o que você registrar.',
-          ai: 'A IA é o Claude, da Anthropic, nos EUA. Vão o texto, as minhas práticas ativas com o que foi feito ou pulado e o humor, as tags e a nota do dia que eu contar. Do "Sobre você" vão só o jeito da IA (com os assuntos a evitar), o meu ritmo e o foco dos 90 dias; "A vida que eu quero" vai se o módulo estiver ligado. O Perceva guarda os números de cada pedido, quantas linhas do rascunho eu mudei, o registro do aceite e o que eu registrar. A Anthropic apaga o texto em até 30 dias (pode ficar mais em caso de abuso ou exigência da lei) e não usa o texto pra treinar a IA. Desligo em Ajustes › Sua IA; aí a IA para até eu aceitar de novo.',
+          ai: 'A IA é o Claude, da Anthropic, nos EUA. Vão o texto, as minhas práticas ativas com o que foi feito ou pulado e o humor, as tags e a nota do dia que eu contar. Do "Sobre você" vão só o jeito da IA, os assuntos que eu não quero, o meu ritmo e o foco dos 90 dias; "A vida que eu quero" vai se o módulo estiver ligado. O Perceva guarda os números de cada pedido, quantas linhas do rascunho eu mudei, o registro do aceite e o que eu registrar. A Anthropic apaga o texto em até 30 dias (pode ficar mais em caso de abuso ou exigência da lei) e não usa o texto pra treinar a IA. Desligo em Ajustes › Sua IA; aí a IA para até eu aceitar de novo.',
         },
         limit: {
           title: 'Créditos',
@@ -4410,7 +4438,7 @@ const pt: Translations = {
       weekMood: 'O humor, as tags e as anotações da semana',
       weekRewards: 'As recompensas resgatadas e os dias sem resgatar',
       bothGroup: 'Nos dois, se você preencheu',
-      bothAbout: 'Do "Sobre você": o jeito da IA e os assuntos a evitar, seu ritmo e seu foco dos 90 dias',
+      bothAbout: 'Do "Sobre você": o jeito da IA, os assuntos que você não quer, seu ritmo e seu foco dos 90 dias',
       bothLife: '"A vida que eu quero", com o módulo ligado',
       voiceTitle: 'Sua voz',
       voiceBody: 'O áudio não vem pro Perceva. Quem transforma a fala em texto é o serviço de voz do celular (como o do Google ou o da Apple), que pode enviar o áudio aos próprios servidores. Se preferir, escreva.',

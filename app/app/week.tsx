@@ -11,6 +11,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AiAction, AiActionRow } from '@/components/ai/AiAction';
+import { AiReportAction } from '@/components/ai/AiReportAction';
 import { useBottomSafeClearance } from '@/components/BottomNavBar';
 import { GuideStep } from '@/components/guide/GuideStep';
 import { ScreenInfoButton } from '@/components/guide/ScreenInfoButton';
@@ -191,6 +193,7 @@ export default function WeekScreen() {
               ['days', 'checkmark-circle-outline'],
               ['rewards', 'hourglass-outline'],
               ['ai', 'sparkles-outline'],
+              ['report', 'flag-outline'],
               ['delete', 'trash-outline'],
             ] as const
           ).map(([key, icon]) => (
@@ -304,7 +307,8 @@ function AiCard({ s, start }: { s: WeekSummary; start: string }) {
     body = (
       <>
         <InsightBody insight={insight.data} />
-        <View style={styles.aiActions}>
+        <AiActionRow>
+          <AiReportAction key={start} target={{ weekStart: start }} />
           <AiAction
             icon="trash-outline"
             label={t('weekSummary.aiDelete')}
@@ -312,7 +316,7 @@ function AiCard({ s, start }: { s: WeekSummary; start: string }) {
             onPress={confirmDelete}
             disabled={del.isPending}
           />
-        </View>
+        </AiActionRow>
       </>
     );
   } else if (!s.week.complete) {
@@ -407,35 +411,6 @@ function InsightBody({ insight }: { insight: WeekInsight }) {
         </View>
       )}
     </View>
-  );
-}
-
-/** A quiet action at the foot of the AI card; siblings share this anatomy. */
-function AiAction({
-  icon,
-  label,
-  a11y,
-  onPress,
-  disabled,
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  label: string;
-  a11y: string;
-  onPress: () => void;
-  disabled?: boolean;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      style={({ pressed }) => [styles.aiAction, (pressed || disabled) && { opacity: 0.6 }]}
-      accessibilityRole="button"
-      accessibilityLabel={a11y}
-      accessibilityState={{ disabled: !!disabled }}
-    >
-      <Ionicons name={icon} size={16} color={tokens.text.mid} />
-      <Text style={styles.aiActionText}>{label}</Text>
-    </Pressable>
   );
 }
 
@@ -565,15 +540,6 @@ const styles = StyleSheet.create({
     borderRadius: tokens.radius.pill,
   },
   dimChipText: { fontFamily: 'Manrope_800ExtraBold', fontSize: 11.5 },
-  aiActions: {
-    flexDirection: 'row',
-    gap: tokens.space[4],
-    paddingTop: tokens.space[1],
-    borderTopWidth: 1,
-    borderTopColor: tokens.border.divider,
-  },
-  aiAction: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  aiActionText: { fontFamily: 'Manrope_700Bold', fontSize: 13, color: tokens.text.mid },
   goldBtn: {
     alignSelf: 'flex-start',
     paddingHorizontal: 18,

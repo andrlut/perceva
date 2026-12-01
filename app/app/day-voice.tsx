@@ -16,6 +16,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AiActionRow } from '@/components/ai/AiAction';
+import { AiReportAction } from '@/components/ai/AiReportAction';
 import { AppIcon } from '@/components/AppIcon';
 import { AiConsent } from '@/components/dayVoice/AiConsent';
 import { ProposalRow } from '@/components/dayVoice/ProposalRow';
@@ -703,6 +705,11 @@ export default function DayVoiceScreen() {
                     <Ionicons name="chatbubble-ellipses-outline" size={14} color={tokens.text.dim} />
                     <Text style={styles.remarkText}>{remark}</Text>
                   </View>
+                ) : null}
+                {requestId ? (
+                  <AiActionRow>
+                    <AiReportAction key={requestId} target={{ requestId }} />
+                  </AiActionRow>
                 ) : null}
               </View>
             ) : null}

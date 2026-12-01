@@ -4115,6 +4115,10 @@ const en = {
           title: 'AI observations',
           body: 'On Premium, the AI reads the numbers, the practice names, your rewards, your mood with its tags and notes, part of "About you" and the life you want. Once a week, it writes up to 3 observations and 1 practice for the next one.',
         },
+        report: {
+          title: 'Report',
+          body: 'If something in the observations is wrong, tap Report, pick a reason and send it. The sheet says what goes to the Perceva team.',
+        },
         delete: {
           title: 'Delete',
           body: "Deletes that week's observations and suggestion. The numbers stay, and the AI won't write the same week again.",
@@ -4232,6 +4236,25 @@ const en = {
     },
   },
 
+  aiReport: {
+    action: 'Report',
+    reported: 'Reported',
+    title: "What's wrong?",
+    reasons: {
+      offensive: 'Offensive or inappropriate',
+      wrong: 'Made something up or got it wrong',
+      harmful: 'Could be harmful',
+      other: 'Something else',
+    },
+    goes: 'Goes to the Perceva team: the reason, the feature, the request code, the date and your account.',
+    notCopied: "The report doesn't copy what you told, your notes or what the AI wrote.",
+    linked: 'In the Week in review, it can be linked to the saved observations until you delete them.',
+    kept: 'Deleted within 181 days, or sooner if you delete your account.',
+    send: 'Send',
+    sent: 'Report sent. Thanks for letting us know.',
+    fail: "Couldn't send it.",
+    failNetwork: 'Check your connection and try again.',
+  },
   dayVoice: {
     title: 'Tell your day',
     entry: 'Tell how your day went',
@@ -4340,6 +4363,11 @@ const en = {
           body: 'Every line has a box. Uncheck what you don\'t want to log.',
           ai: 'Nothing is saved before Log it. Unchecking drops only that line.',
         },
+        report: {
+          title: 'Report',
+          body: 'If something in the draft is wrong, tap Report, pick a reason and send it.',
+          ai: "It goes to the Perceva team: the reason, the feature, the request code, the date and my account. The report doesn't copy what I told, my notes or what the AI wrote. It is deleted within 181 days, or sooner if I delete my account.",
+        },
         register: {
           title: 'Log it',
           body: 'Saves everything at once. To undo, use the day\'s done list, as always.',
@@ -4353,7 +4381,7 @@ const en = {
         privacy: {
           title: 'What goes to the AI',
           body: 'The text you tell, your practices and the day\'s context go to Claude. Perceva doesn\'t keep that text, only what you log.',
-          ai: 'The AI is Claude, by Anthropic, in the US. It gets the text, my active practices with what was done or skipped, and the mood, tags and note of the day I tell. From "About you" it gets only the AI\'s manner (with the topics to avoid), my rhythm and my 90-day focus; "The life I want" goes when its module is on. Perceva keeps the numbers for each request, how many draft lines I changed, the consent record and what I log. Anthropic deletes the text within 30 days (it may be kept longer in cases of abuse or when the law requires it) and does not train its AI on it. I switch it off in Settings › Your AI; then the AI stops until I accept again.',
+          ai: 'The AI is Claude, by Anthropic, in the US. It gets the text, my active practices with what was done or skipped, and the mood, tags and note of the day I tell. From "About you" it gets only the AI\'s manner, the topics I don\'t want, my rhythm and my 90-day focus; "The life I want" goes when its module is on. Perceva keeps the numbers for each request, how many draft lines I changed, the consent record and what I log. Anthropic deletes the text within 30 days (it may be kept longer in cases of abuse or when the law requires it) and does not train its AI on it. I switch it off in Settings › Your AI; then the AI stops until I accept again.',
         },
         limit: {
           title: 'Credits',
@@ -4377,7 +4405,7 @@ const en = {
       weekMood: 'The week\'s mood, tags and notes',
       weekRewards: 'The rewards you redeemed and the days without them',
       bothGroup: 'In both, if you filled them in',
-      bothAbout: 'From "About you": the AI\'s manner and the topics to avoid, your rhythm and your 90-day focus',
+      bothAbout: 'From "About you": the AI\'s manner, the topics you don\'t want, your rhythm and your 90-day focus',
       bothLife: '"The life I want", when its module is on',
       voiceTitle: 'Your voice',
       voiceBody: 'The audio never comes to Perceva. Your phone\'s voice service (such as Google\'s or Apple\'s) turns speech into text, and it may send the audio to its own servers. You can type instead.',
