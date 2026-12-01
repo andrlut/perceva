@@ -4386,7 +4386,7 @@ const pt: Translations = {
         privacy: {
           title: 'O que vai pra IA',
           body: 'O texto que você contar, suas práticas e o contexto do dia vão pro Claude. O Perceva não guarda esse texto, só o que você registrar.',
-          ai: 'A IA é o Claude, da Anthropic, nos EUA. Vão o texto, as minhas práticas ativas com o que foi feito ou pulado e o humor, as tags e a nota do dia que eu contar. Do "Sobre você" vão só o jeito da IA, o meu ritmo e o foco dos 90 dias; "A vida que eu quero" vai se o módulo estiver ligado. O Perceva guarda os números de cada pedido, quantas linhas do rascunho eu mudei, o registro do aceite e o que eu registrar. A Anthropic apaga o texto em até 30 dias (pode ficar mais em caso de abuso ou exigência da lei) e não usa o texto pra treinar a IA. Desligo em Ajustes › Sua IA; aí a IA para até eu aceitar de novo.',
+          ai: 'A IA é o Claude, da Anthropic, nos EUA. Vão o texto, as minhas práticas ativas com o que foi feito ou pulado e o humor, as tags e a nota do dia que eu contar. Do "Sobre você" vão só o jeito da IA (com os assuntos a evitar), o meu ritmo e o foco dos 90 dias; "A vida que eu quero" vai se o módulo estiver ligado. O Perceva guarda os números de cada pedido, quantas linhas do rascunho eu mudei, o registro do aceite e o que eu registrar. A Anthropic apaga o texto em até 30 dias (pode ficar mais em caso de abuso ou exigência da lei) e não usa o texto pra treinar a IA. Desligo em Ajustes › Sua IA; aí a IA para até eu aceitar de novo.',
         },
         limit: {
           title: 'Créditos',
@@ -4410,7 +4410,7 @@ const pt: Translations = {
       weekMood: 'O humor, as tags e as anotações da semana',
       weekRewards: 'As recompensas resgatadas e os dias sem resgatar',
       bothGroup: 'Nos dois, se você preencheu',
-      bothAbout: 'Do "Sobre você": o jeito da IA, seu ritmo e seu foco dos 90 dias',
+      bothAbout: 'Do "Sobre você": o jeito da IA e os assuntos a evitar, seu ritmo e seu foco dos 90 dias',
       bothLife: '"A vida que eu quero", com o módulo ligado',
       voiceTitle: 'Sua voz',
       voiceBody: 'O áudio não vem pro Perceva. Quem transforma a fala em texto é o serviço de voz do celular (como o do Google ou o da Apple), que pode enviar o áudio aos próprios servidores. Se preferir, escreva.',

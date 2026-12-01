@@ -4353,7 +4353,7 @@ const en = {
         privacy: {
           title: 'What goes to the AI',
           body: 'The text you tell, your practices and the day\'s context go to Claude. Perceva doesn\'t keep that text, only what you log.',
-          ai: 'The AI is Claude, by Anthropic, in the US. It gets the text, my active practices with what was done or skipped, and the mood, tags and note of the day I tell. From "About you" it gets only the AI\'s manner, my rhythm and my 90-day focus; "The life I want" goes when its module is on. Perceva keeps the numbers for each request, how many draft lines I changed, the consent record and what I log. Anthropic deletes the text within 30 days (it may be kept longer in cases of abuse or when the law requires it) and does not train its AI on it. I switch it off in Settings › Your AI; then the AI stops until I accept again.',
+          ai: 'The AI is Claude, by Anthropic, in the US. It gets the text, my active practices with what was done or skipped, and the mood, tags and note of the day I tell. From "About you" it gets only the AI\'s manner (with the topics to avoid), my rhythm and my 90-day focus; "The life I want" goes when its module is on. Perceva keeps the numbers for each request, how many draft lines I changed, the consent record and what I log. Anthropic deletes the text within 30 days (it may be kept longer in cases of abuse or when the law requires it) and does not train its AI on it. I switch it off in Settings › Your AI; then the AI stops until I accept again.',
         },
         limit: {
           title: 'Credits',
@@ -4377,7 +4377,7 @@ const en = {
       weekMood: 'The week\'s mood, tags and notes',
       weekRewards: 'The rewards you redeemed and the days without them',
       bothGroup: 'In both, if you filled them in',
-      bothAbout: 'From "About you": the AI\'s manner, your rhythm and your 90-day focus',
+      bothAbout: 'From "About you": the AI\'s manner and the topics to avoid, your rhythm and your 90-day focus',
       bothLife: '"The life I want", when its module is on',
       voiceTitle: 'Your voice',
       voiceBody: 'The audio never comes to Perceva. Your phone\'s voice service (such as Google\'s or Apple\'s) turns speech into text, and it may send the audio to its own servers. You can type instead.',
