@@ -8,11 +8,13 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withSpring,
+  withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { trackOnce } from '@/lib/analytics';
 import { useT } from '@/lib/i18n';
+import { NAV_VISIBLE_TABS, navActiveTab } from '@/lib/nav';
 import { TAB_FEATURE, UNLOCK_GATES_ENABLED, useUnlockStore } from '@/lib/unlock';
 import { tokens } from '@/theme';
 
@@ -22,6 +24,7 @@ const TAB_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
   character: 'person',
   learning: 'book',
   profile: 'settings',
+  modules: 'grid',
 };
 
 const TAB_LABEL_KEYS: Record<string, string> = {
@@ -30,6 +33,7 @@ const TAB_LABEL_KEYS: Record<string, string> = {
   character: 'tabs.hero',
   learning: 'tabs.learning',
   profile: 'tabs.settings',
+  modules: 'tabs.modules',
 };
 
 const BAR_HORIZONTAL_MARGIN = 12;
@@ -70,7 +74,19 @@ export function BottomNavBar({ state, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const { width: screenWidth } = useWindowDimensions();
   const { t } = useT();
-  const tabCount = state.routes.length;
+  // The bar draws only the routes of the current menu (lib/nav.ts), in the
+  // menu's own order — `state.routes` also holds the ones left out of the
+  // drawing (v2: Recompensas and Ajustes, still real tab routes), so neither
+  // the count nor the indicator can come from the raw route index.
+  const visibleRoutes = NAV_VISIBLE_TABS.map((name) =>
+    state.routes.find((r) => r.name === name),
+  ).filter((r): r is (typeof state.routes)[number] => r != null);
+  const focusedRoute = state.routes[state.index];
+  // The item to light: the focused route itself, or — while a route left
+  // out of the bar is focused — the item it lives under (none for Ajustes).
+  const activeName = focusedRoute ? navActiveTab(focusedRoute.name) : null;
+  const activeIndex = visibleRoutes.findIndex((r) => r.name === activeName);
+  const tabCount = Math.max(visibleRoutes.length, 1);
   const barWidth = screenWidth - BAR_HORIZONTAL_MARGIN * 2;
   // Progressive locks: a locked tab stays in the bar (visible, tappable —
   // the screen itself says what opens it) with a small neutral padlock.
@@ -86,12 +102,20 @@ export function BottomNavBar({ state, navigation }: BottomTabBarProps) {
   const indicatorX = useSharedValue(0);
 
   useEffect(() => {
+    // Nothing lit (Ajustes): the indicator stays where it was and fades out.
+    if (activeIndex < 0) return;
     const target =
-      6 + state.index * tabWidth + tabWidth / 2 - INDICATOR_WIDTH / 2;
+      6 + activeIndex * tabWidth + tabWidth / 2 - INDICATOR_WIDTH / 2;
     indicatorX.value = withSpring(target, { damping: 18, stiffness: 220 });
-  }, [state.index, tabWidth, indicatorX]);
+  }, [activeIndex, tabWidth, indicatorX]);
+
+  const indicatorOpacity = useSharedValue(activeIndex < 0 ? 0 : 1);
+  useEffect(() => {
+    indicatorOpacity.value = withTiming(activeIndex < 0 ? 0 : 1, { duration: 140 });
+  }, [activeIndex, indicatorOpacity]);
 
   const indicatorStyle = useAnimatedStyle(() => ({
+    opacity: indicatorOpacity.value,
     transform: [{ translateX: indicatorX.value }],
   }));
 
@@ -106,8 +130,13 @@ export function BottomNavBar({ state, navigation }: BottomTabBarProps) {
       <View style={styles.bar}>
         <Animated.View style={[styles.indicator, indicatorStyle]} />
 
-        {state.routes.map((route, idx) => {
-          const isFocused = state.index === idx;
+        {visibleRoutes.map((route) => {
+          // Lit = this item stands for the focused route (itself, or the
+          // hidden route that lives under it). Really focused = the route
+          // on screen IS this one; only then is a tap a no-op, so tapping
+          // Módulos from Recompensas still goes to Módulos.
+          const isFocused = route.name === activeName;
+          const isOnScreen = focusedRoute?.key === route.key;
           const iconName = TAB_ICONS[route.name] ?? 'ellipse';
           const labelKey = TAB_LABEL_KEYS[route.name];
           const label = labelKey ? t(labelKey) : route.name;
@@ -118,7 +147,7 @@ export function BottomNavBar({ state, navigation }: BottomTabBarProps) {
               target: route.key,
               canPreventDefault: true,
             });
-            if (!isFocused && !event.defaultPrevented) {
+            if (!isOnScreen && !event.defaultPrevented) {
               navigation.navigate(route.name);
               void trackOnce(`tab.${route.name}`, 'tab_first_open', { tab: route.name });
             }

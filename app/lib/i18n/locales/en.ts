@@ -315,10 +315,276 @@ const en = {
   tabs: {
     tasks: 'Practices',
     history: 'History',
-    hero: 'Me',
+    hero: 'Profile',
     rewards: 'Rewards',
     learning: 'Learn',
     settings: 'Settings',
+    modules: 'Modules',
+  },
+
+  // Menu v2 (lib/nav.ts): the shortcuts that live outside the bar.
+  nav: {
+    pill: {
+      a11y: {
+        one: 'Rewards. Balance: {{count}} coin',
+        other: 'Rewards. Balance: {{count}} coins',
+      },
+      couponA11y: 'A partner coupon is waiting',
+      lockedA11y: 'Rewards, still locked',
+    },
+  },
+
+  /** The Modules tab (menu v2, app/(tabs)/modules.tsx): what is showing now,
+   *  what always comes with the person and the Premium modules. Module names
+   *  come from profile.modules.{key}; the cards' lines live here. */
+  hub: {
+    title: 'Modules',
+    /** Without the profile (no network): the cards carry no number. */
+    offline: 'No connection. Pull down to refresh.',
+    /** The gold card at the top (components/hub/spotlight.ts picks which). */
+    spotlight: {
+      eyebrow: 'Now showing',
+      partner: {
+        title: '{{partner}} partnership',
+        line: 'Your coupons are in Rewards',
+      },
+      assessment: {
+        title: 'Your first portrait',
+        line: 'Take the self-assessment to open Profile',
+      },
+      week: {
+        title: 'Week in review',
+        line: 'Ready every Monday',
+      },
+      tutorial: {
+        title: 'Tutorial and videos',
+        line: 'Replay any screen whenever you like',
+      },
+    },
+    sections: {
+      always: 'Always with you',
+      modules: 'Your modules',
+    },
+    cards: {
+      /** The card's name is tabs.rewards. */
+      rewards: {
+        /** Usage lock: the "1 of 3" tag and what opens it. */
+        lockedTag: '{{done}} of {{total}}',
+        lockedLine: 'Do {{total}} practices to open',
+        /** `count` picks the plural; `amount` is the number, already formatted. */
+        coins: { one: '{{amount}} coin', other: '{{amount}} coins' },
+        /** `coins` = the phrase above ("142 coins"). */
+        toRedeem: '{{coins}} · {{n}} to redeem',
+        noneYet: '{{coins}} · create your first',
+        coupons: {
+          one: '{{count}} {{partner}} coupon',
+          other: '{{count}} {{partner}} coupons',
+        },
+        /** Without the balance (no network). */
+        fallback: 'Your rewards shop',
+      },
+      ai: {
+        name: 'Your AI',
+        credits: '{{left}} of {{month}} credits',
+        connect: 'Connect to Claude · free',
+      },
+      together: {
+        name: 'Together',
+        tag: 'Coming soon',
+        line: 'To practice with the people you choose',
+      },
+    },
+    /** One card per MODULE_REGISTRY key. `off` = what the module does, in one
+     *  sentence (off, free account, and while the number loads); `live` = the
+     *  number once the module is on; `empty` = on and still empty. */
+    modules: {
+      state: { on: 'on', turnOn: 'turn on', premium: 'Premium' },
+      missoes: {
+        off: 'Challenges with a deadline and a prize',
+        live: { one: '{{count}} active quest', other: '{{count}} active quests' },
+        empty: 'Pick your first quest',
+      },
+      metas: {
+        off: 'Your own goals, with a deadline',
+        live: { one: '{{count}} goal in progress', other: '{{count}} goals in progress' },
+        empty: 'Create your first goal',
+      },
+      semana: {
+        off: 'Your big 3 for the week',
+        live: '{{done}} of your big {{total}} done',
+        empty: 'Pick your 3 this week',
+      },
+      skills: {
+        off: 'Personal records with medals',
+        live: {
+          one: '{{count}} skill with a record',
+          other: '{{count}} skills with a record',
+        },
+        empty: 'Log your first record',
+      },
+      vida: {
+        off: 'Your dream life in 3 things',
+        live: 'Drawn on {{date}}',
+        empty: 'Start drawing it',
+      },
+    },
+    /** The floating notice after turning a module on from its card. */
+    toast: {
+      on: '{{name}} is on',
+      undo: 'Undo',
+      failed: "Couldn't turn it on. Try again.",
+      undoFailed: "Couldn't undo. Turn it off in Settings › Modules.",
+    },
+    /** The sheet a module card opens on a free account. */
+    preview: {
+      cta: 'See Premium',
+    },
+    a11y: {
+      turnOn: 'Tap to turn the module on',
+      preview: 'Tap to see what the module does',
+    },
+    /** The tab's guide (its (i)): ModulesGuide, docs/informativo-de-tela.md.
+     *  `items` follow MODULES_GUIDE_ITEMS: title + body on the sheet, `ai`
+     *  only in the AI prompt. No personal data here. */
+    help: {
+      title: 'How Modules works',
+      a11y: 'How Modules works',
+      screenName: 'Modules',
+      purpose:
+        "It's where everything beyond practices lives: my rewards, my AI and the modules I turn on when I want more from the app.",
+      examples: 'from my balance and the modules I have on',
+      cardLabel: 'On the card',
+      tryIt: 'Try it on this card',
+      screenLabel: 'On the screen',
+      demoOn: 'It turned on right away. On the screen, a notice at the bottom brings Undo.',
+      demoOpen: "It's already on: here a tap would open the module's screen.",
+      demoPremium: 'This would open what the module does, with the See Premium button.',
+      items: {
+        modules: {
+          title: 'Your modules',
+          body: 'Each card is a module. On Premium, a tap turns an off one on right away and opens the screen of one that is on.',
+          ai: 'There are five: Quests, Goals, My Week, Skills and The life I want. The tag in the corner tells the state: "on" in green, "turn on" in gold, or "Premium" on a free account, where a tap shows what the module does. Once on, the line shows a live number: active quests, goals in progress, how many of the week\'s big 3 are done, skills with a record, or the day the life was drawn. Right after turning one on, a notice shows at the bottom for a few seconds with Undo. Pulling the screen down refreshes the numbers.',
+        },
+        spotlight: {
+          title: 'Now showing',
+          body: 'The gold card at the top shows what is worth opening now.',
+          ai: 'With a live partnership and a coupon still to take, it leads to Rewards, on the Partners page. While the Profile tab is still locked, it leads to the self-assessment, which is what opens it. After that it opens the Week in review, ready every Monday. In the account\'s first week, it opens Tutorial and videos.',
+        },
+        rewards: {
+          title: 'Rewards',
+          body: 'Shows your coin balance and how many rewards it already pays for. A tap opens the shop.',
+          ai: 'On a new account the card comes with a lock and the count of practices done so far. There, a tap leads to the screen that explains what opens the shop and has the Open now button. With a partner coupon still to take, the line shows the coupons and a tap opens the Partners page. The gold balance at the top of Practices opens the same place.',
+        },
+        ai: {
+          title: 'Your AI',
+          body: "The month's AI credits, or the invite to connect Claude, which is free.",
+          ai: "Credits come with Premium: they renew on the 1st, do not roll over and pay for Tell your day. The Claude connector is free for everyone and reads the app's data. A tap opens the Your AI screen.",
+        },
+        together: {
+          title: 'Together',
+          body: 'To practice with the people you choose. It does not open yet.',
+          ai: 'It is only a notice of what is coming: the dashed card with "Coming soon" has no screen and a tap does nothing.',
+        },
+        turnOff: {
+          title: 'Turning off',
+          body: 'That lives in Settings › Modules. The gear at the top takes you there.',
+          ai: 'Turning a module off only hides it and deletes nothing: turn it back on and everything returns. On this tab the only way back is the Undo on the notice, right after turning one on.',
+        },
+        premium: {
+          title: 'Premium',
+          body: 'Modules are part of Premium. On a free account, a tap shows what the module does.',
+          ai: "The sheet brings the module's name, its description and the See Premium button, which opens the subscription screen. Rewards and the Claude connector do not depend on Premium.",
+        },
+      },
+    },
+  },
+
+  // Your AI (app/sua-ia.tsx): the home of the app's AI. Row names come from
+  // each feature's own screen (dayVoice.title, weekSummary.eyebrow,
+  // conector.connectTitle); the switch-off dialog reuses profile.dayVoiceAiOff*.
+  suaIa: {
+    title: 'Your AI',
+    credits: {
+      value: '{{left}} of {{month}} credits',
+      renews: 'They renew on {{date}}',
+      renewsFirst: 'They renew on the 1st',
+      paid: {
+        one: '+ {{count}} bought credit',
+        other: '+ {{count}} bought credits',
+      },
+    },
+    // The tail of a use row's caption: "Voice log · 1 credit".
+    cost: {
+      free: 'no cost',
+      credits: {
+        one: '{{count}} credit',
+        other: '{{count}} credits',
+      },
+    },
+    sections: {
+      use: 'Use now',
+      links: 'Connections',
+    },
+    rows: {
+      dayVoice: {
+        sub: 'Voice log',
+        subFree: 'Part of Premium',
+      },
+      week: {
+        sub: 'Ready every Monday',
+      },
+      connector: {
+        sub: 'Talk to your data · free',
+      },
+      toggle: {
+        title: 'AI in the app',
+        subOn: 'Switch off to withdraw consent',
+        subOff: 'Nothing about your day goes to the AI',
+      },
+    },
+    free: {
+      body: "The app's AI is part of Premium",
+      cta: 'See Premium',
+    },
+    unavailable: 'Unavailable right now',
+    /** The screen's guide (the (i)), in the mould of
+     *  docs/informativo-de-tela.md: `items` follows SUA_IA_GUIDE_ITEMS
+     *  (app/app/sua-ia.tsx). No personal data here. */
+    help: {
+      title: 'How Your AI works',
+      a11y: 'How Your AI works',
+      screenName: 'Your AI',
+      purpose:
+        "It's where I see and control Perceva's AI: the credits, what it does and the link with Claude.",
+      examples: 'from my credits and what I have already used',
+      items: {
+        credits: {
+          title: 'Credits',
+          body: "The month's AI balance. It renews on the 1st and does not roll over.",
+          ai: "Credits come with Premium. The card shows how many of the month's are left and, on a separate line, any bought ones. Each feature says what it costs on its own row. On a free account the card becomes the invitation to Premium.",
+        },
+        dayVoice: {
+          title: 'Tell your day',
+          body: 'You speak or type how the day went and the AI proposes the entry. Nothing is saved before you confirm.',
+          ai: 'Each send spends credit, and the cost shows on the row. The proposal brings the mood, tags, note and the practices done or skipped. I check it and only then log it. Without the consent, a tap opens the consent screen first.',
+        },
+        week: {
+          title: 'Week in review',
+          body: "The week's numbers, ready every Monday.",
+          ai: 'The numbers are for every account and spend no credit. The observations the AI writes inside the review are a Premium feature.',
+        },
+        connector: {
+          title: 'Connect to Claude',
+          body: 'Links Perceva to Claude, for free. It starts answering with your data.',
+          ai: "It is a different thing from the app's AI: the connector lets Claude, in its own app, read what I logged in Perceva. It is free for every account and does not use the credits.",
+        },
+        toggle: {
+          title: 'AI in the app',
+          body: "Turns the app's AI on and off. Turning it on opens the consent. Turning it off withdraws the consent and the AI stops.",
+          ai: 'It is one switch, and it covers Tell your day and the observations in the Week in review. The same control lives in Settings › Your AI. The Claude connector does not depend on it.',
+        },
+      },
+    },
   },
 
   premium: {
@@ -497,7 +763,7 @@ const en = {
         line: 'Short ideas with sources, in text, video and audio. One per screen; flip the card to absorb it.',
       },
       me: {
-        title: 'Me',
+        title: 'Profile',
         line: 'Who you are becoming, in three portraits. The first is born from the self-assessment.',
       },
     },
@@ -524,7 +790,7 @@ const en = {
         opt4: 'Usually',
         opt5: 'Always',
         badgeName: 'Your name here',
-        badgeHint: 'Tap the emblem to open your profile',
+        badgeHint: 'Tap the emblem to open your full profile',
         ctaHint: 'The questionnaire lives here, in the Perceived portrait',
       },
       absorbed: 'Absorbed',
@@ -599,7 +865,7 @@ const en = {
         exampleGain: '+{{xp}} in {{area}}',
         card1Title: 'Adds up in your areas',
         card1Body: 'Dedication goes to the areas the practice trains.',
-        card2Title: 'Draws your portrait in Me',
+        card2Title: 'Draws your portrait in Profile',
         card2Body: 'Shows where you practice most and raises your level.',
       },
       coins: {
@@ -659,6 +925,11 @@ const en = {
       step1: {
         title: 'Stuck? Help lives in Settings',
         body: 'Replay the walkthrough of any screen there, and connect an AI to help you along the way.',
+      },
+      // Menu v2: Settings opens from the gear at the top, no longer from the bar.
+      step1v2: {
+        title: 'Stuck? Help lives behind the gear',
+        body: 'It opens Settings. Replay the walkthrough of any screen there, and connect an AI to help you along the way.',
       },
       step2: {
         title: 'Redo the tutorial anytime',
@@ -788,6 +1059,11 @@ const en = {
           title: "The material's card",
           body: 'Tap to open. Gold rim: in progress. Green check: done.',
           ai: 'The icons show the category (flask is Research, book is Book, compass is Foundations), the first sub-area, how many ideas it has and whether it has audio, video or images. On the free plan, anything released more than 30 days ago gets the Premium seal.',
+        },
+        gear: {
+          title: 'Settings',
+          body: 'The gear next to the (i) opens Settings.',
+          ai: 'Settings left the bottom bar: it opens from the gear, in the same corner on Practices, Profile, Learn and Modules. Account, preferences, notifications, the tutorial and the module switches live there. Back from Settings returns to the screen the gear was tapped on.',
         },
         lamp: {
           title: 'My ideas',
@@ -1312,9 +1588,9 @@ const en = {
      *  `items` follow HERO_GUIDE_ITEMS: title + body on the sheet, `ai` only
      *  in the AI prompt. No personal data here. */
     help: {
-      title: 'How Me works',
-      a11y: 'How Me works',
-      screenName: 'Me',
+      title: 'How Profile works',
+      a11y: 'How Profile works',
+      screenName: 'Profile',
       purpose: "It's my portrait in Perceva, in three pillars: how I see myself, what my practices train and where I want to get.",
       examples: 'from my own portrait',
       cardLabel: 'In the three portraits',
@@ -1341,6 +1617,11 @@ const en = {
           title: 'Hex points',
           body: 'Tap the icon at a point to open that area.',
           ai: "The hex's center shows the average of the 6 areas (Perceived), the period's XP with its change (Practiced) or the target over today's outline (Desired).",
+        },
+        gear: {
+          title: 'Settings',
+          body: 'The gear next to the (i) opens Settings.',
+          ai: 'Settings left the bottom bar: it opens from the gear, in the same corner on Practices, Profile, Learn and Modules. Account, preferences, notifications, the tutorial and the module switches live there. Back from Settings returns to the screen the gear was tapped on.',
         },
         profile: {
           title: 'Your profile',
@@ -1444,7 +1725,7 @@ const en = {
     },
   },
   perfil: {
-    eyebrow: 'Profile',
+    eyebrow: 'Full profile',
     fallbackTitle: 'Your profile',
     emblema: {
       noPractice: 'No practice in the last 30 days',
@@ -1580,7 +1861,7 @@ const en = {
       train: 'Idea training',
       trainDesc: "At the top of Today's training, in My ideas",
       about: 'About you',
-      aboutDesc: 'On the About you card, in Profile',
+      aboutDesc: 'On the About you card, in the full profile',
     },
     usesDefault: 'No link of its own: uses the default.',
     targetLabel: 'Open in',
@@ -1846,6 +2127,16 @@ const en = {
           title: 'Change the day',
           body: 'Use the arrows or swipe the top of the screen. Tap the date to go back to today.',
           ai: 'The app never goes into the future. On a past day you can log what you forgot: completions, mood and redemptions are filed on that day, and practices created after it show in a block of their own. Pulling the screen down reloads.',
+        },
+        statsV2: {
+          title: 'The day and your balance',
+          body: "The day's XP and the mood face. The gold pill shows your coin balance and opens Rewards.",
+          ai: 'The XP belongs to the selected day; the face stays dashed until that day\'s mood is logged. In the pill, the number is the coin balance right now, and the "+N" next to it is what the selected day earned. A gold dot means a partner coupon is waiting, and then a tap opens Rewards on the Partners page. With a zero balance the pill writes "Rewards" instead of the number. While the screen is still locked, it shows a padlock.',
+        },
+        gear: {
+          title: 'Settings',
+          body: 'The gear next to the (i) opens Settings.',
+          ai: 'Settings left the bottom bar: it opens from the gear, in the same corner on Practices, Profile, Learn and Modules. Account, preferences, notifications, the tutorial and the module switches live there. Back from Settings returns to the screen the gear was tapped on.',
         },
         stats: {
           title: 'The day in numbers',
@@ -2705,7 +2996,7 @@ const en = {
       // are what get_period_digest takes. No personal data — only the ask.
       claudePrompt:
         'How was my period from {{from}} to {{to}} on Perceva? Read the digest for that range and tell me what stands out, with the numbers you find.',
-      longRangeHint: 'Quarter and all-time totals live in the You tab.',
+      longRangeHint: 'Quarter and all-time totals live in the Profile tab.',
     },
     filter: {
       title: 'Filter',
@@ -3092,7 +3383,7 @@ const en = {
     hexGrain: {
       dims: '6 dimensions',
       subs: '12 subs',
-      note: 'Applies to the hexagons on the Me tab. The 6/12 button next to each one still switches on the spot.',
+      note: 'Applies to the hexagons on the Profile tab. The 6/12 button next to each one still switches on the spot.',
     },
     notifications: {
       master: 'Enable notifications',
@@ -3890,7 +4181,7 @@ const en = {
         headline: {
           title: 'In a few words',
           body: 'The three in one line, if you like. E.g. freedom of choice.',
-          ai: 'Optional, up to 60 characters. It shows in gold at the top of the screen and on the Me tab card.',
+          ai: 'Optional, up to 60 characters. It shows in gold at the top of the screen and on the Profile tab card.',
         },
         guiltFree: {
           title: 'Guilt-free',
@@ -3913,8 +4204,8 @@ const en = {
           ai: 'Nothing is overwritten: saving creates a version. The earlier ones stay to compare later.',
         },
         eu: {
-          title: 'On the Me tab',
-          body: 'The three things show at the top of Me › Desired, above the North.',
+          title: 'On the Profile tab',
+          body: 'The three things show at the top of Profile › Desired, above the North.',
           ai: 'The card opens this screen. The module is switched on and off in Settings › Modules and is part of Premium; turning it off hides it, never deletes it.',
         },
         ai: {
@@ -3925,7 +4216,7 @@ const en = {
         delete: {
           title: 'Delete everything',
           body: 'At the bottom of the screen: deletes this version and the earlier ones. This cannot be undone.',
-          ai: 'Linked practices keep existing. After deleting, the Me tab card goes back to inviting you to draw it.',
+          ai: 'Linked practices keep existing. After deleting, the Profile tab card goes back to inviting you to draw it.',
         },
       },
     },

@@ -21,6 +21,7 @@ import { creditCost, monthLeft, useAiAccess, useRevokeAiConsent } from '@/lib/ap
 import { useCharacter } from '@/lib/api/character';
 import { useSession } from '@/lib/auth';
 import { useT } from '@/lib/i18n';
+import { NAV_V2_ENABLED, navBackHref } from '@/lib/nav';
 import { MODULE_REGISTRY, useModules, useSetModule } from '@/lib/modules';
 import {
   useLoadedSettings,
@@ -249,6 +250,19 @@ export default function SettingsScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.titleRow}>
+          {/* Menu v2: Ajustes opens from the gear on any main screen, so it
+              offers the way back to that screen. */}
+          {NAV_V2_ENABLED && (
+            <Pressable
+              onPress={() => router.navigate(navBackHref('profile'))}
+              hitSlop={10}
+              style={({ pressed }) => [styles.backBtn, pressed && { opacity: 0.6 }]}
+              accessibilityRole="button"
+              accessibilityLabel={t('common.back')}
+            >
+              <Ionicons name="chevron-back" size={26} color={tokens.text.hi} />
+            </Pressable>
+          )}
           <Text style={styles.screenTitle}>{t('profile.title')}</Text>
           {isPremium && <PremiumBadge size="sm" />}
         </View>
@@ -863,6 +877,17 @@ const styles = StyleSheet.create({
   screenTitle: {
     ...tokens.type.h1,
     color: tokens.text.hi,
+  },
+  // Menu v2: the chevron's stroke starts ~7px inside its box; the pull
+  // lines it up with the content edge, and the row's gap is taken back so
+  // the title sits right after it.
+  backBtn: {
+    width: 30,
+    height: 40,
+    marginLeft: -8,
+    marginRight: -tokens.space[2],
+    alignItems: 'flex-start',
+    justifyContent: 'center',
   },
   sectionHeader: {
     flexDirection: 'row',

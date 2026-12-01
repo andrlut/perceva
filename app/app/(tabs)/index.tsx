@@ -46,6 +46,7 @@ import {
   PracticesGuide,
   usePracticesGuidePrompt,
 } from '@/components/guide/screens/PracticesGuide';
+import { RewardsPill } from '@/components/RewardsPill';
 import { TodayHeader } from '@/components/TodayHeader';
 import { RecantoCard } from '@/components/unlock/RecantoCard';
 import { useIsFirstDay } from '@/lib/unlock/useFirstDay';
@@ -84,6 +85,7 @@ import {
 import { confirmAction } from '@/lib/util/confirm';
 import { useQuests } from '@/lib/api/quests';
 import { useModuleEnabled } from '@/lib/modules';
+import { NAV_V2_ENABLED } from '@/lib/nav';
 import type { CoinMultiplier, TaskSub, TaskWithSubs } from '@/lib/db/types';
 import { isDueOn } from '@/lib/recurrence';
 import { formatHeroDate } from '@/lib/time';
@@ -254,6 +256,22 @@ export default function HomeScreen() {
   const viewportHRef = useRef(0);
   const contentHRef = useRef(0);
   const firstCardRef = useRef<View>(null);
+  // Menu v2: the help module's first step spotlights the gear in this
+  // screen's header, which scrolls with the content (the Ajustes tab it used
+  // to point at sat in the fixed bar). Whenever that step shows here, bring
+  // the top back into view, so it never opens with nothing lit — a replay
+  // started from Ajustes returns to wherever the Home was left. `isFocused`
+  // keeps it off while steps 2–3 run on the Ajustes screen.
+  const gearStepHere =
+    NAV_V2_ENABLED && isFocused && activeTourStep?.module === 'settings';
+  useEffect(() => {
+    if (!gearStepHere) return;
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+    scrollYRef.current = 0;
+    const id = setTimeout(remeasureActiveTourTarget, 120);
+    return () => clearTimeout(id);
+  }, [gearStepHere]);
+
   const handleScrollSettled = (e: { nativeEvent: { contentOffset: { y: number } } }) => {
     scrollYRef.current = e.nativeEvent.contentOffset.y;
     // Manual scrolls move spotlighted targets — refresh the measured rect
@@ -1093,6 +1111,13 @@ export default function HomeScreen() {
               }}
               onInfo={() => setHelpOpen(true)}
               coinsOfDay={dayDetail.data ? dayDetail.data.totalCoins : null}
+              pill={
+                NAV_V2_ENABLED ? (
+                  <RewardsPill
+                    coinsOfDay={dayDetail.data ? dayDetail.data.totalCoins : null}
+                  />
+                ) : undefined
+              }
               mood={dayMood.data?.mood ?? null}
               onMood={() => {
                 Haptics.selectionAsync().catch(() => {});

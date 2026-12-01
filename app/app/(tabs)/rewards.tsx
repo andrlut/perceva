@@ -43,6 +43,7 @@ import {
 } from '@/lib/api/rewards';
 import type { Reward, RewardCategory } from '@/lib/db/types';
 import { useT } from '@/lib/i18n';
+import { NAV_V2_ENABLED, navBackHref } from '@/lib/nav';
 import { campaignTiers, tierClaimed } from '@/lib/partnerCampaign';
 import { LockedScreen } from '@/components/unlock/LockedScreen';
 import { UnlockDoor } from '@/components/unlock/UnlockDoor';
@@ -79,13 +80,21 @@ const REWARDS_FAB_CLEARANCE = fabStackClearance([MANAGE_FAB_SIZE]);
  *  "what opens it" screen; first opening → the animated door over the
  *  real content; after that, the tab as it always was. */
 export default function RewardsScreen() {
+  const router = useRouter();
   const locked = useIsLocked('rewards');
   // While a partner campaign is live the tab opens straight on the coupons
   // (useUnlockProgress unlocks it): no door — its video stays in the (i).
   // Decided only once the campaign query answered, so the door never flashes.
   const campaign = useActivePartnerCampaign();
   const doorAllowed = campaign.isFetched && campaign.data == null;
-  if (locked) return <LockedScreen feature="rewards" />;
+  if (locked) {
+    return (
+      <LockedScreen
+        feature="rewards"
+        onBack={NAV_V2_ENABLED ? () => router.navigate(navBackHref('rewards')) : undefined}
+      />
+    );
+  }
   return (
     <>
       <RewardsScreenContent />
@@ -423,7 +432,31 @@ function RewardsScreenContent() {
           />
         }
       >
-        <VaultHero balanceLabel={coins.toLocaleString()} status={headline} />
+        {/* Menu v2: the top-left corner now holds back + title (below), so
+            the hero starts one row lower and the big coin never meets it. */}
+        <View style={NAV_V2_ENABLED ? styles.heroBelowBack : undefined}>
+          <VaultHero balanceLabel={coins.toLocaleString()} status={headline} />
+        </View>
+
+        {/* Menu v2: the screen left the bar, so it names itself and offers
+            the way back — pinned to the top-left corner, the mirror of the
+            (i), so the hero keeps its place. Back returns to the tab the
+            shortcut was tapped on: Práticas (the pill) or Módulos (the card,
+            and any other arrival). */}
+        {NAV_V2_ENABLED && (
+          <Pressable
+            onPress={() => router.navigate(navBackHref('rewards'))}
+            hitSlop={10}
+            style={({ pressed }) => [styles.back, pressed && { opacity: 0.6 }]}
+            accessibilityRole="button"
+            accessibilityLabel={t('common.back')}
+          >
+            <Ionicons name="chevron-back" size={24} color={tokens.text.hi} />
+            <Text style={styles.backTitle} numberOfLines={1}>
+              {t('tabs.rewards')}
+            </Text>
+          </Pressable>
+        )}
 
         {/* The tab's (i). The screen has no header, so it is pinned to
             the top-right corner over the centered balance instead of
@@ -769,6 +802,24 @@ const styles = StyleSheet.create({
     marginRight: 0,
     zIndex: 2,
   },
+  // Menu v2: back chevron + the screen's name, top-left. left 8 puts the
+  // chevron's stroke on the content edge (its glyph box has ~6px of air).
+  back: {
+    position: 'absolute',
+    top: 6,
+    left: 8,
+    height: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    zIndex: 2,
+  },
+  backTitle: {
+    fontFamily: 'Manrope_800ExtraBold',
+    fontSize: 17,
+    color: tokens.text.hi,
+  },
+  heroBelowBack: { marginTop: tokens.space[5] },
   // Bleeds past the content padding so the strip runs edge to edge;
   // the padding comes back inside, so the first and last chip align
   // with the rest of the screen.
