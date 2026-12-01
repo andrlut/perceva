@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 
+import { useAuthUserId } from '@/lib/auth';
 import type { DimensionId, YearLetter } from '@/lib/db/types';
 import { supabase } from '@/lib/supabase';
 
@@ -22,9 +23,12 @@ import { supabase } from '@/lib/supabase';
 export const YEAR_WISHES_MAX = 3;
 export const YEAR_WISH_LEN = 140;
 
+/** The owner is part of the key: a letter is only ever read back under the
+ *  account that wrote it, whatever else the cache still holds. */
 export const yearLetterKeys = {
   all: ['year_letter'] as const,
-  year: (year: number) => [...yearLetterKeys.all, year] as const,
+  year: (userId: string | null, year: number) =>
+    [...yearLetterKeys.all, userId ?? 'signed-out', year] as const,
 };
 
 export interface YearWish {
@@ -95,11 +99,13 @@ async function fetchLetter(year: number): Promise<YearLetterView | null> {
  * there, at boot. Everything else reads the provider's client.
  */
 export function useYearLetter(year: number, enabled = true, client?: QueryClient) {
+  const userId = useAuthUserId();
   return useQuery(
     {
-      queryKey: yearLetterKeys.year(year),
+      queryKey: yearLetterKeys.year(userId, year),
       queryFn: () => fetchLetter(year),
-      enabled,
+      // Nothing is read, and nothing cached is served, without a known owner.
+      enabled: enabled && userId != null,
       // It only changes when this person saves or deletes, and both invalidate.
       staleTime: 5 * 60_000,
     },
@@ -164,8 +170,7 @@ export function useSaveYearLetter() {
     },
     // Returned, so the save only resolves once the letter was read back:
     // the sealed screen opens on what was actually kept.
-    onSettled: (_data, _err, input) =>
-      qc.invalidateQueries({ queryKey: yearLetterKeys.year(input.year) }),
+    onSettled: () => qc.invalidateQueries({ queryKey: yearLetterKeys.all }),
   });
 }
 
@@ -185,8 +190,6 @@ export function useDeleteYearLetter() {
         .eq('year', year);
       if (error) throw error;
     },
-    onSettled: (_data, _err, year) => {
-      qc.invalidateQueries({ queryKey: yearLetterKeys.year(year) });
-    },
+    onSettled: () => qc.invalidateQueries({ queryKey: yearLetterKeys.all }),
   });
 }

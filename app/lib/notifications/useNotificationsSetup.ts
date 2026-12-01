@@ -5,7 +5,7 @@ import { useEffect, useRef } from 'react';
 import { AppState, type AppStateStatus, Platform } from 'react-native';
 
 import { useYearLetter } from '@/lib/api/yearLetter';
-import { useSession } from '@/lib/auth';
+import { useAuthUserId } from '@/lib/auth';
 import { useT } from '@/lib/i18n';
 import { LETTER_ENABLED, LETTER_YEAR } from '@/lib/letter';
 import { useLoadedSettings, useSettingsStore } from '@/lib/settings';
@@ -57,9 +57,9 @@ export function useNotificationsSetup(queryClient: QueryClient) {
   const handlerInstalled = useRef(false);
   // "Carta pra 2027": whoever kept a letter gets its returns armed with the
   // rest. Read here so keeping or deleting the letter re-runs the setup.
-  const { isAuthenticated } = useSession();
-  const letter = useYearLetter(LETTER_YEAR, isAuthenticated && LETTER_ENABLED, queryClient);
-  const hasLetter = isAuthenticated && letter.data != null;
+  const userId = useAuthUserId();
+  const letter = useYearLetter(LETTER_YEAR, LETTER_ENABLED, queryClient);
+  const hasLetter = userId != null && letter.data != null;
 
   // Map our app locale ('pt'/'en') to the OS-friendly variants the
   // notification module expects.

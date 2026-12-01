@@ -8,4 +8,5 @@ export {
   sanitizeCode,
 } from './otp';
 export { useRecoveryStore, useRegisterRecoveryListener } from './recovery';
+export { useAuthUserId } from './user-id';
 export { useSession } from './use-session';
