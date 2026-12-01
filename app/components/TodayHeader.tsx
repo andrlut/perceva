@@ -1,10 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
+import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { CoinIcon } from '@/components/CoinIcon';
+import { ScreenGearButton } from '@/components/guide/ScreenGearButton';
 import { ScreenInfoButton } from '@/components/guide/ScreenInfoButton';
 import { MoodFace } from '@/components/mood/MoodFace';
 import { useT } from '@/lib/i18n';
+import { NAV_V2_ENABLED } from '@/lib/nav';
 import { tokens } from '@/theme';
 
 interface Props {
@@ -36,6 +39,10 @@ interface Props {
   onMood: () => void;
   /** The (i) in the top-right corner — how the screen works. */
   onInfo: () => void;
+  /** Menu v2: the gold Recompensas pill, pinned to the right end of the stat
+   *  row. It carries the coin balance and the day's gain, so the bare coin
+   *  figure is not drawn beside it (two gold numbers read as one twice). */
+  pill?: ReactNode;
 }
 
 /**
@@ -43,6 +50,12 @@ interface Props {
  *
  *   Row 1: ‹ Segunda, Jul 27 ›                              (i)
  *   Row 2: ⚡ 240   🪙 240   ☺
+ *
+ * Menu v2 (lib/nav.ts) adds the gear beside the (i) and the Recompensas
+ * pill at the right end of row 2, in place of the bare coin figure:
+ *
+ *   Row 1: ‹ Segunda, Jul 27 ›                          (i) (gear)
+ *   Row 2: ⚡ 240   ☺                              [🎁 142 +20 ›]
  *
  * Row 2 is the day's three marks, always in view, one after the other from
  * the left edge (XP, coins, mood) with a roomy fixed gap — spread across
@@ -77,6 +90,7 @@ export function TodayHeader({
   mood,
   onMood,
   onInfo,
+  pill,
 }: Props) {
   const { t } = useT();
 
@@ -99,7 +113,16 @@ export function TodayHeader({
           accessibilityRole="button"
           accessibilityHint={t('home.dayNav.calendarA11y')}
         >
-          <Text style={styles.headline} numberOfLines={1}>
+          {/* Menu v2: the gear took 32px from this row. On a 360dp phone the
+              longest dates ("Segunda, 30 de nov") no longer fit, and on a
+              past day the "Hoje" pill squeezed the day number out — the date
+              shrinks (down to 80%) before it ever truncates. */}
+          <Text
+            style={styles.headline}
+            numberOfLines={1}
+            adjustsFontSizeToFit={NAV_V2_ENABLED}
+            minimumFontScale={0.8}
+          >
             {weekdayLabel}{' '}
             <Text style={styles.headlineNum}>{monthDayLabel}</Text>
           </Text>
@@ -140,6 +163,10 @@ export function TodayHeader({
         {/* Just the glyph, no chip around it (owner, 2026-10-03) — the
             same ScreenInfoButton every main tab uses. */}
         <ScreenInfoButton onPress={onInfo} a11yLabel={t('home.help.a11y')} />
+        {/* Menu v2: Ajustes left the bar — its door is this gear, and the
+            mandatory help module's first step spotlights it here. Renders
+            nothing while v2 is off. */}
+        <ScreenGearButton tourTarget />
       </View>
 
       <View style={styles.statsRow}>
@@ -165,21 +192,23 @@ export function TodayHeader({
           )}
         </View>
 
-        <View
-          style={styles.third}
-          accessible
-          accessibilityRole="text"
-          accessibilityLabel={t('home.coinsOfDayA11y', { count: coinsOfDay ?? 0 })}
-        >
-          {coinsOfDay !== null && (
-            <>
-              <CoinIcon size={GLYPH} />
-              <Text style={[styles.num, styles.coinNum, coinsOfDay === 0 && styles.zero]}>
-                {coinsOfDay}
-              </Text>
-            </>
-          )}
-        </View>
+        {pill == null && (
+          <View
+            style={styles.third}
+            accessible
+            accessibilityRole="text"
+            accessibilityLabel={t('home.coinsOfDayA11y', { count: coinsOfDay ?? 0 })}
+          >
+            {coinsOfDay !== null && (
+              <>
+                <CoinIcon size={GLYPH} />
+                <Text style={[styles.num, styles.coinNum, coinsOfDay === 0 && styles.zero]}>
+                  {coinsOfDay}
+                </Text>
+              </>
+            )}
+          </View>
+        )}
 
         <View style={styles.third}>
           <Pressable
@@ -198,6 +227,13 @@ export function TodayHeader({
             )}
           </Pressable>
         </View>
+
+        {pill != null && (
+          <>
+            <View style={styles.pillSpacer} />
+            {pill}
+          </>
+        )}
       </View>
     </View>
   );
@@ -305,4 +341,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  // Pushes the pill to the row's right end; the marks stay left-packed.
+  pillSpacer: { flex: 1 },
 });

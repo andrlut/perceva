@@ -16,6 +16,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useBottomNavClearance } from '@/components/BottomNavBar';
 import { FabStack, fabStackClearance, type FabSize } from '@/components/FabStack';
+import { ScreenGearButton } from '@/components/guide/ScreenGearButton';
 import { ScreenInfoButton } from '@/components/guide/ScreenInfoButton';
 import { RecantoGuide, useRecantoGuidePrompt } from '@/components/guide/screens/RecantoGuide';
 import { InfoSheet } from '@/components/InfoSheet';
@@ -484,6 +485,8 @@ function LearningScreenContent() {
               onPress={() => setHelpOpen(true)}
               a11yLabel={t('learning.help.a11y')}
             />
+            {/* Menu v2: the door to Ajustes (nothing while v2 is off). */}
+            <ScreenGearButton />
           </View>
 
           {/* Entry row: Explorar (Study Reels, the story-mode pass over the

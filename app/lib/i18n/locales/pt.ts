@@ -306,10 +306,276 @@ const pt: Translations = {
   tabs: {
     tasks: 'Práticas',
     history: 'Histórico',
-    hero: 'Eu',
+    hero: 'Perfil',
     rewards: 'Recompensas',
     learning: 'Aprender',
     settings: 'Ajustes',
+    modules: 'Módulos',
+  },
+
+  // Menu v2 (lib/nav.ts): os atalhos que ficam fora da barra.
+  nav: {
+    pill: {
+      a11y: {
+        one: 'Recompensas. Saldo: {{count}} moeda',
+        other: 'Recompensas. Saldo: {{count}} moedas',
+      },
+      couponA11y: 'Tem cupom de parceria pra pegar',
+      lockedA11y: 'Recompensas, ainda trancada',
+    },
+  },
+
+  /** A aba Módulos (menu v2, app/(tabs)/modules.tsx): o que está em cartaz,
+   *  o que anda sempre com a pessoa e os módulos do Premium. Os nomes dos
+   *  módulos vêm de profile.modules.{key}; aqui ficam as linhas dos cartões. */
+  hub: {
+    title: 'Módulos',
+    /** Sem o perfil (sem rede): os cartões ficam sem número. */
+    offline: 'Sem conexão. Puxe a tela pra atualizar.',
+    /** O cartão dourado do topo (components/hub/spotlight.ts escolhe qual). */
+    spotlight: {
+      eyebrow: 'Em cartaz',
+      partner: {
+        title: 'Parceria {{partner}}',
+        line: 'Seus cupons estão em Recompensas',
+      },
+      assessment: {
+        title: 'Seu primeiro retrato',
+        line: 'Faça a Autoavaliação e abra o Perfil',
+      },
+      week: {
+        title: 'Resumo da semana',
+        line: 'Pronto toda segunda',
+      },
+      tutorial: {
+        title: 'Tutorial e vídeos',
+        line: 'Reveja cada tela quando quiser',
+      },
+    },
+    sections: {
+      always: 'Sempre com você',
+      modules: 'Seus módulos',
+    },
+    cards: {
+      /** O nome do cartão é tabs.rewards. */
+      rewards: {
+        /** Tranca por uso: a etiqueta "1 de 3" e o que abre. */
+        lockedTag: '{{done}} de {{total}}',
+        lockedLine: 'Faça {{total}} práticas pra abrir',
+        /** `count` escolhe o plural; `amount` é o número já formatado. */
+        coins: { one: '{{amount}} moeda', other: '{{amount}} moedas' },
+        /** `coins` = a frase de cima ("142 moedas"). */
+        toRedeem: '{{coins}} · {{n}} pra resgatar',
+        noneYet: '{{coins}} · crie a primeira',
+        coupons: {
+          one: '{{count}} cupom da {{partner}}',
+          other: '{{count}} cupons da {{partner}}',
+        },
+        /** Sem o saldo (sem rede). */
+        fallback: 'Sua loja de recompensas',
+      },
+      ai: {
+        name: 'Sua IA',
+        credits: '{{left}} de {{month}} créditos',
+        connect: 'Conectar ao Claude · grátis',
+      },
+      together: {
+        name: 'Juntos',
+        tag: 'Em breve',
+        line: 'Pra praticar com quem você escolher',
+      },
+    },
+    /** Um cartão por chave de MODULE_REGISTRY. `off` = o que o módulo faz, em
+     *  uma frase (desligado, conta grátis e enquanto o número carrega);
+     *  `live` = o número com o módulo ligado; `empty` = ligado e ainda vazio. */
+    modules: {
+      state: { on: 'ligado', turnOn: 'ligar', premium: 'Premium' },
+      missoes: {
+        off: 'Desafios com prazo e prêmio',
+        live: { one: '{{count}} missão ativa', other: '{{count}} missões ativas' },
+        empty: 'Escolha a primeira missão',
+      },
+      metas: {
+        off: 'Objetivos seus, com prazo',
+        live: { one: '{{count}} meta em andamento', other: '{{count}} metas em andamento' },
+        empty: 'Crie a primeira meta',
+      },
+      semana: {
+        off: 'As 3 grandes da semana',
+        live: '{{done}} de {{total}} grandes feitas',
+        empty: 'Escolha as 3 da semana',
+      },
+      skills: {
+        off: 'Recordes pessoais com medalhas',
+        live: {
+          one: '{{count}} habilidade com recorde',
+          other: '{{count}} habilidades com recorde',
+        },
+        empty: 'Registre o primeiro recorde',
+      },
+      vida: {
+        off: 'Sua vida dos sonhos em 3 coisas',
+        live: 'Desenhada em {{date}}',
+        empty: 'Comece a desenhar',
+      },
+    },
+    /** O aviso flutuante depois de ligar um módulo pelo cartão. */
+    toast: {
+      on: 'Módulo {{name}} ligado',
+      undo: 'Desfazer',
+      failed: 'Não deu pra ligar. Tente de novo.',
+      undoFailed: 'Não deu pra desfazer. Desligue em Ajustes › Módulos.',
+    },
+    /** A folha que o cartão de módulo abre na conta grátis. */
+    preview: {
+      cta: 'Ver o Premium',
+    },
+    a11y: {
+      turnOn: 'Toque pra ligar o módulo',
+      preview: 'Toque pra ver o que o módulo faz',
+    },
+    /** O informativo da aba (o (i)): ModulesGuide, docs/informativo-de-tela.md.
+     *  `items` segue MODULES_GUIDE_ITEMS: title + body na folha, `ai` só no
+     *  pedido da IA. Nenhum dado pessoal aqui. */
+    help: {
+      title: 'Como usar os Módulos',
+      a11y: 'Como usar os Módulos',
+      screenName: 'Módulos',
+      purpose:
+        'É onde fica o que vai além das práticas: as minhas recompensas, a minha IA e os módulos que eu ligo quando quero mais do app.',
+      examples: 'do meu saldo e dos módulos que eu tenho ligados',
+      cardLabel: 'No cartão',
+      tryIt: 'Experimente neste cartão',
+      screenLabel: 'Na tela',
+      demoOn: 'Ligou na hora. Na tela, um aviso embaixo traz o Desfazer.',
+      demoOpen: 'Já está ligado: aqui o toque abriria a tela do módulo.',
+      demoPremium: 'Aqui abriria o que o módulo faz, com o botão Ver o Premium.',
+      items: {
+        modules: {
+          title: 'Seus módulos',
+          body: 'Cada cartão é um módulo. No Premium, o toque liga o desligado na hora e abre a tela do ligado.',
+          ai: 'São cinco: Missões, Metas, Minha Semana, Habilidades e A vida que eu quero. A etiqueta do canto diz o estado: "ligado" em verde, "ligar" em dourado ou "Premium" na conta grátis, onde o toque mostra o que o módulo faz. Ligado, a linha mostra um número vivo: missões ativas, metas em andamento, as grandes da semana feitas, habilidades com recorde ou o dia em que a vida foi desenhada. Logo depois de ligar, um aviso aparece embaixo por alguns segundos com Desfazer. Puxar a tela pra baixo atualiza os números.',
+        },
+        spotlight: {
+          title: 'Em cartaz',
+          body: 'O cartão dourado do topo mostra o que vale abrir agora.',
+          ai: 'Com uma parceria ativa e cupom por pegar, ele leva pra Recompensas, na página Parcerias. Com a aba Perfil ainda trancada, leva pra Autoavaliação, que é o que abre ela. Depois disso abre o Resumo da semana, que fica pronto toda segunda. Na primeira semana da conta, abre Tutorial e vídeos.',
+        },
+        rewards: {
+          title: 'Recompensas',
+          body: 'Mostra o seu saldo de moedas e quantas recompensas ele já paga. O toque abre a loja.',
+          ai: 'Em conta nova o cartão vem com cadeado e a contagem das práticas feitas. Aí o toque leva pra tela que explica o que abre a loja e tem o botão Abrir agora. Com cupom de parceria por pegar, a linha mostra os cupons e o toque abre a página Parcerias. O saldo dourado no topo de Práticas abre o mesmo lugar.',
+        },
+        ai: {
+          title: 'Sua IA',
+          body: 'Os créditos de IA do mês, ou o convite pra conectar o Claude, que é grátis.',
+          ai: 'Os créditos são do Premium: renovam no dia 1º, não acumulam e pagam o Conte seu dia. O conector do Claude é grátis pra todo mundo e lê os dados do app. O toque abre a tela Sua IA.',
+        },
+        together: {
+          title: 'Juntos',
+          body: 'Pra praticar com quem você escolher. Ainda não abre.',
+          ai: 'É só um aviso do que vem: o cartão tracejado com "Em breve" não tem tela e o toque não faz nada.',
+        },
+        turnOff: {
+          title: 'Desligar',
+          body: 'Fica em Ajustes › Módulos. A engrenagem do topo leva lá.',
+          ai: 'Desligar só esconde o módulo e não apaga nada: ligou de novo, voltou tudo. Aqui na aba o único jeito de voltar atrás é o Desfazer do aviso, logo depois de ligar.',
+        },
+        premium: {
+          title: 'Premium',
+          body: 'Os módulos fazem parte do Premium. Na conta grátis, o toque mostra o que o módulo faz.',
+          ai: 'A folha traz o nome do módulo, a descrição e o botão Ver o Premium, que abre a tela da assinatura. Recompensas e o conector do Claude não dependem do Premium.',
+        },
+      },
+    },
+  },
+
+  // Sua IA (app/sua-ia.tsx): a casa da IA no app. Os nomes das linhas vêm
+  // das telas de cada função (dayVoice.title, weekSummary.eyebrow,
+  // conector.connectTitle); o diálogo de desligar reusa profile.dayVoiceAiOff*.
+  suaIa: {
+    title: 'Sua IA',
+    credits: {
+      value: '{{left}} de {{month}} créditos',
+      renews: 'Renovam em {{date}}',
+      renewsFirst: 'Renovam no dia 1º',
+      paid: {
+        one: '+ {{count}} crédito comprado',
+        other: '+ {{count}} créditos comprados',
+      },
+    },
+    // O fim da legenda das linhas de uso: "Registro por voz · 1 crédito".
+    cost: {
+      free: 'sem custo',
+      credits: {
+        one: '{{count}} crédito',
+        other: '{{count}} créditos',
+      },
+    },
+    sections: {
+      use: 'Usar agora',
+      links: 'Conexões',
+    },
+    rows: {
+      dayVoice: {
+        sub: 'Registro por voz',
+        subFree: 'Faz parte do Premium',
+      },
+      week: {
+        sub: 'Pronto toda segunda',
+      },
+      connector: {
+        sub: 'Converse com seus dados · grátis',
+      },
+      toggle: {
+        title: 'IA no app',
+        subOn: 'Desligar retira o seu aceite',
+        subOff: 'Nada do seu dia vai pra IA',
+      },
+    },
+    free: {
+      body: 'A IA do app faz parte do Premium',
+      cta: 'Ver o Premium',
+    },
+    unavailable: 'Indisponível agora',
+    /** O informativo da tela (o (i)), no molde de docs/informativo-de-tela.md:
+     *  `items` segue SUA_IA_GUIDE_ITEMS (app/app/sua-ia.tsx). Nenhum dado
+     *  pessoal aqui. */
+    help: {
+      title: 'Como usar a Sua IA',
+      a11y: 'Como usar a Sua IA',
+      screenName: 'Sua IA',
+      purpose:
+        'É onde eu vejo e controlo a IA do Perceva: os créditos, o que ela faz e a ligação com o Claude.',
+      examples: 'dos meus créditos e do que eu já usei',
+      items: {
+        credits: {
+          title: 'Créditos',
+          body: 'O saldo de IA do mês. Renova no dia 1º e não acumula.',
+          ai: 'Os créditos vêm com o Premium. O cartão mostra quantos sobram dos do mês e, numa linha à parte, os comprados, se houver. Cada função diz quanto gasta na própria linha. Na conta grátis o cartão vira o convite pro Premium.',
+        },
+        dayVoice: {
+          title: 'Conte seu dia',
+          body: 'Você fala ou escreve como foi o dia e a IA propõe o registro. Nada grava antes de você confirmar.',
+          ai: 'Gasta crédito a cada envio, e o custo aparece na linha. A proposta traz humor, tags, nota e as práticas feitas ou puladas. Eu confiro e só então registro. Sem o aceite, o toque abre a tela do aceite primeiro.',
+        },
+        week: {
+          title: 'Resumo da semana',
+          body: 'Os números da semana, prontos toda segunda.',
+          ai: 'Os números são pra todas as contas e não gastam crédito. As observações escritas pela IA dentro do resumo são do Premium.',
+        },
+        connector: {
+          title: 'Conectar ao Claude',
+          body: 'Liga o Perceva ao Claude, de graça. Ele passa a responder com os seus dados.',
+          ai: 'É outra coisa que a IA do app: o conector deixa o Claude, no aplicativo dele, ler o que eu registrei no Perceva. É grátis pra todas as contas e não usa os créditos.',
+        },
+        toggle: {
+          title: 'IA no app',
+          body: 'Liga e desliga a IA do app. Ligar abre o aceite. Desligar retira o aceite e a IA para.',
+          ai: 'É um interruptor só, e vale pro Conte seu dia e pras observações do Resumo da semana. O mesmo controle existe em Ajustes › Sua IA. O conector do Claude não depende dele.',
+        },
+      },
+    },
   },
 
   premium: {
@@ -496,7 +762,7 @@ const pt: Translations = {
         line: 'Ideias curtas, com fonte, em texto, vídeo e áudio. Uma por tela; vire o card pra absorver.',
       },
       me: {
-        title: 'Eu',
+        title: 'Perfil',
         line: 'Quem você está se tornando, em três retratos. O primeiro nasce da Avaliação.',
       },
     },
@@ -523,7 +789,7 @@ const pt: Translations = {
         opt4: 'Quase sempre',
         opt5: 'Sempre',
         badgeName: 'Seu nome aqui',
-        badgeHint: 'Toque no emblema pra abrir seu perfil',
+        badgeHint: 'Toque no emblema pra abrir o perfil completo',
         ctaHint: 'O questionário fica aqui, no retrato Percebida',
       },
       absorbed: 'Absorvida',
@@ -598,7 +864,7 @@ const pt: Translations = {
         exampleGain: '+{{xp}} em {{area}}',
         card1Title: 'Soma nas suas áreas',
         card1Body: 'A Dedicação vai para as áreas que a prática treina.',
-        card2Title: 'Desenha seu retrato no Eu',
+        card2Title: 'Desenha seu retrato no Perfil',
         card2Body: 'Mostra onde você mais se dedica e faz o seu nível subir.',
       },
       coins: {
@@ -658,6 +924,11 @@ const pt: Translations = {
       step1: {
         title: 'Em dúvida? A ajuda fica em Ajustes',
         body: 'Lá você revê a explicação de cada tela e conecta uma IA para te ajudar na jornada.',
+      },
+      // Menu v2: Ajustes abre pela engrenagem do topo, não mais pela barra.
+      step1v2: {
+        title: 'Em dúvida? A ajuda fica na engrenagem',
+        body: 'Ela abre os Ajustes. Lá você revê a explicação de cada tela e conecta uma IA para te ajudar na jornada.',
       },
       step2: {
         title: 'Refaça o tutorial quando quiser',
@@ -787,6 +1058,11 @@ const pt: Translations = {
           title: 'O cartão do material',
           body: 'Toque pra abrir. Borda dourada: em andamento. Check verde: concluído.',
           ai: 'Os ícones mostram a categoria (frasco é Pesquisa, livro é Livro, bússola é Fundamentos), a primeira sub-área, quantas ideias tem e se tem áudio, vídeo ou imagens. No plano grátis, o que saiu há mais de 30 dias leva o selo Premium.',
+        },
+        gear: {
+          title: 'Ajustes',
+          body: 'A engrenagem ao lado do (i) abre os Ajustes.',
+          ai: 'Ajustes saiu da barra de baixo: abre pela engrenagem, no mesmo canto em Práticas, Perfil, Aprender e Módulos. Lá ficam conta, preferências, notificações, o tutorial e os interruptores dos módulos. O voltar de Ajustes retorna pra tela de onde a engrenagem foi tocada.',
         },
         lamp: {
           title: 'Minhas ideias',
@@ -1328,9 +1604,9 @@ const pt: Translations = {
      *  `items` follow HERO_GUIDE_ITEMS: title + body on the sheet, `ai` only
      *  in the AI prompt. No personal data here. */
     help: {
-      title: 'Como usar o Eu',
-      a11y: 'Como usar o Eu',
-      screenName: 'Eu',
+      title: 'Como usar o Perfil',
+      a11y: 'Como usar o Perfil',
+      screenName: 'Perfil',
       purpose: 'É o meu retrato no Perceva, em três pilares: como eu me vejo, o que as minhas práticas treinam e onde eu quero chegar.',
       examples: 'do meu próprio retrato',
       cardLabel: 'Nos três retratos',
@@ -1358,6 +1634,11 @@ const pt: Translations = {
           title: 'Pontas do hex',
           body: 'Toque no ícone de uma ponta pra abrir a área.',
           ai: 'O centro do hex mostra a média das 6 áreas (Percebida), o XP do período com a variação (Praticada) ou a meta sobre o contorno de hoje (Desejada).',
+        },
+        gear: {
+          title: 'Ajustes',
+          body: 'A engrenagem ao lado do (i) abre os Ajustes.',
+          ai: 'Ajustes saiu da barra de baixo: abre pela engrenagem, no mesmo canto em Práticas, Perfil, Aprender e Módulos. Lá ficam conta, preferências, notificações, o tutorial e os interruptores dos módulos. O voltar de Ajustes retorna pra tela de onde a engrenagem foi tocada.',
         },
         profile: {
           title: 'Seu perfil',
@@ -1461,7 +1742,7 @@ const pt: Translations = {
     },
   },
   perfil: {
-    eyebrow: 'Perfil',
+    eyebrow: 'Perfil completo',
     fallbackTitle: 'Seu perfil',
     emblema: {
       noPractice: 'Sem prática nos últimos 30 dias',
@@ -1598,7 +1879,7 @@ const pt: Translations = {
       train: 'Treino de ideias',
       trainDesc: 'No topo do Treino do dia, em Minhas ideias',
       about: 'Sobre você',
-      aboutDesc: 'No card Sobre você, em Perfil',
+      aboutDesc: 'No card Sobre você, no perfil completo',
     },
     usesDefault: 'Sem link próprio: usa o padrão.',
     targetLabel: 'Abrir em',
@@ -1864,6 +2145,16 @@ const pt: Translations = {
           title: 'Trocar de dia',
           body: 'Use as setas ou deslize o topo da tela. Toque na data pra voltar pra hoje.',
           ai: 'O app nunca vai pro futuro. Num dia passado dá pra registrar o que você esqueceu: conclusões, humor e resgates ficam naquele dia, e práticas criadas depois dele aparecem num bloco à parte. Puxar a tela pra baixo recarrega.',
+        },
+        statsV2: {
+          title: 'O dia e o seu saldo',
+          body: 'O XP do dia e o rosto do humor. A pílula dourada mostra o saldo de moedas e abre Recompensas.',
+          ai: 'O XP é do dia selecionado; o rosto fica tracejado até o humor daquele dia ser registrado. Na pílula, o número é o saldo de moedas de agora, e o "+N" ao lado é o que o dia selecionado rendeu. Um ponto dourado avisa que há cupom de parceria pra pegar, e aí o toque abre Recompensas na página Parcerias. Com saldo zero a pílula escreve "Recompensas" no lugar do número. Com a tela ainda trancada, mostra um cadeado.',
+        },
+        gear: {
+          title: 'Ajustes',
+          body: 'A engrenagem ao lado do (i) abre os Ajustes.',
+          ai: 'Ajustes saiu da barra de baixo: abre pela engrenagem, no mesmo canto em Práticas, Perfil, Aprender e Módulos. Lá ficam conta, preferências, notificações, o tutorial e os interruptores dos módulos. O voltar de Ajustes retorna pra tela de onde a engrenagem foi tocada.',
         },
         stats: {
           title: 'O dia em números',
@@ -2732,7 +3023,7 @@ const pt: Translations = {
       // are what get_period_digest takes. No personal data — only the ask.
       claudePrompt:
         'Como foi meu período de {{from}} a {{to}} no Perceva? Leia o resumo desse período e me conte o que se destaca, com os números que encontrar.',
-      longRangeHint: 'Trimestre e total continuam na aba Eu.',
+      longRangeHint: 'Trimestre e total continuam na aba Perfil.',
     },
     filter: {
       title: 'Filtrar',
@@ -3123,7 +3414,7 @@ const pt: Translations = {
     hexGrain: {
       dims: '6 dimensões',
       subs: '12 subs',
-      note: 'Vale pros hexágonos da aba Eu. O botão 6/12 ao lado de cada um continua trocando na hora.',
+      note: 'Vale pros hexágonos da aba Perfil. O botão 6/12 ao lado de cada um continua trocando na hora.',
     },
     notifications: {
       master: 'Ativar notificações',
@@ -3923,7 +4214,7 @@ const pt: Translations = {
         headline: {
           title: 'Em poucas palavras',
           body: 'Um resumo das três, se quiser. Ex.: poder de escolha.',
-          ai: 'Opcional, até 60 caracteres. Aparece em dourado no topo da tela e no cartão da aba Eu.',
+          ai: 'Opcional, até 60 caracteres. Aparece em dourado no topo da tela e no cartão da aba Perfil.',
         },
         guiltFree: {
           title: 'Sem culpa',
@@ -3946,8 +4237,8 @@ const pt: Translations = {
           ai: 'Não existe sobrescrever: salvar cria uma versão. As anteriores ficam pra comparar depois.',
         },
         eu: {
-          title: 'Na aba Eu',
-          body: 'As três coisas aparecem no topo de Eu › Desejada, acima do Norte.',
+          title: 'Na aba Perfil',
+          body: 'As três coisas aparecem no topo de Perfil › Desejada, acima do Norte.',
           ai: 'O cartão abre esta tela. O módulo liga e desliga em Ajustes › Módulos e faz parte do Premium; desligar esconde, não apaga.',
         },
         ai: {
@@ -3958,7 +4249,7 @@ const pt: Translations = {
         delete: {
           title: 'Apagar tudo',
           body: 'No fim da tela: apaga esta versão e as anteriores. Não dá pra desfazer.',
-          ai: 'As práticas ligadas continuam existindo. Depois de apagar, o cartão da aba Eu volta a convidar a desenhar.',
+          ai: 'As práticas ligadas continuam existindo. Depois de apagar, o cartão da aba Perfil volta a convidar a desenhar.',
         },
       },
     },

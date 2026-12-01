@@ -19,6 +19,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ScreenBackground } from '@/components/ScreenBackground';
 import { track } from '@/lib/analytics';
+import { aiKeys } from '@/lib/api/ai';
 import { characterKeys } from '@/lib/api/character';
 import { partnerKeys } from '@/lib/api/partners';
 import { useT } from '@/lib/i18n';
@@ -111,6 +112,10 @@ export default function PremiumScreen() {
     // The partner coupons read Premium from the campaign status: refresh it
     // so the 17% opens right after the purchase, not on the next visit.
     await queryClient.invalidateQueries({ queryKey: partnerKeys.statuses() });
+    // The AI access was cached as a free account's (`enabled: false`, fresh
+    // for 5 min): without this, Sua IA and the Módulos card keep saying the
+    // AI is not there right after the person paid for it.
+    await queryClient.invalidateQueries({ queryKey: aiKeys.access() });
   };
 
   const handlePurchase = async () => {
