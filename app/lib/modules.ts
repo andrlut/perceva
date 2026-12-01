@@ -126,10 +126,20 @@ export function useRequireAnyModule(keys: readonly ModuleKey[]): boolean {
  * Flip one module flag. Read-modify-write over the cached profile so unknown
  * keys written by newer app versions are preserved (forward-compat across
  * OTA updates); last-write-wins between devices is acceptable single-user.
+ *
+ * Each write sends the WHOLE `modules` object, so two writes in flight could
+ * land out of order and the older payload would erase the newer flag — easy
+ * to hit on the Módulos tab, where cards are tapped one after another and
+ * "Desfazer" follows a switch within seconds. `scope` makes the writes run
+ * one at a time (each optimistic update still paints at once; the request
+ * waits its turn and reads the cache when it runs). A failed write restores
+ * only its own key, never a snapshot of the whole profile, so it cannot
+ * undo a neighbour's optimistic flag.
  */
 export function useSetModule() {
   const qc = useQueryClient();
   return useMutation({
+    scope: { id: 'profile-modules' },
     mutationFn: async (params: { key: ModuleKey; value: boolean }) => {
       const cached = qc.getQueryData<CharacterWithProfile>(characterKeys.me());
       if (!cached) throw new Error('Profile not loaded yet');
@@ -143,6 +153,9 @@ export function useSetModule() {
     onMutate: async (params) => {
       await qc.cancelQueries({ queryKey: characterKeys.me() });
       const prev = qc.getQueryData<CharacterWithProfile>(characterKeys.me());
+      const stored = (prev?.profile.modules ?? {}) as Record<string, boolean>;
+      const had = Object.prototype.hasOwnProperty.call(stored, params.key);
+      const prevValue = stored[params.key];
       if (prev) {
         qc.setQueryData<CharacterWithProfile>(characterKeys.me(), {
           ...prev,
@@ -152,10 +165,17 @@ export function useSetModule() {
           },
         });
       }
-      return { prev };
+      return { had, prevValue };
     },
-    onError: (_err, _params, ctx) => {
-      if (ctx?.prev) qc.setQueryData(characterKeys.me(), ctx.prev);
+    onError: (_err, params, ctx) => {
+      if (!ctx) return;
+      qc.setQueryData<CharacterWithProfile>(characterKeys.me(), (cur) => {
+        if (!cur) return cur;
+        const next: Record<string, boolean> = { ...cur.profile.modules };
+        if (ctx.had) next[params.key] = ctx.prevValue;
+        else delete next[params.key];
+        return { ...cur, profile: { ...cur.profile, modules: next } };
+      });
     },
     onSettled: () => {
       qc.invalidateQueries({ queryKey: characterKeys.me() });

@@ -35,6 +35,8 @@ export type AppEventName =
   | 'tour_exited'
   /** Primeira vez que esta conta abriu uma aba neste aparelho (tab). */
   | 'tab_first_open'
+  /** Menu v2: um atalho fora da barra foi tocado (dest, from = pill | gear | hub | hub_spotlight). */
+  | 'nav_open'
   /** Paywall aberto (source = de onde veio). */
   | 'premium_opened'
   /** Tranca progressiva destravou (tab, by = progress | manual | grandfather). */

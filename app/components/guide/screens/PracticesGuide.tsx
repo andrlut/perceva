@@ -21,6 +21,7 @@ import type { TaskWithSubs } from '@/lib/db/types';
 import { screenGuidePrompt } from '@/lib/guide';
 import { useT } from '@/lib/i18n';
 import { useModules, type ModuleKey } from '@/lib/modules';
+import { NAV_V2_ENABLED } from '@/lib/nav';
 import { useLoadedSettings, type PracticesLayout } from '@/lib/settings';
 import { tokens } from '@/theme';
 
@@ -53,7 +54,9 @@ export const PRACTICES_GUIDE_ITEMS = [
   'hold',
   'days',
   'daysClassic',
+  'gear',
   'stats',
+  'statsV2',
   'closeDay',
   'done',
   'skipped',
@@ -96,6 +99,14 @@ const LAYOUTS: Partial<Record<ItemKey, PracticesLayout>> = {
   buttonsClassic: 'classic',
 };
 
+/** Items that exist in one MENU only (lib/nav.ts). v2 put the gear beside
+ *  the (i) and the Recompensas pill where the day's bare coin figure was. */
+const MENUS: Partial<Record<ItemKey, 'v1' | 'v2'>> = {
+  gear: 'v2',
+  stats: 'v1',
+  statsV2: 'v2',
+};
+
 function useVisibleKeys(): ItemKey[] {
   const modules = useModules();
   const layout = useLoadedSettings().practicesLayout;
@@ -104,6 +115,8 @@ function useVisibleKeys(): ItemKey[] {
       PRACTICES_GUIDE_ITEMS.filter((k) => {
         const only = LAYOUTS[k];
         if (only && only !== layout) return false;
+        const menu = MENUS[k];
+        if (menu && (menu === 'v2') !== NAV_V2_ENABLED) return false;
         const gate = GATES[k];
         return !gate || gate.some((m) => modules[m]);
       }),
@@ -183,7 +196,13 @@ export function PracticesGuide() {
   > = {
     days: { icon: 'calendar-number-outline', replica: <DayNavReplica /> },
     daysClassic: { icon: 'calendar-number-outline', replica: <DayNavReplica /> },
+    gear: { icon: 'settings-outline' },
     stats: { icon: 'flash-outline', iconColor: tokens.semantic.coin, replica: <StatsReplica /> },
+    statsV2: {
+      icon: 'flash-outline',
+      iconColor: tokens.semantic.coin,
+      replica: <StatsReplicaV2 />,
+    },
     closeDay: { icon: 'checkmark-done-outline', replica: <ClearDayReplica label={t('home.clearDay.cta')} /> },
     done: {
       icon: 'checkmark-circle-outline',
@@ -434,6 +453,26 @@ function StatsReplica() {
   );
 }
 
+/** ⚡ 40  ☺  [🎁 142 +40 ›] — the stat row in menu v2. The pill is drawn by
+ *  hand and inert: the real RewardsPill navigates and reads the profile. */
+function StatsReplicaV2() {
+  return (
+    <View style={styles.stats}>
+      <View style={styles.stat}>
+        <Ionicons name="flash" size={16} color={tokens.brand.violet2} />
+        <Text style={styles.statValue}>40</Text>
+      </View>
+      <MoodFacePlaceholder size={24} />
+      <View style={styles.statPill}>
+        <Ionicons name="gift" size={13} color={tokens.semantic.coinLight} />
+        <Text style={styles.statPillNum}>142</Text>
+        <Text style={styles.statPillGain}>+40</Text>
+        <Ionicons name="chevron-forward" size={11} color={tokens.semantic.coinLight} />
+      </View>
+    </View>
+  );
+}
+
 /** "Fechar o dia" — same look as the button on the screen (index.tsx). */
 function ClearDayReplica({ label }: { label: string }) {
   return (
@@ -634,6 +673,30 @@ const styles = StyleSheet.create({
     fontFamily: 'Manrope_800ExtraBold',
     fontSize: 15,
     color: tokens.text.hi,
+  },
+  // The Recompensas pill, in the replica's scale (components/RewardsPill).
+  statPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    height: 26,
+    paddingLeft: 8,
+    paddingRight: 6,
+    borderRadius: tokens.radius.pill,
+    borderWidth: 1,
+    borderColor: tokens.semantic.coinRim,
+    backgroundColor: 'rgba(255, 200, 61, 0.10)',
+  },
+  statPillNum: {
+    fontFamily: 'Manrope_800ExtraBold',
+    fontSize: 13,
+    color: tokens.semantic.coinLight,
+  },
+  statPillGain: {
+    fontFamily: 'Manrope_700Bold',
+    fontSize: 11,
+    color: tokens.semantic.coinLight,
+    opacity: 0.8,
   },
   clearDay: {
     flexDirection: 'row',

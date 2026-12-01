@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useBottomNavClearance } from '@/components/BottomNavBar';
@@ -85,12 +85,32 @@ export function LockedPanel({ feature }: { feature: UnlockFeature }) {
   );
 }
 
-/** Full tab body for a locked tab: same frame as the real screen. */
-export function LockedScreen({ feature }: { feature: UnlockFeature }) {
+/** Full tab body for a locked tab: same frame as the real screen.
+ *  `onBack` (menu v2, Recompensas only): the route left the bar, so its
+ *  locked body offers the same way back as the unlocked screen. */
+export function LockedScreen({
+  feature,
+  onBack,
+}: {
+  feature: UnlockFeature;
+  onBack?: () => void;
+}) {
   const bottomClearance = useBottomNavClearance();
+  const { t } = useT();
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScreenBackground>
+        {onBack ? (
+          <Pressable
+            onPress={onBack}
+            hitSlop={10}
+            style={({ pressed }) => [styles.back, pressed && { opacity: 0.6 }]}
+            accessibilityRole="button"
+            accessibilityLabel={t('common.back')}
+          >
+            <Ionicons name="chevron-back" size={24} color={tokens.text.hi} />
+          </Pressable>
+        ) : null}
         <View style={[styles.center, { paddingBottom: bottomClearance }]}>
           <LockedPanel feature={feature} />
         </View>
@@ -101,6 +121,16 @@ export function LockedScreen({ feature }: { feature: UnlockFeature }) {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: tokens.bg.deep },
+  // Same corner as the unlocked screen's back (rewards.tsx styles.back).
+  back: {
+    position: 'absolute',
+    top: 6,
+    left: 8,
+    width: 40,
+    height: 40,
+    justifyContent: 'center',
+    zIndex: 2,
+  },
   center: {
     flex: 1,
     justifyContent: 'center',

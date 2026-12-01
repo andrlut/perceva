@@ -303,6 +303,7 @@ export default function RootLayout() {
             <Stack.Screen name="sobre-voce" options={{ headerShown: false }} />
             <Stack.Screen name="week" options={{ headerShown: false }} />
             <Stack.Screen name="conector" options={{ headerShown: false }} />
+            <Stack.Screen name="sua-ia" options={{ headerShown: false }} />
             <Stack.Screen
               name="questionnaire"
               options={{ presentation: 'modal', headerShown: false }}

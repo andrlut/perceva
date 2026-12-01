@@ -20,6 +20,7 @@ import type { LearningFeedCard } from '@/lib/api/learning';
 import type { DimensionId, LearningMaterialCategory, SubId } from '@/lib/db/types';
 import { screenGuidePrompt } from '@/lib/guide';
 import { useT } from '@/lib/i18n';
+import { NAV_V2_ENABLED } from '@/lib/nav';
 import type { IdeaCardData, IdeaLocale } from '@/lib/ideas';
 import { tokens } from '@/theme';
 
@@ -50,15 +51,21 @@ export const RECANTO_GUIDE_ITEMS = [
   'rows',
   'cover',
   'lamp',
+  'gear',
 ] as const;
 
 type ItemKey = (typeof RECANTO_GUIDE_ITEMS)[number];
+
+/** The gear exists in menu v2 only (lib/nav.ts): sheet and prompt read this. */
+const RECANTO_VISIBLE_ITEMS: readonly ItemKey[] = RECANTO_GUIDE_ITEMS.filter(
+  (k) => k !== 'gear' || NAV_V2_ENABLED,
+);
 type StepKey = Exclude<ItemKey, 'absorb'>;
 
 /** The AI door's prompt — every option, with its mechanics. */
 export function useRecantoGuidePrompt(): string {
   const { t } = useT();
-  return useMemo(() => screenGuidePrompt(t, HELP, RECANTO_GUIDE_ITEMS), [t]);
+  return useMemo(() => screenGuidePrompt(t, HELP, RECANTO_VISIBLE_ITEMS), [t]);
 }
 
 const DEMO_WIDTH = 116;
@@ -176,9 +183,10 @@ export function RecantoGuide({ locale }: { locale: IdeaLocale }) {
       ),
     },
     lamp: { icon: 'bulb-outline', iconColor: tokens.semantic.coin, replica: <LampReplica /> },
+    gear: { icon: 'settings-outline' },
   };
 
-  const stepKeys = RECANTO_GUIDE_ITEMS.filter((k): k is StepKey => k !== 'absorb');
+  const stepKeys = RECANTO_VISIBLE_ITEMS.filter((k): k is StepKey => k !== 'absorb');
 
   return (
     <>

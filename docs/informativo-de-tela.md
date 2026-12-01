@@ -54,7 +54,8 @@ O (i) do cabeçalho de cada tela é o **informativo**: ensina a mexer na tela. O
 | Práticas | `components/guide/screens/PracticesGuide.tsx` | um `TaskCard` de exemplo: check, arrastar pros dois lados, segurar, tocar no nome |
 | Recanto | `components/guide/screens/RecantoGuide.tsx` | a carta do fim da ideia: virar absorve |
 | Recompensas | `components/guide/screens/RewardsGuide.tsx` | duas recompensas: resgatar, segurar, mirar |
-| Eu | `components/guide/screens/HeroGuide.tsx` | os três pilares mudando o hex, o 6/12 e os ícones das pontas |
+| Eu (rótulo da aba: Perfil) | `components/guide/screens/HeroGuide.tsx` | os três pilares mudando o hex, o 6/12 e os ícones das pontas |
+| Módulos | `components/guide/screens/ModulesGuide.tsx` | um cartão de módulo de verdade: o toque liga, e o aviso traz o Desfazer |
 
 Ajustes não tem informativo, de propósito.
 

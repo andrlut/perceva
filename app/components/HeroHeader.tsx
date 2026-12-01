@@ -4,7 +4,9 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 
 import { Emblema } from '@/components/Emblema';
+import { ScreenGearButton } from '@/components/guide/ScreenGearButton';
 import { ScreenInfoButton } from '@/components/guide/ScreenInfoButton';
+import { NAV_V2_ENABLED } from '@/lib/nav';
 import { PercevaGlyph } from '@/components/PercevaGlyph';
 import { useCharacter } from '@/lib/api/character';
 import { useEmblemaState } from '@/lib/emblema';
@@ -81,7 +83,11 @@ export function HeroHeader({ onInfo }: { onInfo?: () => void } = {}) {
       </View>
 
       <Pressable
-        style={[styles.row, onInfo && styles.rowWithInfo]}
+        style={[
+          styles.row,
+          onInfo && styles.rowWithInfo,
+          onInfo && NAV_V2_ENABLED && styles.rowWithInfoAndGear,
+        ]}
         onPress={goPerfil}
         hitSlop={4}
         accessibilityRole="button"
@@ -135,9 +141,12 @@ export function HeroHeader({ onInfo }: { onInfo?: () => void } = {}) {
         <ScreenInfoButton
           onPress={onInfo}
           a11yLabel={t('hero.help.a11y')}
-          style={styles.info}
+          style={[styles.info, NAV_V2_ENABLED && styles.infoBesideGear]}
         />
       ) : null}
+      {/* Menu v2: the door to Ajustes, in the corner the (i) just left —
+          the same pair as on the other main screens. Nothing while v2 is off. */}
+      {onInfo ? <ScreenGearButton style={styles.info} /> : null}
     </View>
   );
 }
@@ -186,6 +195,10 @@ const styles = StyleSheet.create({
     right: 8,
     marginRight: 0,
   },
+  // Menu v2: the gear takes the corner, the (i) sits one glyph to its left
+  // (32px apart, the pitch the other headers get from the gutter pull).
+  infoBesideGear: { right: 40 },
+  rowWithInfoAndGear: { paddingRight: 60 },
   eyebrowRow: {
     flexDirection: 'row',
     alignItems: 'center',

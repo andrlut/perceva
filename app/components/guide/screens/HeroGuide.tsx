@@ -28,6 +28,7 @@ import { screenGuidePrompt } from '@/lib/guide';
 import { useT } from '@/lib/i18n';
 import { useMetaLookup } from '@/lib/i18n/meta';
 import { useModules, type ModuleKey } from '@/lib/modules';
+import { NAV_V2_ENABLED } from '@/lib/nav';
 import type { HexGrain } from '@/lib/settings';
 import { formatScore } from '@/lib/util/formatScore';
 import { tokens } from '@/theme';
@@ -57,6 +58,7 @@ export const HERO_GUIDE_ITEMS = [
   'grain',
   'hexIcons',
   'profile',
+  'gear',
   'legend',
   'cards',
   'assessment',
@@ -97,6 +99,8 @@ function useVisibleKeys(): ItemKey[] {
   return useMemo(
     () =>
       HERO_GUIDE_ITEMS.filter((k) => {
+        // The gear exists in menu v2 only (lib/nav.ts).
+        if (k === 'gear' && !NAV_V2_ENABLED) return false;
         const gate = GATES[k];
         return !gate || gate.some((m) => modules[m]);
       }),
@@ -164,6 +168,7 @@ export function HeroGuide() {
     { icon: keyof typeof Ionicons.glyphMap; iconColor?: string; replica?: React.ReactNode }
   > = {
     profile: { icon: 'person-circle-outline' },
+    gear: { icon: 'settings-outline' },
     legend: {
       icon: 'eye-outline',
       replica: (
