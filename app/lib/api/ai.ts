@@ -34,8 +34,10 @@ export const aiKeys = {
  * The consent text version this build shows (components/dayVoice/AiConsent).
  * Bump it with every material change of that text. The server's
  * `consent_version` (app_config `ai`) is the version it REQUIRES; raising it
- * is a later, separate step (order below), and then whoever accepted an older
- * text sees the screen again.
+ * is a later, separate step (order below). From then on, whoever accepted an
+ * older text has no valid consent: the Conte seu dia door (DayVoiceEntry)
+ * disappears, with no explanation, until they switch the AI back on in
+ * Ajustes › Sua IA, where they read and accept the new text.
  */
 // 2 (18/11/2026): the text now covers the "Resumo da semana" — the week's
 // numbers, mood notes and redeemed rewards go to the model, and the AI's
