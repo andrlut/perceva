@@ -1,4 +1,4 @@
--- migration: 20261201000001_ai_credit_purchases.sql
+-- migration: 20261201000002_ai_credit_purchases.sql
 -- purpose: a base do webhook do RevenueCat pros pacotes de créditos de IA
 --          (decisões do André, 01/12). Nenhum pacote está à venda ainda.
 --

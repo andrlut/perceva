@@ -1,4 +1,4 @@
--- Checagens manuais da 20261201000001_ai_credit_purchases.sql: compra de
+-- Checagens manuais da 20261201000002_ai_credit_purchases.sql: compra de
 -- pacote uma vez só, reembolso do que sobrou, sandbox e premium_source. NÃO é
 -- migration e NÃO é pgTAP (`supabase test db` não é o runner deste arquivo).
 --
