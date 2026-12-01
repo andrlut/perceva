@@ -1,0 +1,610 @@
+// Motor do boneco 3D de brinquedo (vinil): three puro, SEM React — serve ao Remotion, ao app e a
+// uma página HTML. Sem estado entre quadros: criaBoneco é caro (cacheável); posa/segura são baratos e
+// idempotentes; mola de cabelo é analítica (amostra a animação no passado, não integra).
+//
+// Convenções do rig (as da demo): Y pra cima; o boneco olha pra +Z; L = +X (lado esquerdo DELE);
+// membros pendem em −Y; Euler 'XYZ' em radianos; juntas hips, spine, neck, shL, shR, elL, elR, hipL,
+// hipR, knL, knR, ftL, ftR (+ head, wrL, wrR). Pose = objeto de poseRepouso().
+import * as THREE from 'three';
+import type { Boneco, Look, Pose3D, Prop, Vec3 } from './motor/tipos';
+import { CONTORNO, Kit, clamp, grp, luma, mix, perfilMembro, torno } from './motor/kit';
+import { CABECAS, CORPOS, HA, HB, HB_BAIXO, IDADES, TIPOS, cabecasPara, medidas, type Medidas } from './motor/corpo';
+import { montaAparelho, montaCadeira, type Cadeira } from './motor/apoios';
+import { montaCorpo } from './motor/roupa';
+import { montaCabeca, type Cabeca } from './motor/rosto';
+import { montaCabelo, montaChapeu, type Mola } from './motor/cabelo';
+import { PEGADAS, centroPunho, montaMao, trocaProp, type MaoRig } from './motor/props';
+import { montaAcessorios, montaPes } from './motor/acessorios';
+import { ANIM, JUNTAS, JUNTAS_EXTRA, beberCom, mistura, poseRepouso, roscaDupla } from './motor/anim';
+import { lookDoElenco } from './motor/elenco';
+
+export type { Boneco, CorpoParams, Look, Pose3D, Prop, Vec3 } from './motor/tipos';
+export { ANIM, CABECAS, CORPOS, IDADES, JUNTAS, JUNTAS_EXTRA, TIPOS, beberCom, cabecasPara, lookDoElenco, medidas, mistura, poseRepouso, roscaDupla };
+
+type Interno = {
+  K: Kit;
+  M: Medidas;
+  molas: Mola[];
+  maos: { L: MaoRig; R: MaoRig };
+  cab: Cabeca;
+  pele: string;
+  topo: number;
+  /** estatura (escala da raiz; 1 = adulto) */
+  e: number;
+  cadeira?: Cadeira;
+};
+const INT = new WeakMap<Boneco, Interno>();
+
+const PALETA_PELE: Record<string, string> = { p1: '#f6d3b8', p2: '#e8b48f', p3: '#c98c63', p4: '#a86a45', p5: '#7a4a2c', p6: '#4e2e1c' };
+const cor = (c: string | undefined, pal: Record<string, string>, def: string) => (!c ? def : c.startsWith('#') ? c : pal[c] ?? def);
+/**
+ * Cabelo quase preto vira marrom/ameixa MUITO escuro: preto puro não tem meio-tom na rampa e vira
+ * mancha chapada ("uva", "orelha de Mickey"). O cabelo continua lendo preto.
+ */
+const corDeCabelo = (c: string) => (luma(c) < 0.16 ? mix(c, '#5a3a50', 0.55) : c);
+
+export function criaBoneco(look: Look): Boneco {
+  const K = new Kit(look.estilo === 'suave' ? 'suave' : 'toon');
+  // estatura: o boneco inteiro escala; sem `cabecas` explícito, a cabeça fica do tamanho da do adulto
+  const e = clamp(look.corpo?.estatura ?? 1, 0.6, 1.4);
+  const M = medidas(look.corpo ?? CORPOS.medio, look.cabecas ?? (Math.abs(e - 1) > 1e-3 ? cabecasPara(e) : CABECAS.adulto));
+  const pele = cor(look.pele, PALETA_PELE, '#c98c63');
+  const L: Look = { ...look, pele, olhos: cor(look.olhos, {}, '#3b2416'), corCabelo: corDeCabelo(cor(look.corCabelo, {}, '#3b2416')) };
+  const rig: Record<string, THREE.Object3D> = {};
+  const root = new THREE.Group();
+  root.name = 'boneco';
+  rig.root = root;
+  const hips = grp(root, 0, M.hipY, 0, 'hips');
+  rig.hips = hips;
+  const spine = grp(hips, 0, M.waistY, 0, 'spine');
+  rig.spine = spine;
+  const neck = grp(spine, 0, M.neckY, 0, 'neck');
+  rig.neck = neck;
+  for (const s of [1, -1]) {
+    const S = s > 0 ? 'L' : 'R';
+    const sh = grp(spine, s * M.shX, M.shY, 0, 'sh' + S);
+    const el = grp(sh, 0, -M.LU, 0, 'el' + S);
+    const wr = grp(el, 0, -M.LF, 0, 'wr' + S);
+    rig['sh' + S] = sh;
+    rig['el' + S] = el;
+    rig['wr' + S] = wr;
+    const hp = grp(hips, s * M.hipX, M.hipPivY, 0, 'hip' + S);
+    const kn = grp(hp, 0, -M.LT, 0, 'kn' + S);
+    const ft = grp(kn, 0, -M.LS, 0, 'ft' + S);
+    rig['hip' + S] = hp;
+    rig['kn' + S] = kn;
+    rig['ft' + S] = ft;
+  }
+  // pescoço
+  neck.add(K.mesh(torno(perfilMembro(M.headY * 0.55, M.neckR * 0.94, 0, M.neckR), 22, 16), pele));
+  // cabeça, cabelo, chapéu
+  const cab = montaCabeca(K, neck, M.headY, L, pele, M.hs);
+  rig.head = cab.head;
+  // marcadores (não são juntas; quem encaixa o boneco num desenho mede por eles): o crânio sem cabelo e a boca
+  rig.cranio = cab.cranio;
+  rig.boca = cab.boca;
+  const molas: Mola[] = [];
+  const { vol, frame } = montaCabelo(K, cab.head, L.cabelo, L.corCabelo, L.cabeca, molas);
+  montaChapeu(K, cab.head, L.cabeca, vol, L.corChapeu ?? '#7b5cff', frame, molas);
+  // corpo e roupa
+  montaCorpo(K, M, L, rig, pele);
+  montaPes(K, M, L, rig, pele);
+  montaAcessorios(K, M, L, rig);
+  if (L.aparelho) montaAparelho(K, cab.head, L.corChapeu ?? '#ff8a3d');
+  const cadeira = L.apoio === 'cadeira' ? montaCadeira(K, M, root) : undefined;
+  if (L.apoio === 'bengala' && (!L.maoD || L.maoD === 'nada')) L.maoD = 'bengala';
+  const maos = { L: montaMao(K, rig.wrL, 'L', pele), R: montaMao(K, rig.wrR, 'R', pele) };
+  // marcadores: o grupo de cada mão (luva + objeto)
+  rig.maoL = maos.L.mao;
+  rig.maoR = maos.R.mao;
+  K.contornoTudo(root);
+  root.updateMatrixWorld(true);
+  const caixa = new THREE.Box3().setFromObject(cab.head);
+  const topo = Math.max(M.alturaDePe, caixa.max.y) + 0.01;
+  const b: Boneco = {
+    root,
+    rig,
+    alturaDePe: topo * e,
+    look: L,
+    dispose: () => K.dispose(),
+  };
+  // saia e vestido abrem em sino: o braço pendurado abre um pouco mais pra não entrar nele
+  if (L.cima === 'vestido' || L.baixo === 'saia') M.abd += 0.17;
+  INT.set(b, { K, M, molas, maos, cab, pele, topo, e, cadeira });
+  segura(b, 'D', L.maoD ?? 'nada');
+  segura(b, 'E', L.maoE ?? 'nada');
+  posa(b, poseRepouso(), 0);
+  return b;
+}
+
+/** troca o objeto da mão sem refazer o boneco (D = direita = R; E = esquerda = L) */
+export function segura(b: Boneco, lado: 'D' | 'E', prop: Prop) {
+  const I = INT.get(b)!;
+  const m = lado === 'D' ? I.maos.R : I.maos.L;
+  if (m.atual === prop && (prop !== 'nada' || m.aberta.visible || m.punho.visible)) return;
+  trocaProp(I.K, m, prop, I.pele);
+  if (lado === 'D') b.look.maoD = prop;
+  else b.look.maoE = prop;
+}
+
+// ------------------------------------------------------------------ pose
+
+const REST = poseRepouso();
+const vec = (p: Pose3D, k: string): Vec3 | undefined => {
+  const v = (p as unknown as Record<string, unknown>)[k];
+  return Array.isArray(v) ? (v as Vec3) : undefined;
+};
+const num = (p: Pose3D, k: string, d: number) => {
+  const v = (p as unknown as Record<string, unknown>)[k];
+  return typeof v === 'number' ? v : d;
+};
+
+function aplicaFK(b: Boneco, I: Interno, p: Pose3D) {
+  const r = b.rig;
+  for (const j of [...JUNTAS, ...JUNTAS_EXTRA]) {
+    const o = r[j];
+    if (!o) continue;
+    const v = vec(p, j) ?? vec(REST, j) ?? ([0, 0, 0] as Vec3);
+    o.rotation.set(v[0], v[1], v[2]);
+  }
+  r.shL.rotation.z += I.M.abd;
+  r.shR.rotation.z -= I.M.abd;
+  // postura (idoso): costas curvas, pescoço à frente, a cabeça compensa olhando pra frente, joelho mole
+  const po = b.look.postura ?? 0;
+  if (po > 0) {
+    r.spine.rotation.x += 0.13 * po;
+    r.neck.rotation.x += 0.16 * po;
+    r.head.rotation.x -= 0.2 * po;
+    r.shL.rotation.x -= 0.05 * po;
+    r.shR.rotation.x -= 0.05 * po;
+    r.knL.rotation.x += 0.07 * po;
+    r.knR.rotation.x += 0.07 * po;
+    r.hipL.rotation.x -= 0.05 * po;
+    r.hipR.rotation.x -= 0.05 * po;
+  }
+  const M = I.M;
+  const hl = r.hipL.rotation.x,
+    hr = r.hipR.rotation.x,
+    kl = r.knL.rotation.x,
+    kr = r.knR.rotation.x;
+  const drop = (h: number, k: number) => M.LT * (1 - Math.cos(h)) + M.LS * (1 - Math.cos(h + k));
+  const d = Math.min(drop(hl, kl), drop(hr, kr));
+  r.hips.position.y = M.hipY - d + num(p, 'hy', 0);
+  const rootX = num(p, 'rootX', 0),
+    rootY = num(p, 'rootY', 0),
+    rootRy = num(p, 'rootRy', 0),
+    sq = num(p, 'sq', 1),
+    br = num(p, 'br', 1);
+  r.root.position.set(rootX, rootY, 0);
+  r.root.rotation.set(0, rootRy, 0);
+  const si = 1 / Math.sqrt(sq);
+  r.root.scale.set(si * I.e, sq * I.e, si * I.e);
+  const k = br - 1;
+  r.peito.scale.set(1 + k * 0.5, 1 + k * 0.35, 1 + k * 0.9);
+  r.neck.position.y = M.neckY * (1 + k * 0.35);
+  r.shL.position.y = r.shR.position.y = M.shY * (1 + k * 0.35);
+  // mão: desliza o objeto ao longo do túnel (pesoX[2])
+  for (const S of ['L', 'R'] as const) {
+    const m = I.maos[S];
+    const peso = vec(p, 'peso' + S);
+    if (m.atual !== 'nada') {
+      const PG = PEGADAS[m.atual];
+      const c = centroPunho(PG.rg);
+      m.porta.position.set(c.x, c.y, c.z + (peso ? peso[2] : (PG.desliza ?? 0)));
+    } else {
+      const fechada = (peso ? peso[1] : 0) > 0.5;
+      m.punho.visible = fechada;
+      m.aberta.visible = !fechada;
+    }
+  }
+}
+
+const _q = new THREE.Quaternion(),
+  _q2 = new THREE.Quaternion(),
+  _q3 = new THREE.Quaternion(),
+  _v = new THREE.Vector3(),
+  _v2 = new THREE.Vector3(),
+  _m = new THREE.Matrix4();
+
+/** IK de dois ossos: põe o centro do punho no alvo (no mundo) com o peso dado; `dica` = pra onde vai o cotovelo (espaço da espinha, lado L) */
+function ikBraco(b: Boneco, I: Interno, p: Pose3D, S: 'L' | 'R', alvoW: THREE.Vector3, peso: number, dica?: THREE.Vector3) {
+  const r = b.rig,
+    M = I.M;
+  const sh = r['sh' + S],
+    el = r['el' + S],
+    wr = r['wr' + S];
+  const spine = r.spine;
+  // segundo osso: do cotovelo ao centro do punho (no referencial do cotovelo, com o punho como está)
+  const m = I.maos[S];
+  const rg = m.atual !== 'nada' ? PEGADAS[m.atual].rg : 0.012;
+  const cL = centroPunho(rg);
+  if (S === 'R') cL.x = -cL.x;
+  const off = cL.clone().applyQuaternion(wr.quaternion).add(wr.position); // no espaço do cotovelo
+  const L1 = M.LU,
+    L2 = off.length();
+  // alvo no espaço da espinha
+  const T = spine.worldToLocal(alvoW.clone());
+  const Sp = sh.position.clone();
+  const v = T.clone().sub(Sp);
+  let d = v.length();
+  d = clamp(d, Math.abs(L1 - L2) + 1e-4, L1 + L2 - 1e-4);
+  const vh = v.normalize();
+  const cosA = clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1);
+  const alpha = Math.acos(cosA);
+  const cosE = clamp((L1 * L1 + L2 * L2 - d * d) / (2 * L1 * L2), -1, 1);
+  const flex = Math.PI - Math.acos(cosE); // ângulo entre o braço e a linha cotovelo→punho
+  const side = S === 'L' ? 1 : -1;
+  const hint = dica ? new THREE.Vector3(side * dica.x, dica.y, dica.z) : new THREE.Vector3(side * 0.65, -1, -0.15);
+  const pp = hint.sub(vh.clone().multiplyScalar(hint.dot(vh))).normalize();
+  const u = vh.clone().multiplyScalar(Math.cos(alpha)).add(pp.clone().multiplyScalar(Math.sin(alpha))).normalize();
+  const E = Sp.clone().addScaledVector(u, L1);
+  const Tt = Sp.clone().addScaledVector(vh, d);
+  const f = Tt.sub(E).normalize();
+  // referencial do braço: +Y local = -u; o cotovelo dobra pra +Z local
+  const yA = u.clone().negate();
+  let zA = f.clone().sub(u.clone().multiplyScalar(f.dot(u)));
+  if (zA.lengthSq() < 1e-8) zA = new THREE.Vector3(0, 0, 1).sub(u.clone().multiplyScalar(u.z));
+  zA.normalize();
+  const xA = new THREE.Vector3().crossVectors(yA, zA).normalize();
+  _m.makeBasis(xA, yA, zA);
+  const qSh = new THREE.Quaternion().setFromRotationMatrix(_m);
+  // o "segundo osso" não é reto (o punho tem deslocamento): corrige a flexão pelo ângulo do deslocamento
+  const offDir = off.clone().normalize(); // no referencial do cotovelo, sem flexão
+  const base = Math.atan2(offDir.z, -offDir.y); // quanto o punho já aponta pra +Z
+  const qEl = new THREE.Quaternion().setFromEuler(new THREE.Euler(-(flex - base), 0, 0));
+  sh.quaternion.slerp(qSh, peso);
+  el.quaternion.slerp(qEl, peso);
+}
+
+/** gira o punho pra o eixo do objeto apontar pra onde a pose (ou o objeto) manda; `eixoW` (mundo) manda acima de tudo */
+function pegada(b: Boneco, I: Interno, p: Pose3D, S: 'L' | 'R', eixoW?: THREE.Vector3) {
+  const m = I.maos[S];
+  if (m.atual === 'nada') return;
+  const P = PEGADAS[m.atual];
+  const r = b.rig;
+  const wr = r['wr' + S],
+    el = r['el' + S];
+  const e = vec(p, 'eixo' + S);
+  // eixo NULO ([0,0,0]) = punho livre: o objeto segue a mão como a pose a deixou (quem posa já girou o
+  // punho — ex.: a ponte do vídeo 2D→3D, que segura o halter "martelo", acompanhando o antebraço)
+  if (!eixoW && e && e[0] === 0 && e[1] === 0 && e[2] === 0) return;
+  let tgt: THREE.Vector3;
+  if (eixoW) tgt = eixoW.clone().normalize();
+  else {
+    tgt = (e ? new THREE.Vector3(e[0], e[1], e[2]) : P.eixo.clone()).normalize();
+    tgt.transformDirection(r.root.matrixWorld);
+  }
+  const a0 = P.cima.clone().transformDirection(m.porta.matrixWorld);
+  if (P.simetrico && a0.dot(tgt) < 0) tgt.negate();
+  const D = _q.setFromUnitVectors(a0, tgt);
+  el.getWorldQuaternion(_q2);
+  // wr.q = Qel^-1 · D · Qel · wr.q
+  _q3.copy(_q2).invert().multiply(D).multiply(_q2).multiply(wr.quaternion);
+  wr.quaternion.copy(_q3);
+  wr.updateMatrixWorld(true);
+  // rolo: a face do objeto (a capa do livro) vira pra frente do boneco, girando em volta do eixo
+  if (P.face) {
+    const f0 = P.face.clone().transformDirection(m.porta.matrixWorld);
+    const quer = new THREE.Vector3(0, 0, 1).transformDirection(r.root.matrixWorld);
+    f0.addScaledVector(tgt, -f0.dot(tgt));
+    quer.addScaledVector(tgt, -quer.dot(tgt));
+    if (f0.lengthSq() > 1e-6 && quer.lengthSq() > 1e-6) {
+      f0.normalize();
+      quer.normalize();
+      // tanto faz qual capa: escolhe a que já está mais perto da frente
+      if (f0.dot(quer) < 0) f0.negate();
+      const R = new THREE.Quaternion().setFromUnitVectors(f0, quer);
+      el.getWorldQuaternion(_q2);
+      _q3.copy(_q2).invert().multiply(R).multiply(_q2).multiply(wr.quaternion);
+      wr.quaternion.copy(_q3);
+      wr.updateMatrixWorld(true);
+    }
+  }
+}
+
+/** posição do centro do punho no mundo */
+function centroMundo(I: Interno, S: 'L' | 'R', out: THREE.Vector3) {
+  const m = I.maos[S];
+  const rg = m.atual !== 'nada' ? PEGADAS[m.atual].rg : 0.012;
+  return out.copy(centroPunho(rg)).applyMatrix4(m.mao.matrixWorld);
+}
+
+/**
+ * GOLE: leva a ponta do objeto (tampa, bico, borda, canudo) à BOCA. `bebe` = [peso do braço, peso da
+ * inclinação, inclinação em rad acima da horizontal]. O objeto vem da frente e um pouco do lado da
+ * mão, com a base pra cima e a ponta pra baixo, na boca (abaixo do nariz, nunca no olho); o cotovelo
+ * vai pra fora e pra cima. A inclinação é no MUNDO (a cabeça pode ir pra trás à vontade); a direção
+ * horizontal segue pra onde a cabeça olha. Quem segura a metade de baixo é a pose (pesoX[2]).
+ */
+function gole(b: Boneco, I: Interno, p: Pose3D, S: 'L' | 'R', bebe: Vec3) {
+  const r = b.rig,
+    m = I.maos[S];
+  const P = PEGADAS[m.atual as Exclude<Prop, 'nada'>];
+  const w = clamp(bebe[0], 0, 1),
+    wi = clamp(bebe[1], 0, 1),
+    incl = bebe[2] || 0.9;
+  const s = S === 'L' ? 1 : -1;
+  r.head.getWorldQuaternion(_q);
+  const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(_q);
+  fwd.y = 0;
+  fwd.normalize();
+  const lado = new THREE.Vector3(0, 1, 0).cross(fwd).normalize(); // +X quando olha pra +Z
+  const giro = 0.22;
+  const hor = fwd
+    .clone()
+    .multiplyScalar(-Math.cos(giro))
+    .addScaledVector(lado, -s * Math.sin(giro));
+  const ponta = hor.multiplyScalar(Math.cos(incl)).add(new THREE.Vector3(0, -Math.sin(incl), 0)).normalize();
+  // em pé → inclinado (gira no plano vertical que contém a boca: nunca passa "de pistola" pra câmera)
+  const eixoW = new THREE.Vector3(0, 1, 0).lerp(ponta, wi).normalize();
+  const boca = r.boca.getWorldPosition(new THREE.Vector3());
+  const prop = m.props.get(m.atual)!;
+  const tipL = new THREE.Vector3(0, P.ponta ?? 0.2, 0);
+  const fk = { sh: r['sh' + S].quaternion.clone(), el: r['el' + S].quaternion.clone() };
+  const dica = new THREE.Vector3(1, 0.15, -0.05); // cotovelo pra fora e um pouco pra cima
+  const inicio = centroMundo(I, S, new THREE.Vector3()); // a mão onde a pose (FK) a deixou
+  const tenta = (alvo: THREE.Vector3) => {
+    r['sh' + S].quaternion.copy(fk.sh);
+    r['el' + S].quaternion.copy(fk.el);
+    r['wr' + S].rotation.set(...(vec(p, 'wr' + S) ?? [0, 0, 0]));
+    r['sh' + S].updateMatrixWorld(true);
+    ikBraco(b, I, p, S, alvo, 1, dica);
+    r['sh' + S].updateMatrixWorld(true);
+    pegada(b, I, p, S, eixoW);
+  };
+  // 1) onde a mão tem que estar pra a ponta encostar na boca (com o objeto já na inclinação do quadro)
+  const alvo = boca.clone().addScaledVector(ponta, -0.3);
+  for (let it = 0; it < 4; it++) {
+    tenta(alvo);
+    const tip = prop.localToWorld(tipL.clone());
+    alvo.add(_v2.copy(boca).sub(tip));
+  }
+  // 2) o braço VAI até lá: o alvo anda da mão da pose até a boca (IK cheio o tempo todo). Misturar
+  // rotações (FK × IK) jogava o antebraço pra frente, apontando pra câmera, no meio da subida.
+  if (w < 0.999) {
+    // em arco: a mão sobe pela FRENTE do corpo (sem atravessar o peito)
+    const fr = new THREE.Vector3(0, 0, 1).transformDirection(r.spine.matrixWorld);
+    tenta(inicio.lerp(alvo, w).addScaledVector(fr, 0.14 * Math.sin(Math.PI * w)));
+  }
+}
+
+/** estica a haste da bengala até o chão (y = 0 no mundo), seja qual for a altura da mão */
+function ajustaBengala(I: Interno, S: 'L' | 'R') {
+  const g = I.maos[S].props.get('bengala');
+  if (!g) return;
+  g.updateMatrixWorld(true);
+  const haste = g.getObjectByName('haste'),
+    ponta = g.getObjectByName('ponteira');
+  if (!haste || !ponta) return;
+  const o = new THREE.Vector3().setFromMatrixPosition(g.matrixWorld);
+  const desce = new THREE.Vector3(0, -1, 0).transformDirection(g.matrixWorld);
+  const sy = new THREE.Vector3().setFromMatrixColumn(g.matrixWorld, 1).length() || 1;
+  const Lw = desce.y < -0.2 ? Math.max(0.05, o.y) / -desce.y : 1;
+  const Ll = Lw / sy;
+  haste.scale.y = Math.max(0.05, Ll - 0.02);
+  ponta.position.y = -Ll + 0.0225;
+  g.updateMatrixWorld(true);
+}
+
+const piscando = (t: number) => {
+  const T = 3.3;
+  const k = Math.floor(t / T);
+  const h = Math.abs(Math.sin(k * 12.9898 + 4.1414) * 43758.5453) % 1;
+  const ini = k * T + 0.6 + 2.2 * h;
+  return t >= ini && t < ini + 0.12;
+};
+
+/**
+ * Aplica a pose. Idempotente, sem estado. `t` (s) dirige o piscar; `historia` (a função da animação)
+ * liga a mola analítica do cabelo/pompom: o motor amostra a pose no passado e calcula o atraso.
+ */
+export function posa(b: Boneco, p: Pose3D, t = 0, historia?: (t: number) => Pose3D) {
+  const I = INT.get(b)!;
+  // ---- mola: posição das âncoras no passado (antes de aplicar a pose atual)
+  const passado: THREE.Vector3[][] = [];
+  const H = 1 / 30,
+    N = 6;
+  if (historia && I.molas.length) {
+    for (let k = 1; k <= N; k++) {
+      aplicaFK(b, I, historia(t - k * H));
+      b.root.updateMatrixWorld(true);
+      passado.push(I.molas.map((ml) => ml.g.getWorldPosition(new THREE.Vector3())));
+    }
+  }
+  aplicaFK(b, I, p);
+  b.root.updateMatrixWorld(true);
+  // ---- IK + pegada (duas passadas: a pegada gira o punho e mexe o centro do punho)
+  for (const S of ['L', 'R'] as const) {
+    const bebe = vec(p, 'bebe' + S);
+    if (bebe && bebe[0] > 0 && I.maos[S].atual !== 'nada') {
+      gole(b, I, p, S, bebe);
+      continue;
+    }
+    const alvo = vec(p, 'alvo' + S);
+    const aro = vec(p, 'aro' + S);
+    const naCadeira = !!(aro && aro[0] > 0 && I.cadeira);
+    const peso = naCadeira ? aro![0] : (vec(p, 'peso' + S)?.[0] ?? 0);
+    if ((alvo || naCadeira) && peso > 0) {
+      // alvo no espaço da cabeça, ou o aro da cadeira (espaço da raiz)
+      const alvoW = naCadeira ? b.root.localToWorld(I.cadeira![S === 'L' ? 'aroL' : 'aroR'].clone()) : b.rig.head.localToWorld(new THREE.Vector3(alvo![0], alvo![1], alvo![2]));
+      const fk = { sh: b.rig['sh' + S].quaternion.clone(), el: b.rig['el' + S].quaternion.clone() };
+      let alvoAj = alvoW.clone();
+      for (let it = 0; it < 3; it++) {
+        b.rig['sh' + S].quaternion.copy(fk.sh);
+        b.rig['el' + S].quaternion.copy(fk.el);
+        b.rig['wr' + S].rotation.set(...(vec(p, 'wr' + S) ?? [0, 0, 0]));
+        b.rig['sh' + S].updateMatrixWorld(true);
+        ikBraco(b, I, p, S, alvoAj, peso);
+        b.rig['sh' + S].updateMatrixWorld(true);
+        pegada(b, I, p, S);
+        const c = centroMundo(I, S, _v);
+        alvoAj = alvoAj.add(_v2.copy(alvoW).sub(c).multiplyScalar(peso));
+      }
+    } else pegada(b, I, p, S);
+    if (I.maos[S].atual === 'bengala') ajustaBengala(I, S);
+  }
+  // ---- molas
+  const down = new THREE.Vector3(0, -1, 0);
+  I.molas.forEach((ml, i) => {
+    const par = ml.g.parent!;
+    par.getWorldQuaternion(_q);
+    const restW = ml.rest.clone().applyQuaternion(_q).normalize();
+    const g = Math.abs(ml.grav);
+    const dirW = restW
+      .clone()
+      .multiplyScalar(1 - g)
+      .addScaledVector(down, ml.grav >= 0 ? g : -g)
+      .normalize();
+    if (passado.length) {
+      const p0 = ml.g.getWorldPosition(new THREE.Vector3());
+      const lag = new THREE.Vector3();
+      let ws = 0;
+      for (let k = 1; k <= passado.length; k++) {
+        const w = Math.exp((-k * H) / ml.tau) * Math.cos(ml.w * k * H);
+        lag.addScaledVector(passado[k - 1][i].clone().sub(p0), w);
+        ws += Math.exp((-k * H) / ml.tau);
+      }
+      lag.multiplyScalar(1.6 / Math.max(1e-6, ws));
+      dirW.multiplyScalar(ml.len).add(lag).normalize();
+    }
+    // limita o desvio
+    const ang = dirW.angleTo(restW);
+    if (ang > ml.max) {
+      _q2.setFromUnitVectors(restW, dirW);
+      _q3.identity().slerp(_q2, ml.max / ang);
+      dirW.copy(restW).applyQuaternion(_q3);
+    }
+    const dP = dirW.applyQuaternion(_q.invert());
+    ml.g.quaternion.setFromUnitVectors(ml.L0, dP.normalize());
+  });
+  // ---- rosto
+  const fech = (vec(p, 'olhosFechados')?.[0] ?? 0) > 0.5;
+  const tex = I.cab.texDe(p.ex ?? b.look.expr, fech || piscando(t));
+  const mat = I.cab.rosto.material as THREE.MeshToonMaterial;
+  if (mat.map !== tex) {
+    mat.map = tex;
+    if (mat.emissiveMap) mat.emissiveMap = tex;
+  }
+  b.root.updateMatrixWorld(true);
+}
+
+// ------------------------------------------------------------------ cena, câmera, render
+
+export function cena(b: Boneco, opts: { luz?: string } = {}): THREE.Scene {
+  const sc = new THREE.Scene();
+  const noite = opts.luz === 'noite';
+  sc.add(new THREE.HemisphereLight(noite ? 0xb8c4ff : 0xffffff, noite ? 0x3a2f7a : 0x6c5fb0, noite ? 0.9 : 1.15));
+  const key = new THREE.DirectionalLight(noite ? 0xdfe4ff : 0xfff6ee, noite ? 1.6 : 2.15);
+  key.position.set(1.9, 3.3, 4.6);
+  sc.add(key);
+  const fill = new THREE.DirectionalLight(0xc9d2ff, 0.45);
+  fill.position.set(-3.5, 1.2, 2.5);
+  sc.add(fill);
+  const rim = new THREE.DirectionalLight(noite ? 0x7fd8ff : 0x9b82ff, 0.9);
+  rim.position.set(-3, 2.4, -3.5);
+  sc.add(rim);
+  sc.add(b.root);
+  return sc;
+}
+
+let RENDERER: THREE.WebGLRenderer | null = null;
+/** um WebGLRenderer compartilhado por aba (preserveDrawingBuffer); devolve o canvas dele */
+export function renderiza(sc: THREE.Scene, camera: THREE.Camera, w: number, h: number): HTMLCanvasElement {
+  if (!RENDERER) {
+    RENDERER = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+    RENDERER.setPixelRatio(1);
+    RENDERER.setClearColor(0x000000, 0);
+  }
+  RENDERER.setSize(w, h, false);
+  CONTORNO.uViewH.value = h;
+  if ((camera as THREE.PerspectiveCamera).isPerspectiveCamera) {
+    const c = camera as THREE.PerspectiveCamera;
+    if (Math.abs(c.aspect - w / h) > 1e-4) {
+      c.aspect = w / h;
+      c.updateProjectionMatrix();
+    }
+  }
+  RENDERER.render(sc, camera);
+  return RENDERER.domElement;
+}
+
+/**
+ * Câmera de retrato do boneco: corpo inteiro, meio (da coxa pra cima), busto ou cabeça; yaw > 0 gira
+ * pro lado esquerdo dele. Enquadra pelas medidas do PRÓPRIO boneco (a cabeça muda de tamanho com a
+ * proporção). A câmera fica ~7° acima (a aba do boné lê de frente). `folga` abre o quadro; `sobra`
+ * (unidades do mundo) reserva espaço em cima — pulo, braços pro alto: enquadre pela animação inteira.
+ */
+export function cameraPadrao(b: Boneco, enquadre: 'corpo' | 'busto' | 'cabeca' | 'meio', aspect: number, yawGraus = 0, folga = 1, sobra = 0): THREE.PerspectiveCamera {
+  const I = INT.get(b)!;
+  const M = I.M;
+  const e = I.e;
+  const fov = enquadre === 'corpo' ? 24 : 22;
+  const cam = new THREE.PerspectiveCamera(fov, aspect, 0.05, 60);
+  // tudo medido no boneco e escalado pela estatura (a raiz escala; a câmera é no mundo)
+  let cabY = (M.hipY + M.waistY + M.neckY + M.headY) * e; // centro da cabeça, em pé
+  // SENTADO (ou agachado): a cabeça posada está bem abaixo da de pé — o quadro desce junto (o busto de
+  // quem está na cadeira mirava o ombro de pé e mostrava só o topo da cabeça). Em pé (|dy| pequeno) nada muda.
+  const dy = b.rig.head.getWorldPosition(new THREE.Vector3()).y - b.root.position.y - cabY;
+  const desce = dy < -0.12 ? dy : 0;
+  cabY += desce;
+  const queixo = cabY - HB_BAIXO * M.hs * e;
+  const ombroY = (M.hipY + M.waistY + M.shY) * e + desce;
+  const topo = I.topo * e + desce + sobra;
+  const larg = Math.max(HA * M.hs * 2.4, M.shX * 2 + 0.3) * e;
+  let alvoY: number, altura: number, largura: number;
+  if (enquadre === 'corpo') {
+    altura = topo + 0.16;
+    alvoY = altura / 2 - 0.05;
+    largura = Math.max(1.25, larg + 0.5);
+  } else if (enquadre === 'meio') {
+    // da coxa pra cima, com folga pros braços (mão à frente, objeto na mão)
+    const baixo = (M.hipY - 0.3) * e;
+    altura = topo - baixo + 0.12;
+    alvoY = (topo + baixo) / 2;
+    largura = Math.max(1.4, larg + 0.6);
+  } else if (enquadre === 'busto') {
+    const baixo = ombroY - 0.32;
+    altura = topo - baixo + 0.1;
+    alvoY = (topo + baixo) / 2;
+    largura = larg + 0.2;
+  } else {
+    const baixo = queixo - 0.1;
+    altura = topo - baixo + 0.08;
+    alvoY = (topo + baixo) / 2;
+    largura = HA * M.hs * 2.7 * e;
+  }
+  altura *= folga;
+  largura *= folga;
+  const t = Math.tan(((fov / 2) * Math.PI) / 180);
+  const dist = Math.max(altura / 2 / t, largura / 2 / (t * aspect));
+  const yaw = (yawGraus * Math.PI) / 180;
+  const base = b.root.position;
+  const elev = 0.13;
+  cam.position.set(base.x + Math.sin(yaw) * dist, alvoY + dist * elev, base.z + Math.cos(yaw) * dist);
+  cam.lookAt(base.x, alvoY, base.z);
+  cam.updateMatrixWorld();
+  return cam;
+}
+
+/**
+ * SÓ pra folha de comparação: troca a mão direita pela da demo antiga (mão-bola 0,074×0,08×0,066 com
+ * uma garrafa-cilindro de raio 0,045 presa ao eixo da mão) — o "antes" da garrafa.
+ */
+export function garrafaAntiga(b: Boneco) {
+  const I = INT.get(b)!;
+  const K = I.K;
+  const m = I.maos.R;
+  m.mao.visible = false;
+  const g = grp(b.rig.wrR, 0, 0, 0, 'antiga');
+  g.add(Object.assign(K.esfera(0.074, 0.08, 0.066, I.pele), {}).translateY(-0.07));
+  const h = grp(g, 0, -0.12, 0.02);
+  const corpo = K.mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.2, 16), '#4dd0ff');
+  corpo.position.set(0, -0.03, 0.04);
+  h.add(corpo);
+  const tampa = K.mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.05, 16), '#f2f3ff');
+  tampa.position.set(0, 0.095, 0.04);
+  h.add(tampa);
+  K.contornoTudo(g);
+}
+
+export { HB };

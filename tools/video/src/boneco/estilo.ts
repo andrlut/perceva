@@ -59,4 +59,13 @@ export type Estilo = {
   /** a proporção de uma pessoa (corpo e idade mudam larguras e um pouco a altura) */
   propDe: (p: Pessoa) => Proporcao;
   Desenho: React.FC<DesenhoProps>;
+  /**
+   * Opcional: onde ficam peças da TELA que as cenas compuseram em volta da cabeça do estilo 2D. Um
+   * estilo de cabeça/cabelo mais largo (o brinquedo 3D, com as tranças caindo dos dois lados) afasta
+   * delas. Sem = o lugar do molde.
+   *  - lenteFechado: centro e diâmetro da lente callout no plano fechado (molde v5: [800, 650], 440)
+   *  - caudaPensa: a bolinha menor do balão do `pensa` fechado (molde: [588, 664]) e a largura do
+   *    balão (molde: 540)
+   */
+  tela?: { lenteFechado?: { c: [number, number]; d: number }; caudaPensa?: [number, number]; balaoPensa?: number };
 };

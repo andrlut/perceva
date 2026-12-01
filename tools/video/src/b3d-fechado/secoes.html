@@ -1,0 +1,231 @@
+<style>
+.sec { display: grid; gap: 20px; scroll-margin-top: 24px; }
+.sec .head { display: grid; gap: 8px; }
+figure.f { margin: 0; display: grid; gap: 8px; align-content: start; min-width: 0; }
+figure.f > button { all: unset; cursor: zoom-in; display: block; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); background: var(--surface); }
+figure.f > button:focus-visible { outline: 2px solid var(--violet-soft); outline-offset: 2px; }
+figure.f img { width: 100%; height: auto; display: block; }
+figure.f figcaption { color: var(--muted); font-size: .85rem; line-height: 1.4; }
+.trio { display: grid; gap: 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+/* a linha das decisões: número e frase à esquerda, a folha à direita */
+ol.linha { list-style: none; margin: 0; padding: 0; display: grid; gap: 28px; counter-reset: dec; }
+.dec { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 20px; align-items: start; }
+.dec .txt { display: grid; gap: 6px; align-content: start; padding-top: 4px; }
+.dec .n { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font: 800 .95rem var(--body); color: #0d2a22; background: var(--mint); }
+.dec b { font-family: var(--display); font-size: 1.3rem; line-height: 1.2; }
+.dec .txt > span:not(.n) { color: var(--muted); font-size: .92rem; }
+.dec time { justify-self: start; font-size: .74rem; font-weight: 800; letter-spacing: .08em; color: var(--mint); border: 1px solid color-mix(in srgb, var(--mint) 50%, transparent); border-radius: 999px; padding: 2px 10px; }
+.dec .vis { display: grid; gap: 10px; min-width: 0; }
+
+.areas { display: flex; flex-wrap: wrap; gap: 8px; }
+.areas span { display: inline-flex; align-items: center; gap: 8px; font-size: .84rem; font-weight: 700; padding: 5px 12px 5px 8px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); }
+.areas i { width: 12px; height: 12px; border-radius: 50%; background: var(--c); flex: none; }
+
+
+.abertos { display: flex; flex-wrap: wrap; gap: 8px; }
+.abertos span { font-size: .86rem; font-weight: 700; padding: 6px 12px; border-radius: 999px; background: var(--surface); border: 1px dashed color-mix(in srgb, var(--gold) 60%, transparent); color: var(--gold); }
+
+.longo { display: grid; gap: 12px; max-width: 70ch; color: var(--muted); font-size: .95rem; }
+.longo h3 { color: var(--fg); font-size: 1.1rem; margin-top: 6px; }
+.longo ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.longo code { font-size: .86em; color: var(--violet-soft); word-break: break-all; }
+.zoom { position: fixed; inset: 0; z-index: 50; background: color-mix(in srgb, #000 88%, transparent); display: grid; place-items: center; overflow: auto;
+  padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+.zoom img { max-width: min(1500px, 100%); height: auto; border-radius: 10px; cursor: zoom-out; }
+.zoom .fechar { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 14px); right: calc(env(safe-area-inset-right, 0px) + 14px); font: 700 .95rem var(--body); color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 8px 16px; cursor: pointer; }
+@media (max-width: 860px) {
+  .dec { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .dec .txt { grid-template-columns: auto 1fr; column-gap: 12px; align-items: center; }
+  .dec .txt .n { grid-row: span 2; }
+  .dec .txt > span:not(.n), .dec time { grid-column: 2; }
+  .trio { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* a vitrine de peças (27/11): o palco da peça à esquerda, as abas e a grade à direita; no celular, palco em cima */
+.vit { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.vit-palco { position: relative; aspect-ratio: 1 / 1; max-height: 640px; width: 100%; border-radius: 18px; overflow: hidden; border: 1px solid var(--line);
+  background: radial-gradient(ellipse at 50% 42%, var(--stage-a) 0%, var(--stage-b) 80%); }
+#vit-tela { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; cursor: grab; }
+#vit-tela:active { cursor: grabbing; }
+#vit-tela:focus-visible { outline: 3px solid var(--violet); outline-offset: -3px; }
+.vit-info { position: absolute; left: 14px; right: 14px; bottom: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; pointer-events: none; }
+.vit-info b { font: 700 clamp(1.2rem, 2.6vw, 1.6rem) / 1.1 var(--display); color: #2b2350; }
+.porta { font-size: .78rem; font-weight: 800; letter-spacing: .02em; padding: 4px 11px; border-radius: 999px; }
+.porta[data-tipo="jornada"] { background: var(--gold); color: #2a1d00; }
+.porta[data-tipo="trilha"] { background: var(--violet); color: #fff; }
+.porta[data-tipo="gratis"] { background: var(--mint); color: #0d2a22; }
+.porta[data-tipo="decidir"] { background: rgba(255,255,255,.72); color: #2b2350; border: 1px dashed rgba(43,35,80,.45); }
+.vit-lado { display: grid; gap: 14px; min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 14px; }
+.vit-abas { display: flex; flex-wrap: wrap; gap: 6px; }
+.vit-aba[aria-selected="true"] { background: var(--violet); border-color: var(--violet); color: #fff; }
+.vit-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.vit-item { all: unset; box-sizing: border-box; cursor: pointer; display: grid; gap: 4px; padding: 5px; border-radius: 14px; background: var(--surface2); border: 1px solid var(--line); text-align: center; min-width: 0; }
+.vit-item .th { display: block; aspect-ratio: 1 / 1; border-radius: 10px; background-image: url("m/itens.jpg"); background-repeat: no-repeat; background-color: #E6DEFF; }
+.vit-item .nm { font-size: .76rem; font-weight: 700; line-height: 1.2; color: var(--fg); padding: 0 2px 2px; overflow-wrap: anywhere; }
+.vit-item:hover { border-color: var(--violet-soft); }
+.vit-item:focus-visible { outline: 2px solid var(--violet-soft); outline-offset: 2px; }
+.vit-item[aria-pressed="true"] { border-color: var(--violet); box-shadow: inset 0 0 0 1px var(--violet); background: color-mix(in srgb, var(--violet) 22%, var(--surface2)); }
+.vit-quem .rot { font-size: .72rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+.legenda { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.legenda .porta { font-size: .74rem; }
+@media (max-width: 860px) {
+  .vit { grid-template-columns: minmax(0, 1fr); }
+  /* o palco gruda no topo enquanto a pessoa rola a grade: tocar numa peça lá embaixo mostra ela na hora */
+  .vit-palco { max-height: none; aspect-ratio: 5 / 4; position: sticky; top: env(safe-area-inset-top, 0px); z-index: 2; box-shadow: 0 10px 24px -12px rgba(0,0,0,.7); }
+  .vit-grade { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
+}
+</style>
+
+<section class="sec" id="pecas" aria-labelledby="t-pecas">
+  <div class="head">
+    <span class="eyebrow">Prêmios</span>
+    <h2 id="t-pecas">As peças, de perto</h2>
+    <p class="lede">Toque numa peça pra ver em 3D. Arraste pra girar.</p>
+    <div class="legenda" aria-label="Como cada peça chega, pela Jornada do Boneco">
+      <span class="porta" data-tipo="jornada">Jornada · dias praticados</span>
+      <span class="porta" data-tipo="trilha">Trilha de uma área</span>
+      <span class="porta" data-tipo="gratis">Grátis</span>
+      <span class="porta" data-tipo="decidir">A decidir</span>
+    </div>
+  </div>
+  <div class="vit">
+    <div class="vit-palco" id="vit-palco">
+      <canvas id="vit-tela" tabindex="0" aria-label="A peça em 3D. Arraste pra girar."></canvas>
+      <div class="hud">
+        <button type="button" id="vit-b-peca" aria-pressed="true">Peça</button>
+        <button type="button" id="vit-b-boneco" aria-pressed="false">No boneco</button>
+        <span class="sp"></span>
+        <button type="button" id="vit-b-girar" aria-pressed="true">Girar</button>
+      </div>
+      <div class="vit-info" aria-live="polite"><b id="vit-nome"></b><span class="porta" id="vit-porta"></span></div>
+      <div class="aviso" id="vit-carrega" hidden>Montando…</div>
+      <div class="erro" id="vit-erro" hidden></div>
+    </div>
+    <div class="vit-lado">
+      <div class="vit-abas" id="vit-abas" role="tablist" aria-label="Tipos de peça"></div>
+      <div class="vit-grade" id="vit-grade" role="tabpanel" aria-label="Peças"></div>
+      <div class="vit-quem" id="vit-quem"></div>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="fechado" aria-labelledby="t-fechado">
+  <div class="head">
+    <span class="eyebrow">Fechado</span>
+    <h2 id="t-fechado">O que já batemos</h2>
+    <p class="lede">Oito decisões, na ordem em que fecharam. Toque numa folha pra ampliar.</p>
+  </div>
+  <ol class="linha">
+    <li class="dec">
+      <div class="txt"><span class="n">1</span><b>3D, de brinquedo</b><span>Lúdico e bem-feito, nunca realista. O 2D fica só nos vídeos.</span><time>17/11</time></div>
+      <div class="vis"><figure class="f"><button type="button" data-zoom="m/elenco.jpg" aria-label="Ampliar: o elenco"><img src="m/elenco.jpg" alt="O elenco no boneco fechado: Caio, Marina, Bia, Theo, Lúcia, Rafa, Dona Célia, Seu Antônio, Léo e a vaca" loading="lazy"></button></figure></div>
+    </li>
+    <li class="dec">
+      <div class="txt"><span class="n">2</span><b>Cabeça em órbita</b><span>A redonda polida, flutuando como um planeta. É a identidade.</span><time>24/11</time></div>
+      <div class="vis"><figure class="f"><button type="button" data-zoom="m/orbita.jpg" aria-label="Ampliar: a cabeça em órbita"><img src="m/orbita.jpg" alt="A Bia de frente, de perfil, de costas e acenando, com a cabeça flutuando acima da gola" loading="lazy"></button></figure></div>
+    </li>
+    <li class="dec">
+      <div class="txt"><span class="n">3</span><b>Qualquer cabeça, qualquer corpo</b><span>Gente, bicho ou comida. A cabeça é uma peça que troca.</span><time>23/11</time></div>
+      <div class="vis"><figure class="f"><button type="button" data-zoom="m/trocas.jpg" aria-label="Ampliar: trocas de cabeça"><img src="m/trocas.jpg" alt="Caio com cabeça de vaca, Marina com cabeça de gato, Theo com cabeça de abacate, Bia com cabeça de brócolis e a vaca com a cabeça do Caio" loading="lazy"></button></figure></div>
+    </li>
+    <li class="dec">
+      <div class="txt"><span class="n">4</span><b>Peças que flutuam</b><span>Braços e pernas soltos, com o mesmo vão em cada junta. Sem pescoço: só a gola.</span><time>25/11</time></div>
+      <div class="vis"><figure class="f"><button type="button" data-zoom="m/pecas.jpg" aria-label="Ampliar: as peças de perto"><img src="m/pecas.jpg" alt="De perto: a gola sem pescoço, os ombros e os braços soltos do Caio, da Marina e do Theo" loading="lazy"></button></figure></div>
+    </li>
+    <li class="dec">
+      <div class="txt"><span class="n">5</span><b>Satélites soltos</b><span>Sem anel. Cada área da vida destrava um.</span><time>25/11</time></div>
+      <div class="vis">
+        <figure class="f"><button type="button" data-zoom="m/satelites.jpg" aria-label="Ampliar: de nenhum a seis satélites"><img src="m/satelites.jpg" alt="A Bia com nenhum, dois, quatro e seis satélites em volta da cabeça" loading="lazy"></button></figure>
+        <div class="areas" aria-label="Os seis satélites, na ordem em que destravam">
+          <span style="--c:#FF6B7A"><i></i>Saúde · coração</span>
+          <span style="--c:#FF8A3D"><i></i>Corpo · halter</span>
+          <span style="--c:#B07BFF"><i></i>Mente · brilho</span>
+          <span style="--c:#FFC83D"><i></i>Prosperidade · moeda</span>
+          <span style="--c:#4DD0FF"><i></i>Vínculos · elos</span>
+          <span style="--c:#2EC4B6"><i></i>Ofício · engrenagem</span>
+        </div>
+      </div>
+    </li>
+    <li class="dec">
+      <div class="txt"><span class="n">6</span><b>Detalhe em tudo</b><span>Quatro roupas por pessoa, 14 penteados e acessórios em seis lugares do corpo.</span><time>25/11</time></div>
+      <div class="vis">
+        <figure class="f"><button type="button" data-zoom="m/roupas.jpg" aria-label="Ampliar: as quatro roupas"><img src="m/roupas.jpg" alt="Marina e Theo de esporte, rua, casa e trabalho" loading="lazy"></button></figure>
+        <figure class="f"><button type="button" data-zoom="m/cabelos.jpg" aria-label="Ampliar: os penteados"><img src="m/cabelos.jpg" alt="Os 14 penteados: curto, ondulado, chanel, longo, coque, rabo, black, tranças, fade, cacheado, cachinhos, raspado, calvo e grisalho" loading="lazy"></button></figure>
+        <figure class="f"><button type="button" data-zoom="m/acessorios.jpg" aria-label="Ampliar: acessórios"><img src="m/acessorios.jpg" alt="Mochila, pérolas e bolsa, corrente e chaveiro, fone no pescoço, chapéu com óculos de sol, boné com pochete" loading="lazy"></button></figure>
+      </div>
+    </li>
+    <li class="dec">
+      <div class="txt"><span class="n">7</span><b>Tronco em uma peça, enxuta</b><span>Uma peça só, mais estreita. Roupa e saia alinham num tronco único.</span><time>26/11</time></div>
+      <div class="vis"><figure class="f"><button type="button" data-zoom="m/tronco.jpg" aria-label="Ampliar: o tronco enxuto"><img src="m/tronco.jpg" alt="Caio, Bia de saia, Theo e Marina, cada um de frente e de perfil, com o tronco em uma peça enxuta" loading="lazy"></button></figure></div>
+    </li>
+    <li class="dec">
+      <div class="txt"><span class="n">8</span><b>O corpo do elenco</b><span>Cada pessoa com o seu corpo. Sem magro, cheio, mais peito ou mais bumbum: imitar o corpo real piorava.</span><time>26/11</time></div>
+      <div class="vis"><figure class="f"><button type="button" data-zoom="m/corpos.jpg" aria-label="Ampliar: o corpo do elenco"><img src="m/corpos.jpg" alt="Caio, Marina, Bia, Seu Antônio e Dona Célia de roupa de esporte, inteiros e de 3/4, cada um com o corpo do elenco" loading="lazy"></button></figure></div>
+    </li>
+  </ol>
+  <figure class="f"><button type="button" data-zoom="m/acoes.jpg" aria-label="Ampliar: as ações"><img src="m/acoes.jpg" alt="Correr, pular, gole, acenar, dançar e comemorar" loading="lazy"></button>
+    <figcaption>E já se mexe: correr, pular, gole, acenar, dançar e comemorar.</figcaption></figure>
+</section>
+
+<section class="sec" id="aberto" aria-labelledby="t-aberto">
+  <div class="head">
+    <h2 id="t-aberto">Ainda em aberto</h2>
+    <p class="lede">Fica no laboratório até fechar.</p>
+  </div>
+  <div class="abertos">
+    <span>Bumbum com saia</span>
+    <span>Alça da mochila de perfil</span>
+    <span>Tamanho da cabeça</span>
+    <span>Lista final de escolhas e nomes</span>
+    <span>Medir no Android</span>
+    <span>Qual peça cai em cada degrau</span>
+    <span>Modelar as peças das trilhas que faltam</span>
+  </div>
+</section>
+
+<section class="longo" aria-labelledby="t-tras">
+  <h2 id="t-tras">Por trás</h2>
+  <p>Esta página tem só o que está decidido. As outras frentes, as comparações e as rodadas de teste continuam no <a href="https://claude.ai/artifact/DFjcbyczm1eUxSzJamN66Z">laboratório</a>.</p>
+  <h3>A vitrine de peças (27/11)</h3>
+  <ul>
+    <li>Cada peça é montada no próprio boneco, numa pessoa do elenco, e separada por camada. A mesma cena mostra a peça sozinha ou vestida, sem montar duas vezes.</li>
+    <li>A camiseta e a calça moram na mesma peça do tronco. Na vitrine ela é cortada na linha do cós: a camiseta sai sem a calça, e a calça sai com o cós, o botão e o bolso.</li>
+    <li>A porta de cada peça segue a <a href="https://claude.ai/artifact/7qGtYw2zBzmRL7z9S9sxSX">Jornada do Boneco</a>, mas só no que ela nomeia: tênis no 1º dia, boné aos 7 dias, medalha aos 30, e as peças que aparecem nas trilhas das áreas (regata e halter em Força, mochila e livro em Aprender, relógio e pasta em Dinheiro…). Óculos de grau são identidade, grátis. O resto está marcado "a decidir".</li>
+    <li>Roupas, calçados, chapéus, óculos, joias, relógios, bolsas e cintura já vinham do passe de detalhe de 25/11. Os objetos da mão eram mais simples e passaram pelo mesmo passe hoje: halter sextavado, copo e suco ocos com o líquido dentro, caneca com asa sólida e saquinho de chá, coqueteleira com tampa flip e escala, planta com folhas de verdade, pasta com fechos e costura, livro de capa dura com fitilho. Um revisor conferiu às cegas e a pegada da mão continua a mesma.</li>
+    <li>A Jornada lista umas 60 peças de trilha; cerca de 20 já existem em 3D (as que estão aqui). As outras (luvas, raquete, caderno, violão, câmera…) ainda precisam ser modeladas.</li>
+  </ul>
+  <h3>O ajuste de 26/11, à noite</h3>
+  <ul>
+    <li>Os tipos de corpo saíram da página: magro, cheio, mais peito e mais bumbum ficaram estranhos, e chegar mais perto do corpo real tiraria o jeito de boneco. Cada pessoa fica com o corpo do elenco, e o painel não tem mais esses chips.</li>
+    <li>O Caio tinha ficado estranho na 2ª rodada do relevo (+30%, placa no peito, cintura travada). O homem voltou à régua da v8: nas folhas, sai idêntico.</li>
+    <li>O tronco tinha se afastado das pernas: a calota de baixo crescia com o bumbum e afinava o fundo cedo. Ela voltou à altura fixa.</li>
+    <li>Os tipos continuam no laboratório, caso um dia voltem.</li>
+  </ul>
+  <h3>Onde está</h3>
+  <ul>
+    <li>A demo desta página é a frente Órbita com as escolhas fechadas travadas: corpo Peças, membros flutuando, tronco enxuto, satélites sem anel e cabeça "Grande" (<code>tools/video/src/b3d-fechado/demo.ts</code>).</li>
+    <li>As folhas saem todas do mesmo boneco (<code>src/b3d-fechado/Folhas.tsx</code>), pra página não misturar versões.</li>
+    <li>A vitrine: as peças e a montagem em <code>src/b3d-fechado/itens.ts</code>, o palco em <code>vitrine.ts</code>, as miniaturas em <code>Miniaturas.tsx</code> (uma folha só, <code>m/itens.jpg</code>). Os objetos da mão em <code>src/b3d-orbita/motor/props.ts</code>.</li>
+    <li>Nada disso está no app nem commitado. O visual entra por OTA depois de um build nativo único.</li>
+  </ul>
+</section>
+
+<div class="zoom" id="zoom" hidden role="dialog" aria-modal="true" aria-label="Folha ampliada">
+  <button type="button" class="fechar" id="fechar">Fechar</button>
+  <img id="zoom-img" alt="">
+</div>
+<script>
+  (function () {
+    var z = document.getElementById('zoom'), zi = document.getElementById('zoom-img'), f = document.getElementById('fechar'), volta = null;
+    function abre(src, alt, de) { zi.src = src; zi.alt = alt || ''; z.hidden = false; volta = de; f.focus(); document.body.style.overflow = 'hidden'; }
+    function fecha() { z.hidden = true; zi.removeAttribute('src'); document.body.style.overflow = ''; if (volta) volta.focus(); }
+    document.querySelectorAll('[data-zoom]').forEach(function (b) {
+      b.addEventListener('click', function () { var im = b.querySelector('img'); abre(b.getAttribute('data-zoom'), im ? im.alt : '', b); });
+    });
+    f.addEventListener('click', fecha);
+    zi.addEventListener('click', fecha);
+    z.addEventListener('click', function (e) { if (e.target === z) fecha(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !z.hidden) fecha(); });
+  })();
+</script>

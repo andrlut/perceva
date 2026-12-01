@@ -1,0 +1,393 @@
+<style>
+.sec { display: grid; gap: 20px; scroll-margin-top: 24px; }
+.sec .head { display: grid; gap: 8px; }
+.decidido { display: flex; flex-wrap: wrap; gap: 8px; }
+.decidido span { font-size: .86rem; font-weight: 700; padding: 6px 12px; border-radius: 999px; background: var(--surface); border: 1px solid color-mix(in srgb, var(--mint) 55%, transparent); color: var(--mint); }
+.decidido span.aberto { border-color: color-mix(in srgb, var(--gold) 60%, transparent); color: var(--gold); }
+.decidido span.novo { border-color: color-mix(in srgb, var(--violet-soft) 60%, transparent); color: var(--violet-soft); }
+.grid4 { display: grid; gap: 14px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.grid4.g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+figure.f.largo img { aspect-ratio: auto; object-fit: contain; }
+figure.f { margin: 0; display: grid; gap: 8px; align-content: start; min-width: 0; }
+figure.f > button { all: unset; cursor: zoom-in; display: block; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); background: var(--surface); }
+figure.f > button:focus-visible { outline: 2px solid var(--violet-soft); outline-offset: 2px; }
+figure.f img { width: 100%; height: auto; display: block; aspect-ratio: 9 / 16; object-fit: cover; object-position: top; }
+figure.f figcaption { display: grid; gap: 3px; }
+figure.f figcaption b { font-size: .96rem; }
+figure.f figcaption span { color: var(--muted); font-size: .85rem; line-height: 1.4; }
+figure.f figcaption .nota { color: var(--gold); font-weight: 800; font-size: .76rem; letter-spacing: .06em; text-transform: uppercase; }
+figure.f.top > button { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
+.ad { display: grid; gap: 14px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ad figure.f img { aspect-ratio: auto; object-fit: contain; }
+.ad .rot { display: grid; grid-template-columns: 1fr 1fr; font-size: .72rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.ad .rot span:last-child { color: var(--gold); }
+.custo { display: flex; flex-wrap: wrap; gap: 6px; }
+.custo i { font-style: normal; font-size: .76rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.reco { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; display: grid; gap: 6px; max-width: 760px; }
+.reco b { color: var(--gold); }
+.video-sbs { display: grid; gap: 10px; max-width: 760px; }
+.video-sbs video { width: 100%; display: block; border-radius: 14px; border: 1px solid var(--line); background: #000; }
+.longo { display: grid; gap: 12px; max-width: 70ch; color: var(--muted); font-size: .95rem; }
+.longo h3 { color: var(--fg); font-size: 1.1rem; margin-top: 6px; }
+.longo ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.longo code { font-size: .86em; color: var(--violet-soft); word-break: break-all; }
+.zoom { position: fixed; inset: 0; z-index: 50; background: color-mix(in srgb, #000 88%, transparent); display: grid; place-items: center; overflow: auto;
+  padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+.zoom img { max-width: min(1080px, 100%); height: auto; border-radius: 10px; cursor: zoom-out; }
+.zoom .fechar { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 14px); right: calc(env(safe-area-inset-right, 0px) + 14px); font: 700 .95rem var(--body); color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 8px 16px; cursor: pointer; }
+.passos3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.passos3 div { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; display: grid; gap: 4px; align-content: start; }
+.passos3 .k { font-size: .72rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.passos3 b { font-family: var(--display); font-size: 1.15rem; }
+.passos3 span:last-child { color: var(--muted); font-size: .9rem; }
+.passos3 .um { border-color: color-mix(in srgb, var(--gold) 60%, transparent); }
+.passos3 .um .k { color: var(--gold); }
+.passos3 .ota { border-color: color-mix(in srgb, var(--mint) 55%, transparent); }
+.passos3 .ota .k { color: var(--mint); }
+.grid2 { display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.opcoes { display: grid; gap: 10px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.opcoes.o3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.opcoes div { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; display: grid; gap: 8px; align-content: start; }
+.opcoes .k { font-size: .72rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.opcoes ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.opcoes li { font-size: .82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); }
+.opcoes li.novo { border-color: color-mix(in srgb, var(--gold) 60%, transparent); color: var(--gold); }
+.areas { display: flex; flex-wrap: wrap; gap: 8px; }
+.areas span { display: inline-flex; align-items: center; gap: 8px; font-size: .86rem; font-weight: 700; padding: 6px 12px 6px 8px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); }
+.areas i { width: 14px; height: 14px; border-radius: 50%; background: var(--c); flex: none; }
+.areas small { color: var(--muted); font-weight: 600; font-size: .8rem; }
+@media (max-width: 860px) { .grid4, .grid4.g3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .passos3 { grid-template-columns: minmax(0, 1fr); } .opcoes, .opcoes.o3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ad { grid-template-columns: minmax(0, 1fr); max-width: 560px; } }
+@media (max-width: 560px) { .grid2, .opcoes, .opcoes.o3 { grid-template-columns: minmax(0, 1fr); } }
+</style>
+
+<section class="sec" aria-labelledby="t-decidido">
+  <div class="head">
+    <h2 id="t-decidido">O que já está decidido</h2>
+    <p class="lede">O modelo fechou. Agora é refino.</p>
+  </div>
+  <div class="decidido">
+    <span>O boneco do app é 3D</span>
+    <span>Estilo: redonda polida</span>
+    <span>Cabeça em órbita</span>
+    <span>Corpo Peças</span>
+    <span>Braços e pernas flutuando</span>
+    <span>Gola rente, sem pescoço</span>
+    <span>Satélites soltos, anel opcional</span>
+    <span>O 2D "série" fica nos vídeos</span>
+    <span>Detalhe de roupa, cabelo e acessório</span>
+    <span>Tronco em uma peça, enxuta</span>
+    <span class="aberto">Em teste: relevo e tipos de corpo</span>
+  </div>
+</section>
+
+<section class="sec" id="relevo" aria-labelledby="t-relevo">
+  <div class="head">
+    <span class="eyebrow">Novo · hoje</span>
+    <h2 id="t-relevo">O tronco ganhou relevo</h2>
+    <p class="lede">Peito, cintura, quadril e bumbum saem do corpo de cada pessoa. Continua um brinquedo moldado.</p>
+  </div>
+  <div class="grid2">
+    <figure class="f largo">
+      <button type="button" data-zoom="m/v9-peito-c.jpg" aria-label="Ampliar: o peito mais alto, ontem e hoje"><img src="m/v9-peito-c.jpg" alt="Marina e Caio de perfil, ontem e hoje, do elenco e com mais peito: hoje o peito fica mais alto e mais marcado" loading="lazy"></button>
+      <figcaption><b>2ª rodada: peito mais alto, em rampa</b><span>O peito subiu e o relevo cresceu cerca de 30%. Agora desce devagar até a cintura, sem voltar pra dentro: é o que segura o vinil.</span></figcaption></figure>
+    <figure class="f largo">
+      <button type="button" data-zoom="m/v8-tipos.jpg" aria-label="Ampliar: a 1ª rodada do relevo"><img src="m/v8-relevo-c.jpg" alt="Caio e Marina de frente e de perfil, sem relevo e com a 1ª rodada do relevo" loading="lazy"></button>
+      <figcaption><b>1ª rodada: sem relevo → com relevo</b><span>Todo mundo ganha peito, escápulas, lombar e assento. A Marina já nasce com busto e quadril.</span></figcaption></figure>
+  </div>
+  <div class="grid2">
+    <figure class="f largo"><button type="button" data-zoom="m/v9-tipos.jpg" aria-label="Ampliar: os tipos de corpo em homem e mulher"><img src="m/v9-tipos-c.jpg" alt="Sete tipos de corpo no Caio e na Marina: do elenco, magro, cheio, mais peito, mais bumbum, tudo mais e tudo menos" loading="lazy"></button>
+      <figcaption><b>Tipos de corpo</b><span>No homem, "mais peito" vira peitoral. Na mulher, busto.</span></figcaption></figure>
+    <div class="opcoes o3" style="align-content:start;grid-template-columns:minmax(0,1fr)">
+      <div><span class="k">Tipo de corpo</span><ul><li>Do elenco</li><li class="novo">Magro</li><li class="novo">Médio</li><li class="novo">Cheio</li></ul></div>
+      <div><span class="k">Peito</span><ul><li>Do elenco</li><li class="novo">Pouco</li><li class="novo">Mais</li></ul></div>
+      <div><span class="k">Bumbum</span><ul><li>Do elenco</li><li class="novo">Pouco</li><li class="novo">Mais</li></ul></div>
+    </div>
+  </div>
+  <figure class="f largo"><button type="button" data-zoom="m/v9-outros.jpg" aria-label="Ampliar: o relevo em outras pessoas e roupas"><img src="m/v9-outros.jpg" alt="O relevo em saia, vestido, top, camisa, tronco forte, idosos, adolescente, vaca, mochila e pochete, de 3/4 e de perfil" loading="lazy"></button>
+    <figcaption><b>Em outras pessoas e roupas</b><span>Saia e vestido abraçam o relevo: o volume do bumbum vai pra barra. Mochila, cinto, pochete e a alça da bolsa acompanham a forma.</span></figcaption></figure>
+</section>
+
+<section class="sec" id="enxuto" aria-labelledby="t-enxuto">
+  <div class="head">
+    <span class="eyebrow">Ontem · escolhida</span>
+    <h2 id="t-enxuto">A terceira via do tronco</h2>
+    <p class="lede">Uma peça só, mas menor: o ombro encolhe, a base afina e a peça fica menos funda.</p>
+  </div>
+  <figure class="f largo">
+    <button type="button" data-zoom="m/v7-troncos.jpg" aria-label="Ampliar: os três troncos em dez pessoas e vistas"><img src="m/v7-troncos-c.jpg" alt="Caio e Marina, cada um nos três troncos: uma peça, enxuta e peito e quadril" loading="lazy"></button>
+    <figcaption><b>Em cada pessoa: uma peça · enxuta · peito e quadril</b><span>Toque pra ver dez pessoas e vistas: perfil, costas, forte, correndo, pochete e blusa amarrada.</span><span class="custo"><i>ombro −12%</i><i>base afina até 72%</i><i>−10% de profundidade</i><i>fundo mais reto</i><i>forte mantém o "V"</i></span></figcaption></figure>
+</section>
+
+<section class="sec" id="detalhe" aria-labelledby="t-detalhe">
+  <div class="head">
+    <span class="eyebrow">O que você pediu</span>
+    <h2 id="t-detalhe">Antes e depois do detalhe</h2>
+    <p class="lede">Três peças levadas ao máximo que o estilo aguenta. Toque pra ver de frente, 3/4, costas e no avatar de 72 px.</p>
+  </div>
+  <div class="ad">
+    <figure class="f"><div class="rot"><span>Antes</span><span>Depois</span></div>
+      <button type="button" data-zoom="m/v6-moletom.jpg" aria-label="Ampliar: antes e depois do moletom"><img src="m/v6-moletom-c.jpg" alt="O moletom do Caio antes e depois do detalhe, de perto" loading="lazy"></button>
+      <figcaption><b>Moletom · roupa</b><span>Capuz caído de verdade nas costas, bolso canguru costurado, punho e barra canelados, jeans com botão e bolsos.</span><span class="custo"><i>+6% triângulos no corpo</i><i>+6 texturas</i><i>72 px igual</i></span></figcaption></figure>
+    <figure class="f top"><div class="rot"><span>Antes</span><span>Depois</span></div>
+      <button type="button" data-zoom="m/v6-trancas.jpg" aria-label="Ampliar: antes e depois das tranças"><img src="m/v6-trancas-c.jpg" alt="As tranças da Bia antes, lisas como macarrão, e depois, trançadas, com couro em fileiras, nó dourado e contas" loading="lazy"></button>
+      <figcaption><b>Tranças · cabelo</b><span>Couro em fileiras, metade presa num nó dourado, contas nas pontas.</span><span class="custo"><i>1,97× triângulos</i><i>metade das malhas</i><i>72 px tão limpo quanto antes</i></span></figcaption></figure>
+    <figure class="f"><div class="rot"><span>Antes</span><span>Depois</span></div>
+      <button type="button" data-zoom="m/v6-bone.jpg" aria-label="Ampliar: antes e depois do boné"><img src="m/v6-bone-c.jpg" alt="O boné do Caio antes, liso, e depois, com gomos pespontados, estrela bordada, ilhós e aba curva" loading="lazy"></button>
+      <figcaption><b>Boné · acessório</b><span>Gomos pespontados, ilhós, estrela bordada, regulador com fivela.</span><span class="custo"><i>1,65× triângulos</i><i>textura 1024 (vitrine)</i></span></figcaption></figure>
+  </div>
+</section>
+
+<section class="sec" id="ajustes" aria-labelledby="t-ajustes">
+  <div class="head">
+    <h2 id="t-ajustes">Os três ajustes de ontem</h2>
+    <p class="lede">Sem toco no pescoço, satélites sem o anel, tronco sem "bumbum".</p>
+  </div>
+  <div class="grid2">
+    <figure class="f largo"><button type="button" data-zoom="m/v6-ajustes.jpg" aria-label="Ampliar: gola, satélites e tronco antes e depois"><img src="m/v6-ajustes.jpg" alt="Antes e depois: a gola sem o toco de pescoço, os satélites sem o rastro e o tronco em uma peça só" loading="lazy"></button></figure>
+    <div class="opcoes o3" style="align-content:start;grid-template-columns:minmax(0,1fr)">
+      <div><span class="k">Gola</span><ul><li>Só a pele no lugar do pescoço</li><li>Gola redonda pintada no ombro</li></ul></div>
+      <div><span class="k">Satélites</span><ul><li class="novo">Satélites (padrão)</li><li>Satélites e anel</li><li>Só flutua</li><li>Anel</li><li>Anel e lua</li></ul></div>
+      <div><span class="k">Tronco</span><ul><li class="novo">Uma peça, enxuta (padrão)</li><li>Uma peça</li><li>Peito e quadril</li></ul></div>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="tronco" aria-labelledby="t-tronco">
+  <div class="head">
+    <span class="eyebrow">Ontem</span>
+    <h2 id="t-tronco">Uma peça ou peito e quadril</h2>
+    <p class="lede">Em uma peça, a roupa de cima e a de baixo viram uma cápsula vestida. O quadril separado guarda o cinto e a pochete.</p>
+  </div>
+  <figure class="f largo"><button type="button" data-zoom="m/v6-torso.jpg" aria-label="Ampliar: tronco em uma peça e dividido"><img src="m/v6-torso.jpg" alt="Dez pares lado a lado: tronco em uma peça e tronco dividido em peito e quadril, com camiseta, moletom, blazer, top, vestido, saia, regata forte, pijama, perfil e costas" loading="lazy"></button></figure>
+</section>
+
+<section class="sec" id="acessorios" aria-labelledby="t-aces">
+  <div class="head">
+    <span class="eyebrow">Novos</span>
+    <h2 id="t-aces">Acessórios</h2>
+    <p class="lede">Seis lugares no corpo. Em dourado, o que entrou hoje. Na demo, Caio (rua), Marina (rua), Theo (trabalho) e Léo (casa) já vêm com alguns.</p>
+  </div>
+  <div class="opcoes o3">
+    <div><span class="k">Cabeça</span><ul><li>Boné</li><li>Gorro</li><li>Chapéu</li><li>Faixa</li><li>Fone</li></ul></div>
+    <div><span class="k">Óculos</span><ul><li>Redondo</li><li>Quadrado</li><li class="novo">De sol</li></ul></div>
+    <div><span class="k">Pescoço</span><ul><li class="novo">Corrente</li><li class="novo">Pérolas</li><li class="novo">Medalha</li><li class="novo">Fone</li></ul></div>
+    <div><span class="k">Costas</span><ul><li class="novo">Mochila</li><li class="novo">Bolsa transversal</li></ul></div>
+    <div><span class="k">Pulso</span><ul><li>Relógio</li><li class="novo">Smartwatch</li><li>Pulseira</li></ul></div>
+    <div><span class="k">Quadril</span><ul><li class="novo">Cinto</li><li class="novo">Pochete</li><li class="novo">Blusa amarrada</li><li class="novo">Chaveiro</li></ul></div>
+  </div>
+  <div class="grid4 g3">
+    <figure class="f"><button type="button" data-zoom="m/v6-acessorios.jpg" aria-label="Ampliar: acessórios do corpo"><img src="m/v6-acessorios.jpg" alt="Os acessórios do corpo em várias pessoas: colares, mochila, bolsa transversal, relógio, smartwatch, cinto, pochete, blusa amarrada e chaveiro" loading="lazy"></button>
+      <figcaption><b>No corpo</b><span>Colares caem em U no peito. Mochila, bolsa e cinto se ajustam a qualquer tronco.</span></figcaption></figure>
+    <figure class="f"><button type="button" data-zoom="m/v6-acessorios-acoes.jpg" aria-label="Ampliar: acessórios nas ações"><img src="m/v6-acessorios-acoes.jpg" alt="Combinações de acessórios correndo, agachando, na rosca, no gole e dançando" loading="lazy"></button>
+      <figcaption><b>Nas ações</b><span>Combinações carregadas correndo, agachando e dançando.</span></figcaption></figure>
+    <figure class="f"><button type="button" data-zoom="m/v6-acessorios-cabeca.jpg" aria-label="Ampliar: acessórios da cabeça"><img src="m/v6-acessorios-cabeca.jpg" alt="Chapéus, óculos e brincos em várias pessoas e cabelos, de 3/4 e de frente, e no avatar de 72 px" loading="lazy"></button>
+      <figcaption><b>Na cabeça</b><span>O chapéu cresce pro cabelo caber. O óculos de sol deixa ver os olhos.</span></figcaption></figure>
+  </div>
+</section>
+
+<section class="sec" id="tudo" aria-labelledby="t-tudo">
+  <div class="head">
+    <h2 id="t-tudo">Mais detalhe em tudo</h2>
+    <p class="lede">O mesmo cuidado em todas as roupas, calçados e penteados.</p>
+  </div>
+  <div class="grid4 g3">
+    <figure class="f"><button type="button" data-zoom="m/v6-roupas.jpg" aria-label="Ampliar: roupas e calçados"><img src="m/v6-roupas.jpg" alt="Todas as roupas de cima, de baixo e os calçados com o detalhe novo" loading="lazy"></button>
+      <figcaption><b>Roupas e calçados</b><span>Costuras, botões, zíperes e bolsos. Sola no formato do pé em todo calçado.</span></figcaption></figure>
+    <figure class="f"><button type="button" data-zoom="m/v6-cabelos.jpg" aria-label="Ampliar: penteados"><img src="m/v6-cabelos.jpg" alt="Os 14 penteados com o detalhe novo, de 3/4, de costas e sob chapéu" loading="lazy"></button>
+      <figcaption><b>14 penteados</b><span>Gomos esculpidos, pontas redondas, brilho em anel.</span></figcaption></figure>
+    <figure class="f"><button type="button" data-zoom="m/v6-avatares.jpg" aria-label="Ampliar: penteados no avatar de 72 px"><img src="m/v6-avatares.jpg" alt="Os 14 penteados no avatar de 72 px, antes em cima e depois embaixo" loading="lazy"></button>
+      <figcaption><b>No avatar de 72 px</b><span>O detalhe some sem sujar.</span></figcaption></figure>
+  </div>
+</section>
+
+<section class="sec" id="decidir" aria-labelledby="t-decidir">
+  <div class="head">
+    <h2 id="t-decidir">Pra você decidir</h2>
+    <p class="lede">Dá pra lançar assim e melhorar depois. Só três coisas precisam fechar antes.</p>
+  </div>
+  <div class="passos3">
+    <div class="ota"><span class="k">Melhora depois</span><b>Todo o visual</b><span>Detalhe, roupas, cabelos e acessórios novos chegam por OTA. Ninguém refaz o boneco.</span></div>
+    <div class="um"><span class="k">Fecha antes</span><b>A lista de escolhas</b><span>O app guarda só os nomes das escolhas. Acrescentar é livre; renomear ou tirar pede conversão.</span></div>
+    <div class="um"><span class="k">Fecha antes</span><b>Proporção e celular</b><span>Mudar o tronco depois muda o boneco de todo mundo de uma vez. E falta medir no Android.</span></div>
+  </div>
+  <div class="grid2">
+    <div class="reco"><b>1. O peito do homem sobe mais?</b><span>Na mulher, o busto subiu e ganhou relevo. No homem, quase não mudou: projetar o peito pra frente lia busto. Dá pra subir a placa do peito de forma separada, sem mexer na mulher.</span></div>
+    <div class="reco"><b>2. Esse nível de detalhe vale o peso?</b><span>Tranças e boné quase dobram os triângulos. O moletom sobe 6%, mas ganha textura. No celular ainda não foi medido. Se pesar, o detalhe pintado fica e o esculpido cai.</span></div>
+  </div>
+</section>
+
+<section class="sec" id="estilo" aria-labelledby="t-estilo">
+  <div class="head">
+    <span class="eyebrow">A identidade</span>
+    <h2 id="t-estilo">Qualquer cabeça, qualquer corpo</h2>
+    <p class="lede">Pessoa, vaca, gato e abacate encaixam no mesmo corpo de peças.</p>
+  </div>
+  <figure class="f largo"><button type="button" data-zoom="m/v6-combos.jpg" aria-label="Ampliar: combinações de cabeça e corpo"><img src="m/v6-combos.jpg" alt="Oito combinações no corpo Peças: Bia com satélites, vaca no Caio, gato na Marina, abacate na Bia, Theo no corpo de vaca, Caio de mochila e pochete, Lúcia com satélites e anel, Rafa com braço robótico" loading="lazy"></button></figure>
+</section>
+
+<section class="sec" id="pecas" aria-labelledby="t-pecas">
+  <div class="head">
+    <h2 id="t-pecas">Cada lado escolhe a sua peça</h2>
+    <p class="lede">Um braço robótico e o outro forte, uma perna de prótese.</p>
+  </div>
+  <div class="opcoes">
+    <div><span class="k">Braço</span><ul><li>Padrão</li><li>Forte</li><li>Robótico</li></ul></div>
+    <div><span class="k">Perna</span><ul><li>Padrão</li><li>Forte</li><li>Prótese</li><li>Robótica</li></ul></div>
+    <div><span class="k">Prótese</span><ul><li>Lâmina</li><li>Haste</li></ul></div>
+    <div><span class="k">Tronco · membros</span><ul><li>Forte</li><li>Flutuando</li><li>Presos</li></ul></div>
+  </div>
+  <div class="grid2">
+    <figure class="f largo"><button type="button" data-zoom="m/v6-vitrine.jpg" aria-label="Ampliar: elenco no corpo Peças"><img src="m/v6-vitrine.jpg" alt="Oito pessoas do elenco no corpo Peças com tronco em uma peça: Bia, Caio com membros presos, Marina e Rafa fortes, Theo com braço robótico, Lúcia com prótese, Antônio e Theo no corpo de vaca" loading="lazy"></button>
+      <figcaption><b>O elenco</b><span>Tronco em uma peça, membros flutuando.</span></figcaption></figure>
+    <figure class="f largo"><button type="button" data-zoom="m/v6-pecas.jpg" aria-label="Ampliar: peças em quatro vistas"><img src="m/v6-pecas.jpg" alt="Corpo Peças em frente, três quartos, perfil e costas, com cada peça: forte, robótico, prótese de lâmina e de haste, perna robótica" loading="lazy"></button>
+      <figcaption><b>As peças, 4 vistas</b><span>Robótico com metal e luz. Prótese em lâmina ou haste.</span></figcaption></figure>
+  </div>
+</section>
+
+<section class="sec" id="satelites" aria-labelledby="t-sat">
+  <div class="head">
+    <h2 id="t-sat">Satélites</h2>
+    <p class="lede">Giram soltos em volta da cabeça. Cada área da vida destrava um.</p>
+  </div>
+  <div class="areas" aria-label="Os seis satélites, na ordem em que destravam">
+    <span style="--c:#FF6B7A"><i></i>Saúde <small>coração</small></span>
+    <span style="--c:#FF8A3D"><i></i>Corpo <small>halter</small></span>
+    <span style="--c:#B07BFF"><i></i>Mente <small>brilho</small></span>
+    <span style="--c:#FFC83D"><i></i>Prosperidade <small>moeda</small></span>
+    <span style="--c:#4DD0FF"><i></i>Vínculos <small>elos</small></span>
+    <span style="--c:#2EC4B6"><i></i>Ofício <small>engrenagem</small></span>
+  </div>
+  <div class="grid4 g3">
+    <figure class="f"><button type="button" data-zoom="m/v6-sat.jpg" aria-label="Ampliar: de 0 a 6 satélites"><img src="m/v6-sat.jpg" alt="De 0 a 6 satélites em volta da cabeça da Bia, sem o anel, de frente, perfil, costas e rosto" loading="lazy"></button>
+      <figcaption><b>De 0 a 6</b><span>Sem o anel, só as coisas flutuando.</span></figcaption></figure>
+    <figure class="f"><button type="button" data-zoom="m/v6-sat-acoes.jpg" aria-label="Ampliar: satélites nas ações"><img src="m/v6-sat-acoes.jpg" alt="Satélites durante as ações: dar a volta, pular, correr, gole e rosca" loading="lazy"></button>
+      <figcaption><b>Nas ações</b><span>Quando a mão passa, o satélite se recolhe.</span></figcaption></figure>
+    <figure class="f"><button type="button" data-zoom="m/s-objetos.jpg" aria-label="Ampliar: os seis satélites de perto"><img src="m/s-objetos.jpg" alt="Os seis satélites de perto, nos tamanhos pequenos e no avatar" loading="lazy"></button>
+      <figcaption><b>De perto e no avatar</b><span>Leem a 16 px e no círculo de 72 px.</span></figcaption></figure>
+  </div>
+</section>
+
+<section class="sec" id="frentes-folhas" aria-labelledby="t-folhas">
+  <div class="head">
+    <h2 id="t-folhas">As outras frentes</h2>
+    <p class="lede">Continuam na demo, pra comparar. Seixo e Humano estão em Corpo.</p>
+  </div>
+  <div class="grid4 g3">
+    <figure class="f"><button type="button" data-zoom="m/n-seixo.jpg" aria-label="Ampliar: corpo Seixo"><img src="m/n-seixo.jpg" alt="Oito bonecos com corpo Seixo: tronco de pedra lisa, mãos e pés flutuando" loading="lazy"></button>
+      <figcaption><b>Seixo</b><span>Uma pedra lisa. Fica como estilo.</span></figcaption></figure>
+    <figure class="f"><button type="button" data-zoom="m/t-idades.jpg" aria-label="Ampliar: idades"><img src="m/t-idades.jpg" alt="Escada de idades na mesma câmera" loading="lazy"></button>
+      <figcaption><b>Tipos de corpo</b><span>Idade pela altura, 9 formatos e inclusão.</span></figcaption></figure>
+    <figure class="f top"><button type="button" data-zoom="m/a-avatar.jpg" aria-label="Ampliar: avatar do abacate"><img src="m/a-avatar.jpg" alt="Abacate no avatar e na lista" loading="lazy"></button>
+      <figcaption><b>Abacate e brócolis</b><span>"Do caroço pra cima" é o melhor avatar.</span></figcaption></figure>
+  </div>
+</section>
+
+<section class="sec" id="video" aria-labelledby="t-video">
+  <div class="head">
+    <h2 id="t-video">No vídeo</h2>
+    <p class="lede">O vídeo da creatina refeito com o boneco 3D, ao lado do 2D que está no ar. Ainda é o corpo humano de antes.</p>
+  </div>
+  <div class="video-sbs">
+    <video src="m/creatina-2d-x-3d.mp4" poster="m/poster-sbs.jpg" controls playsinline preload="none"></video>
+  </div>
+</section>
+
+<section class="sec" id="no-app" aria-labelledby="t-app">
+  <div class="head">
+    <h2 id="t-app">Como entra no app</h2>
+    <p class="lede">O 3D roda ao vivo só no editor e no perfil. Na lista do círculo, o boneco vira uma imagem pequena gerada do mesmo modelo.</p>
+  </div>
+  <div class="passos3">
+    <div><span class="k">Hoje</span><b>App da loja</b><span>Não tem nada 3D no binário.</span></div>
+    <div class="um"><span class="k">Uma vez</span><b>Build nativo</b><span>Entra a WebView (react-native-webview). Pode ir na próxima build já prevista.</span></div>
+    <div class="ota"><span class="k">Depois, sempre</span><b>Tudo por OTA</b><span>Peças, cabelos, acessórios, poses, cores e personagens novos.</span></div>
+  </div>
+  <div class="decidido">
+    <span>three.js: ~171 KB, só no editor e no perfil</span>
+    <span>Busto em PNG na lista: ~10 KB</span>
+    <span class="aberto">Falta medir no seu Android: 30 fps e o PNG em menos de 300 ms</span>
+  </div>
+</section>
+
+<section class="longo" aria-labelledby="t-tras">
+  <h2 id="t-tras">Por trás</h2>
+  <p>A demo roda o mesmo motor 3D dos vídeos, em three.js, direto no navegador. Nada disso está no app ainda, e nada foi commitado.</p>
+  <h3>Relevo e tipos de corpo (26/11)</h3>
+  <ul>
+    <li>O relevo é um deslocamento suave da superfície do tronco enxuto, tirado dos números de corpo que cada pessoa do elenco já tinha (busto, quadril, cintura, barriga, peito, músculo). Todo mundo ganha o básico (peito, escápulas, lombar e assento de leve); o resto vem da pessoa.</li>
+    <li>Corpo (magro, médio, cheio) troca esses números e também a largura do tronco. Peito e bumbum são um realce por cima de qualquer corpo: "pouco" fica em 30%, "mais" em 175%. No homem, peito vira peitoral (e alarga o peito de frente, o V); na mulher, busto.</li>
+    <li>Três leitores olharam a primeira versão e apontaram: busto em cone com vinco embaixo, o "mais peito" do Caio sem efeito (o corpo dele, forte, já estava no máximo), bumbum atravessando a saia, bumbum do homem abrindo pros lados, cintura que abria um vinco entre busto e barriga, braço encostando no tronco e a alça da bolsa sumindo no busto. Tudo foi refeito: busto largo e baixo, peito e bumbum como realce, o tronco some por dentro da saia e o volume vai pra barra, quadril lateral quase só na mulher, cintura só dos lados, o ombro se afasta o quanto o peito cresceu e a alça passa esticada por cima dos vales.</li>
+    <li>Com relevo, o tronco tem mais anéis e gomos (80 × 84 contra 52 × 52): cerca de 13 mil triângulos, contra 5 mil antes.</li>
+    <li>2ª rodada (pedido do André: "um pouco mais, o peito mais pra cima, sem perder o boneco"): peito, busto, escápulas, lombar e bumbum cresceram 30%, cintura e quadril 20%. O busto subiu de 61% para 68% da altura do tronco e o peitoral de 71% para 76%. As larguras dos lobos não mudaram: o relevo ficou mais fundo, nunca mais fino.</li>
+    <li>Um painel cego de três lentes (identidade de boneco, pedido, defeitos) achou o que tira o boneco do vinil: um ápice com corte por baixo. Isso fazia peito de pombo e corpete no homem, e busto em cone na mulher. Agora o peito é uma RAMPA: alto, descendo devagar até a cintura. No homem, o peitoral virou uma PLACA: a frente larga, como o peito de um boneco de ação, e não um monte no meio, que de perfil lia busto. O lado fica discreto, a largura vem do ombro e a cintura aperta no máximo 3%. A barriga sobe devagar até o peito, então o corpo cheio não abre vale entre os dois. A calota de baixo cresce com o bumbum, então o fundo arredonda em vez de fazer prateleira. E o braço mede a largura do tronco num leque maior (±0,9 rad), pra não encostar no quadril.</li>
+    <li>Conferência final, às cegas, contra a v8: nota 8 contra 5 em "relevo que lê como brinquedo". Na mulher, o busto ficou cerca de 6 pontos mais alto, com um pouco mais de relevo, em rampa e sem ponta. No homem, o peito subiu só de 1 a 3 pontos, com o mesmo relevo. Nos extremos, o bumbum deixou de ser prateleira: de perfil, caiu de 10–11 px pra 6–7 px. Ainda falta resolver duas coisas: a alça da mochila do Caio flutua um pouco entre o tronco e o braço, e a saia rígida esconde o "mais bumbum".</li>
+    <li>Ficou também um teto macio: até 0,32 da seção o relevo passa inteiro; acima, satura até 0,46. Sem esse teto, "cheio" com "mais bumbum" virava prateleira (0,83 da seção). Com 0,55, o 2º painel leu o "mais peito" de perfil como anatomia. Com 0,46, os extremos ficam onde a v8 estava, e o que cresce é o corpo de cada pessoa do elenco.</li>
+  </ul>
+  <h3>Tronco enxuto (25/11)</h3>
+  <ul>
+    <li>É a mesma peça inteira com outra régua: ombro 12% mais estreito (os braços vêm junto), base afinando até 72% da largura do ombro, 10% menos funda e terminando um pouco mais alto. No tronco forte o ombro encolhe só a metade, pra manter o "V".</li>
+    <li>A régua saiu de duas varreduras com quatro medidas cada. Mais estreito que isso, os braços colam no tronco.</li>
+    <li>Um leitor às cegas, sem saber qual era a nova, escolheu a enxuta como a única proporcional à cabeça. Ele apontou três defeitos dela, e os três foram corrigidos: o fundo redondo com a calça lia fralda (a calota de baixo ficou mais baixa e o fundo, mais reto), o perfil ficava da espessura do braço (a profundidade voltou de 84% pra 90%) e a pochete passava da borda (agora ela acompanha a largura da cintura).</li>
+    <li>Uma segunda leitura, com a ordem embaralhada de novo e dois leitores com lentes diferentes (proporção e caça a defeitos), também escolheu a enxuta: notas 7,5 e 7, contra 6 e 4 da uma peça e 3,5 e 5 do peito e quadril. A faixa da calça passou a ler cós de bermuda, e o vão até as coxas ficou igual ao do pescoço.</li>
+    <li>Cinto, bolsa, blusa amarrada e saia se ajustam sozinhos, porque medem a superfície da peça. A pochete e a mochila precisaram de ajuste: a pochete acompanha a largura da cintura e vai pro centro, e a mochila afina junto com o tronco.</li>
+    <li>O que os leitores ainda veem na enxuta: laterais retas e fundo chato, um pouco de lata; de perfil, ainda uma tábua; a barra da saia encosta na mão.</li>
+  </ul>
+  <h3>Tronco em uma peça</h3>
+  <ul>
+    <li>A roupa de cima e a de baixo pintam numa cápsula só. A linha do cós é medida em unidades do mundo, então o jeans, o cinto e a barra caem no mesmo lugar em qualquer tronco.</li>
+    <li>"Peito e quadril" continua como opção, e o quadril separado é onde moram o cinto, a pochete e a blusa amarrada.</li>
+  </ul>
+  <h3>Cabelo e cabeça</h3>
+  <ul>
+    <li>Os 14 penteados ganharam gomos esculpidos sem perder o formato. Curto, ondulado e grisalho, que tinham virado a mesma cuia, voltaram a ser diferentes.</li>
+    <li>Tranças: couro em fileiras com risca, metade presa num nó dourado, contas nas pontas. Quase o dobro de triângulos, metade das malhas.</li>
+    <li>O chapéu cresce pro cabelo caber, a faixa passa por cima dos cachos, o fone encosta. O óculos de sol é translúcido e as hastes entram atrás da orelha.</li>
+  </ul>
+  <h3>Roupas e calçados</h3>
+  <ul>
+    <li>Moletom: capuz em três partes (borda, bolsa caída, forro), cordões com ilhós de metal, bolso canguru, costura raglan, patch bordado sem cara de marca.</li>
+    <li>Todo o resto: botões com 4 furos, zíper com dentes e puxador, bolsos com costura, pregas na saia, laço com nó e pontas.</li>
+    <li>Calçados: sola no formato do pé, em duas camadas finas. Chinelo com tira em Y, bota de cano alto, meia com anel canelado.</li>
+    <li>Um bug escondia peças: os detalhes presos no quadril, no pé e no peito viravam pro lado errado. Corrigido.</li>
+  </ul>
+  <h3>Acessórios do corpo</h3>
+  <ul>
+    <li>Cada acessório é montado sobre a superfície da peça. Por isso a mesma mochila serve no tronco inteiro, no dividido, no forte, com saia e no bicho.</li>
+    <li>Tudo pinta numa textura só de 512 por boneco. A corrente vira um fio liso quando fica pequena, e o chaveiro some de longe.</li>
+    <li>A blusa amarrada pende com a gravidade a cada quadro.</li>
+    <li>Combinação carregada (mochila, relógio e cinto): cerca de 10 mil triângulos a mais.</li>
+  </ul>
+  <h3>Revisão</h3>
+  <ul>
+    <li>Um revisor que não leu o código olhou todas as folhas e listou o que lia errado. Os corretores trataram tudo.</li>
+    <li>O smartwatch perdeu os três anéis que lembravam um relógio de marca. O patch do moletom deixou de lembrar emblema de marca.</li>
+  </ul>
+  <h3>O que ainda está fraco</h3>
+  <ul>
+    <li>De perfil, o tronco ainda lê "pilha" nos três (o braço cobre a peça). No dividido, o quadril lê disco.</li>
+    <li>A blusa amarrada, de costas, ainda pode ler saia. O fone no pescoço é pequeno no corpo inteiro.</li>
+    <li>Desempenho no celular não medido. A troca do fio liso da corrente pode piscar em movimento.</li>
+    <li>Seixo e Humano não têm os acessórios novos do corpo.</li>
+  </ul>
+  <h3>Onde está o código</h3>
+  <p>No worktree <code>social-avatars-analysis</code>: o visor em <code>tools/video/src/b3d-demo/</code>, a órbita em <code>tools/video/src/b3d-orbita/</code> (corpo Peças em <code>motor/corpos/pecas.ts</code>, acessórios do corpo em <code>motor/corpos/acessoriosPecas.ts</code>, cabelo em <code>motor/cabelo.ts</code>, chapéus em <code>motor/chapeu.ts</code>) e as folhas em <code>tools/video/out/b3d-orbita/</code> (as do tronco enxuto saem de <code>TroncoEnxuto.tsx</code>). Os "antes" congelados ficam em <code>b3d-orbita-v5</code> (24/11) e <code>b3d-orbita-v6base</code> (25/11, antes do detalhe das roupas).</p>
+</section>
+
+<div class="zoom" id="zoom" hidden role="dialog" aria-modal="true" aria-label="Folha ampliada">
+  <button type="button" class="fechar" id="fechar">Fechar</button>
+  <img id="zoom-img" alt="">
+</div>
+<script>
+  (function () {
+    var z = document.getElementById('zoom'), zi = document.getElementById('zoom-img'), f = document.getElementById('fechar'), volta = null;
+    function abre(src, alt, de) { zi.src = src; zi.alt = alt || ''; z.hidden = false; volta = de; f.focus(); document.body.style.overflow = 'hidden'; }
+    function fecha() { z.hidden = true; zi.removeAttribute('src'); document.body.style.overflow = ''; if (volta) volta.focus(); }
+    document.querySelectorAll('[data-zoom]').forEach(function (b) {
+      b.addEventListener('click', function () { var im = b.querySelector('img'); abre(b.getAttribute('data-zoom'), im ? im.alt : '', b); });
+    });
+    f.addEventListener('click', fecha);
+    zi.addEventListener('click', fecha);
+    z.addEventListener('click', function (e) { if (e.target === z) fecha(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !z.hidden) fecha(); });
+  })();
+</script>
