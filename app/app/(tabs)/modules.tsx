@@ -131,7 +131,7 @@ function ModulesScreenContent() {
   // Which doors are up is the campaign's call; null while the letter query
   // has not answered (no invitation is drawn on a guess).
   const letter = useYearLetter(LETTER_YEAR, LETTER_ENABLED);
-  const hasLetter = letter.isSuccess ? letter.data != null : null;
+  const hasLetter = letter.data === undefined ? null : letter.data != null;
   const letterDoor = letterDoors(hasLetter);
   // The invitation would lead "em cartaz" once the answer arrives: hold the
   // card's place until then, so its content does not swap under the thumb.

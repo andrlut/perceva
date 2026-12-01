@@ -50,7 +50,7 @@ export default function LetterCardScreen() {
   }, []);
 
   // No letter (deleted elsewhere, or opened by hand): nothing to draw.
-  const missing = letter.isSuccess && letter.data == null;
+  const missing = letter.data === null;
   useEffect(() => {
     if (missing) router.replace('/carta');
   }, [missing, router]);

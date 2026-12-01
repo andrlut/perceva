@@ -69,7 +69,7 @@ const SAMPLE_MODULE: ModuleKey = 'missoes';
 function useModulesGuideKeys(): readonly ItemKey[] {
   const isPremium = useIsPremium();
   const letter = useYearLetter(LETTER_YEAR, LETTER_ENABLED);
-  const letterCard = letterDoors(letter.isSuccess ? letter.data != null : null).hubCard;
+  const letterCard = letterDoors(letter.data === undefined ? null : letter.data != null).hubCard;
   return useMemo(
     () =>
       MODULES_GUIDE_ITEMS.filter((k) =>

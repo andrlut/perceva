@@ -12,8 +12,16 @@ import { supabase } from '@/lib/supabase';
  * screens call). It starts with the first component that asks, never at
  * import time. Used to put the OWNER in the cache key of data that must
  * never be read back under another account.
+ *
+ * `ready` tells "signed out" from "not known yet": it turns true once the
+ * stored session was read (or an auth event arrived), and never goes back.
  */
-const useAuthUserIdStore = create<{ userId: string | null }>(() => ({ userId: null }));
+interface AuthUserState {
+  userId: string | null;
+  ready: boolean;
+}
+
+const useAuthUserStore = create<AuthUserState>(() => ({ userId: null, ready: false }));
 
 let started = false;
 
@@ -23,18 +31,27 @@ function start(): void {
   void supabase.auth
     .getSession()
     .then(({ data }) => {
-      useAuthUserIdStore.setState({ userId: data.session?.user.id ?? null });
+      useAuthUserStore.setState({ userId: data.session?.user.id ?? null, ready: true });
     })
     .catch(() => {
-      // no session to read: stays null, and the listener below still fires
+      // no session could be read: that is "signed out", and it is known
+      useAuthUserStore.setState({ ready: true });
     });
   supabase.auth.onAuthStateChange((_event, session) => {
-    useAuthUserIdStore.setState({ userId: session?.user.id ?? null });
+    useAuthUserStore.setState({ userId: session?.user.id ?? null, ready: true });
   });
 }
 
 /** The current user's id, or null when signed out (or not known yet). */
 export function useAuthUserId(): string | null {
   useEffect(start, []);
-  return useAuthUserIdStore((s) => s.userId);
+  return useAuthUserStore((s) => s.userId);
+}
+
+/** The current user's id AND whether it is known yet. */
+export function useAuthUser(): AuthUserState {
+  useEffect(start, []);
+  const userId = useAuthUserStore((s) => s.userId);
+  const ready = useAuthUserStore((s) => s.ready);
+  return { userId, ready };
 }

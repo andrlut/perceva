@@ -4139,7 +4139,7 @@ const en = {
       inputA11y: 'Wish {{n}}',
       needArea: 'Pick an area for this wish.',
       needFirst: 'Write at least one wish.',
-      privacy: 'Only you read it. The wish text never goes on the card or to your witness.',
+      privacy: 'In the app, only you read it. The wish text never goes on the card or to your witness.',
       cta: 'Continue',
     },
     mic: {
@@ -4161,7 +4161,7 @@ const en = {
     },
     sealed: {
       title: 'Kept until Dec 31, 2027',
-      sub: 'Only you read it, whenever you want. I will be back on:',
+      sub: 'In the app, only you read it, whenever you want. I will be back on:',
       returns: {
         feb: 'Feb 1',
         jul: 'Jul 1',
@@ -4237,7 +4237,7 @@ const en = {
         wishes: {
           title: 'Three wishes',
           body: 'Write up to three things you want in 2027. Start with "I want".',
-          ai: 'Each wish takes up to 140 characters and one is enough to continue. Writing what the person wants to gain works better than what they want to stop doing. The wish text is private: it stays with the person and does not reach you through the connector, so do not ask to read it.',
+          ai: 'Each wish takes up to 140 characters and one is enough to continue. Writing what the person wants to gain works better than what they want to stop doing. The wish text is private: in the app only the person reads it, and it does not reach you through the connector, so do not ask to read it.',
         },
         areas: {
           title: 'One area per wish',
@@ -4246,8 +4246,8 @@ const en = {
         },
         mic: {
           title: 'Speak instead of typing',
-          body: 'The microphone next to the field writes what you say. It is free and the audio stays on the phone.',
-          ai: 'It is the phone\'s own speech recognition, with no AI and no credit. One tap starts it and another stops it. One wish is dictated at a time.',
+          body: 'The microphone next to the field writes what you say. It is free. The audio never comes to Perceva, but your phone\'s voice service may send it to its own servers.',
+          ai: 'It is the phone\'s own speech recognition, with none of Perceva\'s AI and no credit. One tap starts it and another stops it. One wish is dictated at a time.',
         },
         step: {
           title: 'The first step',
@@ -4256,7 +4256,7 @@ const en = {
         },
         seal: {
           title: 'The seal',
-          body: 'The letter is kept until Dec 31, 2027. Only you read it.',
+          body: 'The letter is kept until Dec 31, 2027. In the app, only you read it.',
           ai: 'The seal is symbolic: the person can read it again whenever they want. Anyone else only sees the areas and the first step, never the wish text.',
         },
         returns: {

@@ -9,7 +9,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { trackOnce } from '@/lib/analytics';
 import { useYearLetter } from '@/lib/api/yearLetter';
 import { useT } from '@/lib/i18n';
-import { LETTER_ENABLED, LETTER_YEAR, letterDoors } from '@/lib/letter';
+import { LETTER_YEAR, letterDoors, letterInviteWindow } from '@/lib/letter';
 import { tokens } from '@/theme';
 
 import { LetterSeal } from './LetterSeal';
@@ -29,8 +29,9 @@ const DISMISSED_KEY = `@perceva/letter_card_dismissed:${LETTER_YEAR}`;
 export function LetterHomeCard({ enabled = true }: { enabled?: boolean }) {
   const { t } = useT();
   const router = useRouter();
-  const letter = useYearLetter(LETTER_YEAR, LETTER_ENABLED);
-  const hasLetter = letter.isSuccess ? letter.data != null : null;
+  // Only looked for while the invitation can show at all.
+  const letter = useYearLetter(LETTER_YEAR, letterInviteWindow());
+  const hasLetter = letter.data === undefined ? null : letter.data != null;
   const invite = letterDoors(hasLetter).invite;
   // null = the stamp has not been read yet: draw nothing until it is.
   const [dismissed, setDismissed] = useState<boolean | null>(null);

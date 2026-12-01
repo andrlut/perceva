@@ -53,7 +53,9 @@ import { DIMENSION_META, DIMENSION_ORDER } from '@/theme/dimensions';
  * lib/letter.ts). Three steps, the dots in the header count them:
  *
  *   1 · wishes   up to three wishes, one per area, typed or dictated (the
- *                phone's own recognizer: free, the audio never leaves it)
+ *                phone's own recognizer: free, and the audio never comes to
+ *                Perceva — the phone's voice service may still send it to
+ *                its own servers, which is what the guide says)
  *   2 · steps    each wish gets its first step: a catalog practice, adopted
  *                for real when the letter is kept (or "not now")
  *   3 · sealed   the seal, the dates the app comes back, the witness and the
@@ -155,9 +157,9 @@ export default function LetterScreen() {
 
   // Open on the right step once the letter is known.
   useEffect(() => {
-    if (mode != null || !letter.isSuccess) return;
+    if (mode != null || letter.data === undefined) return;
     setMode(letter.data ? 'sealed' : 'wishes');
-  }, [mode, letter.isSuccess, letter.data]);
+  }, [mode, letter.data]);
 
   // ── Step 1: the wishes ──────────────────────────────────────────────────
   const setWish = (i: number, patch: Partial<YearWishDraft>) =>

@@ -56,6 +56,31 @@ export function letterWritable(todayKey?: string): boolean {
   return letterPhase(todayKey) !== 'closed';
 }
 
+/** Last local day one of the letter's returns is still ahead. */
+export const LETTER_LAST_RETURN = '2027-12-31';
+
+/**
+ * The invitation (the card on Práticas, "em cartaz") can only show in this
+ * window, so a letter is only looked for there while it holds. A
+ * development build opens it ahead of the calendar.
+ */
+export function letterInviteWindow(todayKey?: string): boolean {
+  if (!LETTER_ENABLED) return false;
+  const phase = letterPhase(todayKey);
+  return phase === 'open' || (phase === 'before' && __DEV__);
+}
+
+/**
+ * Whether the app START looks for a letter — it does so only to arm the
+ * letter's returns, so: not before the opening day in the store app (nobody
+ * out there has a letter yet), and not after the last return.
+ */
+export function letterReturnsWindow(todayKey: string = dateKeyFromLocal(new Date())): boolean {
+  if (!LETTER_ENABLED) return false;
+  if (letterPhase(todayKey) === 'before' && !__DEV__) return false;
+  return todayKey <= LETTER_LAST_RETURN;
+}
+
 export interface LetterDoors {
   /** The standing card on the Módulos tab. */
   hubCard: boolean;
@@ -70,10 +95,7 @@ export interface LetterDoors {
  */
 export function letterDoors(hasLetter: boolean | null, todayKey?: string): LetterDoors {
   if (!LETTER_ENABLED) return { hubCard: false, invite: false };
-  const phase = letterPhase(todayKey);
-  // A development build opens the doors ahead of the calendar.
-  const open = phase === 'open' || (phase === 'before' && __DEV__);
-  if (open) return { hubCard: true, invite: hasLetter === false };
+  if (letterInviteWindow(todayKey)) return { hubCard: true, invite: hasLetter === false };
   // Before the opening (store app) or after the window: only a letter that
   // exists has a door.
   return { hubCard: hasLetter === true, invite: false };

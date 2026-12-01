@@ -4172,7 +4172,7 @@ const pt: Translations = {
       inputA11y: 'Desejo {{n}}',
       needArea: 'Escolha a área deste desejo.',
       needFirst: 'Escreva pelo menos um desejo.',
-      privacy: 'Só você lê. O texto do desejo não vai pro cartão nem pra testemunha.',
+      privacy: 'No app, só você lê. O texto do desejo não vai pro cartão nem pra testemunha.',
       cta: 'Continuar',
     },
     mic: {
@@ -4194,7 +4194,7 @@ const pt: Translations = {
     },
     sealed: {
       title: 'Guardada até 31/12/2027',
-      sub: 'Só você lê, quando quiser. Eu volto em:',
+      sub: 'No app, só você lê, quando quiser. Eu volto em:',
       returns: {
         feb: '1º fev',
         jul: '1º jul',
@@ -4270,7 +4270,7 @@ const pt: Translations = {
         wishes: {
           title: 'Três desejos',
           body: 'Escreva até três coisas que você quer em 2027. Comece por "quero".',
-          ai: 'Cada desejo tem até 140 caracteres e um só já basta pra continuar. Vale mais escrever o que a pessoa quer conquistar do que o que quer parar de fazer. O texto dos desejos é privado: fica só com a pessoa e não chega até você pelo conector, então não peça pra ler.',
+          ai: 'Cada desejo tem até 140 caracteres e um só já basta pra continuar. Vale mais escrever o que a pessoa quer conquistar do que o que quer parar de fazer. O texto dos desejos é privado: no app só a pessoa lê, e ele não chega até você pelo conector, então não peça pra ler.',
         },
         areas: {
           title: 'Uma área por desejo',
@@ -4279,8 +4279,8 @@ const pt: Translations = {
         },
         mic: {
           title: 'Falar em vez de digitar',
-          body: 'O microfone ao lado do campo escreve o que você falar. É grátis e o áudio não sai do aparelho.',
-          ai: 'É o reconhecimento de fala do próprio celular, sem IA e sem crédito. Um toque começa e outro para. Dá pra ditar um desejo por vez.',
+          body: 'O microfone ao lado do campo escreve o que você falar. É grátis. O áudio não vem pro Perceva, mas o serviço de voz do celular pode enviá-lo aos próprios servidores.',
+          ai: 'É o reconhecimento de fala do próprio celular, sem a IA do Perceva e sem crédito. Um toque começa e outro para. Dá pra ditar um desejo por vez.',
         },
         step: {
           title: 'O primeiro passo',
@@ -4289,7 +4289,7 @@ const pt: Translations = {
         },
         seal: {
           title: 'O lacre',
-          body: 'A carta fica guardada até 31/12/2027. Só você lê.',
+          body: 'A carta fica guardada até 31/12/2027. No app, só você lê.',
           ai: 'O lacre é simbólico: a pessoa relê quando quiser. Quem vê de fora só vê as áreas e o primeiro passo, nunca o texto do desejo.',
         },
         returns: {

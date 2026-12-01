@@ -4,10 +4,7 @@ import { router } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { AppState, type AppStateStatus, Platform } from 'react-native';
 
-import { useYearLetter } from '@/lib/api/yearLetter';
-import { useAuthUserId } from '@/lib/auth';
 import { useT } from '@/lib/i18n';
-import { LETTER_ENABLED, LETTER_YEAR } from '@/lib/letter';
 import { useLoadedSettings, useSettingsStore } from '@/lib/settings';
 
 import type { NotificationLocale } from './constants';
@@ -19,6 +16,7 @@ import {
   cancelAllNotifications,
 } from './index';
 import { requestNotificationPermissions } from './permissions';
+import { useLetterReturns } from './useLetterReturns';
 
 /**
  * `expo-notifications` has no web shim — calling any schedule/cancel
@@ -57,9 +55,7 @@ export function useNotificationsSetup(queryClient: QueryClient) {
   const handlerInstalled = useRef(false);
   // "Carta pra 2027": whoever kept a letter gets its returns armed with the
   // rest. Read here so keeping or deleting the letter re-runs the setup.
-  const userId = useAuthUserId();
-  const letter = useYearLetter(LETTER_YEAR, LETTER_ENABLED, queryClient);
-  const hasLetter = userId != null && letter.data != null;
+  const letterReturns = useLetterReturns(queryClient);
 
   // Map our app locale ('pt'/'en') to the OS-friendly variants the
   // notification module expects.
@@ -77,6 +73,9 @@ export function useNotificationsSetup(queryClient: QueryClient) {
   useEffect(() => {
     if (!NOTIFICATIONS_SUPPORTED) return;
     if (settingsStatus !== 'ready') return;
+    // A run wipes everything first: it must not start while it is still
+    // unknown whether this account's letter has returns to re-arm.
+    if (!letterReturns.resolved) return;
     let cancelled = false;
 
     (async () => {
@@ -92,7 +91,7 @@ export function useNotificationsSetup(queryClient: QueryClient) {
         weeklySummary: settings.weeklySummary,
         brief: { hour: settings.briefHour, minute: settings.briefMinute },
         dayEnd: { hour: settings.dayEndHour, minute: settings.dayEndMinute },
-        letterReturns: hasLetter,
+        letterReturns: letterReturns.armed,
       });
     })();
 
@@ -113,7 +112,8 @@ export function useNotificationsSetup(queryClient: QueryClient) {
     settings.dayEndHour,
     settings.dayEndMinute,
     osLocale,
-    hasLetter,
+    letterReturns.resolved,
+    letterReturns.armed,
   ]);
 
   // ── 3. AppState — foreground = register open + re-arm checkpoint ───
