@@ -27,7 +27,13 @@ import { MoodFace, MoodFacePlaceholder } from '@/components/mood/MoodFace';
 import { MoodFaceRow } from '@/components/mood/MoodFaceRow';
 import { MoodTagRow } from '@/components/mood/MoodTagRow';
 import { ScreenBackground } from '@/components/ScreenBackground';
-import { todayDateKey, useLogMood, useMoodForDay, useMoodTags } from '@/lib/api/mood';
+import {
+  dayFromParam,
+  todayDateKey,
+  useLogMood,
+  useMoodForDay,
+  useMoodTags,
+} from '@/lib/api/mood';
 import { useT } from '@/lib/i18n';
 import {
   MOOD_LEVELS,
@@ -37,6 +43,7 @@ import {
   splitMoodTags,
   type MoodValue,
 } from '@/lib/mood';
+import { formatDateKey } from '@/lib/time';
 import { useKeyboardHeight } from '@/lib/use-keyboard-height';
 import { tokens } from '@/theme';
 
@@ -91,16 +98,7 @@ export default function MoodCheckinScreen() {
   const router = useRouter();
   const { t, locale } = useT();
   const params = useLocalSearchParams<{ date?: string }>();
-  // This is a deep-linkable route, so `date` is untrusted free text that
-  // would otherwise reach the RPC and `new Date(y, m-1, d)` unvalidated.
-  // Every in-app caller passes a real dateKey; anything else falls back to
-  // today. Future dates are rejected here too — the server also refuses
-  // them, but failing in the UI beats a thrown RPC.
-  const rawDate = typeof params.date === 'string' ? params.date : '';
-  const targetDate =
-    /^\d{4}-\d{2}-\d{2}$/.test(rawDate) && rawDate <= todayDateKey()
-      ? rawDate
-      : todayDateKey();
+  const targetDate = dayFromParam(params.date);
   const isToday = targetDate === todayDateKey();
 
   const day = useMoodForDay(targetDate);
@@ -167,17 +165,7 @@ export default function MoodCheckinScreen() {
   // overwrite a real note and its tags.
   const canSave = mood !== null && !logMood.isPending && day.isSuccess;
 
-  const dateLabel = useMemo(() => {
-    const localeTag = locale === 'en' ? 'en-US' : 'pt-BR';
-    const [y, m, d] = targetDate.split('-').map(Number);
-    const dt = new Date(y, (m ?? 1) - 1, d ?? 1);
-    const raw = dt.toLocaleDateString(localeTag, {
-      weekday: 'long',
-      day: 'numeric',
-      month: 'long',
-    });
-    return raw.charAt(0).toUpperCase() + raw.slice(1);
-  }, [targetDate, locale]);
+  const dateLabel = formatDateKey(targetDate, locale);
 
   const toggleTag = (slug: string) =>
     setTagsDraft((prev) => {
@@ -294,9 +282,9 @@ export default function MoodCheckinScreen() {
 
             {/* Telling the day fills this same check-in: Registrar there
                 saves mood, tags and note, and back here the screen reads the
-                fresh day, ready to adjust. Today only — the AI reads "today"
-                from what is said. Renders nothing without the module. */}
-            {isToday ? <DayVoiceEntry /> : null}
+                fresh day, ready to adjust. On a past day it tells THAT day.
+                Renders nothing while the AI is off (Ajustes › Sua IA). */}
+            <DayVoiceEntry dateKey={targetDate} />
 
             {/* Hero — the day's face, big. Keyed remount pops the new level
                 in with a small spring; height is fixed so nothing jumps. */}

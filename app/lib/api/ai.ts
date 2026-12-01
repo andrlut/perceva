@@ -2,12 +2,16 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { supabase } from '@/lib/supabase';
 
+import { noonOfDateKey } from '@/lib/time';
+
+import { endOfLocalDay } from './history';
 import { todayDateKey } from './mood';
 
 /**
  * The app's native AI (Edge Function `perceva-ai`). First feature: "Conte seu
- * dia" — the person dictates the day, the AI returns a DRAFT (mood, tags,
- * note, practices done/skipped today) and the app writes only after the tap
+ * dia" — the person dictates the day (today, or a past one they forgot), the
+ * AI returns a DRAFT (mood, tags, note, practices done/skipped on that day)
+ * and the app writes only after the tap
  * on Registrar, with the hooks it already has. Nothing here writes data.
  *
  * Gate: `ai_access()` says whether this account has the AI at all (the
@@ -35,7 +39,12 @@ export const aiKeys = {
 // 2 (18/11/2026): the text now covers the "Resumo da semana" — the week's
 // numbers, mood notes and redeemed rewards go to the model, and the AI's
 // observations are kept for the person (migration 20261118000005).
-export const AI_CONSENT_VERSION = 2;
+// 3 (30/11/2026): "Conte seu dia" reads any day the person tells, not only
+// today, and the text now names that day's note. The server still REQUIRES 2
+// on purpose: the only acceptance of 2 on file was the owner's, who asked for
+// this. New acceptances record 3, so each row says which text was read. Raise
+// the server's `consent_version` to 3 if anyone else shows up with 2.
+export const AI_CONSENT_VERSION = 3;
 
 export interface AiAccess {
   enabled: boolean;
@@ -98,6 +107,9 @@ export type DayVoiceFailure =
   | 'budget'
   | 'too_long'
   | 'empty_text'
+  | 'bad_date'
+  /** Local only: the server ignored the past day (an older deploy). */
+  | 'past_unavailable'
   | 'not_understood'
   | 'ai_failed'
   | 'not_configured'
@@ -136,17 +148,38 @@ export type DayVoiceResult =
 export function useDayVoiceDraft() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (params: { text: string; locale: string }): Promise<DayVoiceResult> => {
+    mutationFn: async (params: {
+      text: string;
+      locale: string;
+      /** The local day being told (YYYY-MM-DD): today or a past one. */
+      date: string;
+    }): Promise<DayVoiceResult> => {
+      const today = todayDateKey();
+      const isPast = params.date < today;
       const { data, error } = await supabase.functions.invoke('perceva-ai', {
         body: {
           action: 'day_voice',
           text: params.text,
-          today: todayDateKey(),
+          today,
+          ...(isPast
+            ? {
+                date: params.date,
+                // The Home's cut for "this practice already existed that day"
+                // (useDayDetail), in this phone's timezone.
+                day_end: endOfLocalDay(noonOfDateKey(params.date)).toISOString(),
+              }
+            : {}),
           locale: params.locale === 'en' ? 'en' : 'pt',
         },
       });
       if (error || !data) return { ok: false, reason: 'network' };
-      return data as DayVoiceResult;
+      const res = data as DayVoiceResult;
+      // A server that doesn't know `date` (an older deploy) would draft TODAY:
+      // refuse it rather than log a past day's account on the wrong day.
+      if (res.ok && isPast && res.draft.date !== params.date) {
+        return { ok: false, reason: 'past_unavailable' };
+      }
+      return res;
     },
     // The quota moved (or came back): refresh the counter under the box.
     onSettled: () => qc.invalidateQueries({ queryKey: aiKeys.access() }),

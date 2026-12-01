@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, type QueryClient } from '@tanstack/react-query';
 
 import { asStars, dimensionForSub } from '@/lib/api/tasks';
 import type { CoinMultiplier, SubId, TaskSub, TaskType, TaskWithSubs } from '@/lib/db/types';
@@ -299,6 +299,33 @@ function hydrateTask(raw: TaskRowFull, recurrence: TaskWithSubs['recurrence']): 
     primary_dimension_id: dimensionForSub(primary),
     total_stars: totalStars,
   };
+}
+
+/**
+ * Take practices just logged or skipped on a PAST day off its cached lists
+ * now, then refetch. Past days have no optimistic layer (the live hooks only
+ * patch today's buckets), so a screen that writes one and closes would hand
+ * back cards that are already done — and a tap on one pays XP and coins
+ * again. For writers that can't reach the day view's own hidden set.
+ */
+export async function closeTasksOnDay(
+  queryClient: QueryClient,
+  dateKey: string,
+  taskIds: ReadonlySet<string>,
+): Promise<void> {
+  const dayKey = [...historyKeys.all, 'day', dateKey];
+  // A read that started before the write must not land on top of the patch.
+  await queryClient.cancelQueries({ queryKey: dayKey });
+  queryClient.setQueriesData<DayDetail>({ queryKey: dayKey }, (old) =>
+    old
+      ? {
+          ...old,
+          openTasks: old.openTasks.filter((task) => !taskIds.has(task.id)),
+          laterTasks: old.laterTasks.filter((task) => !taskIds.has(task.id)),
+        }
+      : old,
+  );
+  queryClient.invalidateQueries({ queryKey: historyKeys.all });
 }
 
 /**

@@ -20,6 +20,18 @@ export function todayDateKey(): string {
 }
 
 /**
+ * A route's `?date=` as a local day: the one it names, or today. The routes
+ * are deep-linkable, so the param is untrusted free text: anything that isn't
+ * a date key, and any future day (the server refuses those too), is today.
+ */
+export function dayFromParam(raw: unknown): string {
+  const today = todayDateKey();
+  return typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw) && raw <= today
+    ? raw
+    : today;
+}
+
+/**
  * The mood entry for a specific local day, or null. Powers both today's
  * check-in and any retroactive day (history day view). RLS scopes the row.
  */

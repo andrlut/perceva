@@ -32,6 +32,25 @@ export function formatLongDate(date: Date = new Date(), locale?: LanguageCode): 
   });
 }
 
+/**
+ * Noon of a local YYYY-MM-DD day. Where a retro completion is stamped (it
+ * sits squarely inside the day), and a safe Date to format the day from.
+ */
+export function noonOfDateKey(dateKey: string): Date {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  return new Date(y, (m ?? 1) - 1, d ?? 1, 12);
+}
+
+/** "Sábado, 28 de novembro" / "Saturday, November 28" for a YYYY-MM-DD day. */
+export function formatDateKey(dateKey: string, locale?: LanguageCode): string {
+  const raw = noonOfDateKey(dateKey).toLocaleDateString(bcp47(locale), {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  });
+  return raw.charAt(0).toUpperCase() + raw.slice(1);
+}
+
 /** "07:42" (pt-BR) / "7:42 AM" (en-US). hour12 is left to the locale. */
 export function formatTimeOfDay(
   input: Date | string,
