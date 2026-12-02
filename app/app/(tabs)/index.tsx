@@ -48,6 +48,7 @@ import {
 } from '@/components/guide/screens/PracticesGuide';
 import { RewardsPill } from '@/components/RewardsPill';
 import { TodayHeader } from '@/components/TodayHeader';
+import { LetterHomeCard } from '@/components/letter/LetterHomeCard';
 import { RecantoCard } from '@/components/unlock/RecantoCard';
 import { useIsFirstDay } from '@/lib/unlock/useFirstDay';
 import { XPCoinFloat } from '@/components/XPCoinFloat';
@@ -1177,6 +1178,11 @@ export default function HomeScreen() {
                 <QuestChipsStrip />
                 <DaySwipeZone onPrev={swipePrev} onNext={swipeNext} canNext={swipeCanNext}>
                   <View>
+                    {/* Carta pra 2027 — the year-end campaign's invitation;
+                        renders only while its window is open and the person
+                        has not written (lib/letter.ts). Out of the way while
+                        a tour step owns the screen. */}
+                    <LetterHomeCard enabled={!activeTourStep && tourFinished} />
                     <NotificationOptInCard enabled={!activeTourStep} />
                     {/* Minha Semana — module-gated; renders nothing when off. */}
                     <WeekStrip />
