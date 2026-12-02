@@ -32,9 +32,12 @@ export const aiKeys = {
 
 /**
  * The consent text version this build shows (components/dayVoice/AiConsent).
- * Bump it together with a material change of that text AND the server's
- * `consent_version` (app_config `ai`): whoever accepted an older text sees the
- * screen again.
+ * Bump it with every material change of that text. The server's
+ * `consent_version` (app_config `ai`) is the version it REQUIRES; raising it
+ * is a later, separate step (order below). From then on, whoever accepted an
+ * older text has no valid consent: the Conte seu dia door (DayVoiceEntry)
+ * disappears, with no explanation, until they switch the AI back on in
+ * Ajustes › Sua IA, where they read and accept the new text.
  */
 // 2 (18/11/2026): the text now covers the "Resumo da semana" — the week's
 // numbers, mood notes and redeemed rewards go to the model, and the AI's
@@ -42,9 +45,18 @@ export const aiKeys = {
 // 3 (30/11/2026): "Conte seu dia" reads any day the person tells, not only
 // today, and the text now names that day's note. The server still REQUIRES 2
 // on purpose: the only acceptance of 2 on file was the owner's, who asked for
-// this. New acceptances record 3, so each row says which text was read. Raise
-// the server's `consent_version` to 3 if anyone else shows up with 2.
-export const AI_CONSENT_VERSION = 3;
+// this.
+// 4 (01/12/2026): the text now lists what each feature really sends (the
+// practice names and mood tags of the week were missing), says the phone's
+// voice service may send the audio to its own servers, and says what is kept
+// at Perceva and at Anthropic (up to 30 days).
+//
+// PUBLISHING ORDER for any bump: 1) promote the app with the new text to
+// production; 2) wait until the builds in use have it; 3) only then raise
+// `consent_version` in app_config `ai`. The other way round,
+// ai_consent_grant refuses the old text (`outdated`) and nobody on the
+// current app can accept. Each acceptance records the version that was read.
+export const AI_CONSENT_VERSION = 4;
 
 export interface AiAccess {
   enabled: boolean;
@@ -238,6 +250,36 @@ export function useRevokeAiConsent() {
       if (error) throw error;
     },
     onSettled: () => qc.invalidateQueries({ queryKey: aiKeys.access() }),
+  });
+}
+
+/** The closed list of reasons ai_report_create accepts. */
+export const AI_REPORT_REASONS = ['offensive', 'wrong', 'harmful', 'other'] as const;
+export type AiReportReason = (typeof AI_REPORT_REASONS)[number];
+
+/** What is reported: a "Conte seu dia" draft by its request, or a week's
+ *  observations by the week (the server finds the request). */
+export type AiReportTarget = { requestId: string } | { weekStart: string };
+
+/**
+ * Reports AI content (the "Denunciar" sheet). Sends the reason and what
+ * identifies the request, NEVER text: not the account of the day, the notes
+ * or what the AI wrote. The server adds the feature, the date and the
+ * account, only for the person's own requests, and deletes the report after
+ * 180 days. Resolves false when there is nothing to report anymore (the
+ * week's observations were deleted); throws on a failed call.
+ */
+export function useReportAi() {
+  return useMutation({
+    mutationFn: async (params: { reason: AiReportReason; target: AiReportTarget }): Promise<boolean> => {
+      const { target } = params;
+      const { data, error } = await supabase.rpc('ai_report_create', {
+        p_reason: params.reason,
+        ...('requestId' in target ? { p_ref: target.requestId } : { p_week: target.weekStart }),
+      });
+      if (error) throw error;
+      return (data as { ok?: boolean } | null)?.ok === true;
+    },
   });
 }
 

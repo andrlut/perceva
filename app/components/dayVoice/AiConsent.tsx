@@ -5,14 +5,17 @@ import { useT } from '@/lib/i18n';
 import { tokens } from '@/theme';
 
 /**
- * The LGPD consent of "Conte seu dia", shown once on /day-voice before the
+ * The LGPD consent of the app's AI ("Conte seu dia" and "Resumo da
+ * semana"), shown once on /day-voice before the
  * first request (and again after a revoke in Ajustes, or when the text's
  * version goes up — AI_CONSENT_VERSION). Body only: the screen's footer
  * carries "Agora não" / "Aceitar e continuar", in the same chassis as the
  * rest of the screen.
  *
- * Three cards, one question each: what goes to the model, what is kept,
- * how to switch it off. The server refuses every request without a current
+ * Four cards, one question each: what goes to the model (by feature), what
+ * happens to the voice, what is kept, how to switch it off. Every line must
+ * match what perceva-ai really sends (logic.ts buildUserMessage, week.ts
+ * buildWeekMessage) and keeps: change one, change the other. The server refuses every request without a current
  * consent (ai_begin → no_consent), so this screen is the only way in.
  */
 export function AiConsent() {
@@ -31,15 +34,31 @@ export function AiConsent() {
       <View style={styles.card}>
         <CardHead icon="paper-plane-outline" title={t('dayVoice.consent.sendsTitle')} />
         <Text style={styles.sub}>{t('dayVoice.consent.sendsSub')}</Text>
-        <Item icon="mic-outline" text={t('dayVoice.consent.sendsSpeech')} />
-        <Item icon="today-outline" text={t('dayVoice.consent.sendsDay')} />
-        <Item icon="newspaper-outline" text={t('dayVoice.consent.sendsWeek')} />
-        <Item icon="person-outline" text={t('dayVoice.consent.sendsProfile')} />
+        <Group label={t('dayVoice.consent.dayGroup')} />
+        <Item icon="text-outline" text={t('dayVoice.consent.dayText')} />
+        <Item icon="checkmark-circle-outline" text={t('dayVoice.consent.dayPractices')} />
+        <Item icon="happy-outline" text={t('dayVoice.consent.dayMood')} />
+        <Group label={t('dayVoice.consent.weekGroup')} />
+        <Item icon="stats-chart-outline" text={t('dayVoice.consent.weekNumbers')} />
+        <Item icon="checkmark-circle-outline" text={t('dayVoice.consent.weekPractices')} />
+        <Item icon="happy-outline" text={t('dayVoice.consent.weekMood')} />
+        <Item icon="gift-outline" text={t('dayVoice.consent.weekRewards')} />
+        <Group label={t('dayVoice.consent.bothGroup')} />
+        <Item icon="person-outline" text={t('dayVoice.consent.bothAbout')} />
+        <Item icon="compass-outline" text={t('dayVoice.consent.bothLife')} />
+      </View>
+
+      <View style={styles.card}>
+        <CardHead icon="mic-outline" title={t('dayVoice.consent.voiceTitle')} />
+        <Text style={styles.body}>{t('dayVoice.consent.voiceBody')}</Text>
       </View>
 
       <View style={styles.card}>
         <CardHead icon="lock-closed-outline" title={t('dayVoice.consent.keepsTitle')} />
-        <Text style={styles.body}>{t('dayVoice.consent.keepsBody')}</Text>
+        <Item icon="stats-chart-outline" text={t('dayVoice.consent.keepsNumbers')} />
+        <Item icon="create-outline" text={t('dayVoice.consent.keepsRegistered')} />
+        <Item icon="newspaper-outline" text={t('dayVoice.consent.keepsWeek')} />
+        <Item icon="cloud-outline" text={t('dayVoice.consent.keepsAnthropic')} />
       </View>
 
       <View style={styles.card}>
@@ -57,6 +76,10 @@ function CardHead({ icon, title }: { icon: keyof typeof Ionicons.glyphMap; title
       <Text style={styles.cardTitle}>{title}</Text>
     </View>
   );
+}
+
+function Group({ label }: { label: string }) {
+  return <Text style={styles.group}>{label}</Text>;
 }
 
 function Item({ icon, text }: { icon: keyof typeof Ionicons.glyphMap; text: string }) {
@@ -124,6 +147,12 @@ const styles = StyleSheet.create({
     lineHeight: 17,
     color: tokens.text.dim,
     marginTop: -4,
+  },
+  group: {
+    fontFamily: 'Manrope_800ExtraBold',
+    fontSize: 12.5,
+    color: tokens.text.mid,
+    marginTop: tokens.space[1],
   },
   body: {
     fontFamily: 'Manrope_500Medium',
