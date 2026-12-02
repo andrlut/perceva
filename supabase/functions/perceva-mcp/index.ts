@@ -371,7 +371,7 @@ const TRAIN_NOTES: Record<Exclude<TrainReason, 'advanced'>, string> = {
 
 function buildServer(token: string, userId: string): McpServer {
   const server = new McpServer(
-    { name: 'perceva-mcp', version: '0.6.0' },
+    { name: 'perceva-mcp', version: '0.6.1' },
     {
       instructions: [
         'Perceva is a habit/wellness app organized in 6 dimensions',
@@ -474,7 +474,7 @@ function buildServer(token: string, userId: string): McpServer {
         'to be, entity counts, the first/last dates with data (use these to pick ' +
         'windows), TODAY\'s date in their timezone, and which optional modules ' +
         'are switched on.\n' +
-        'north_areas is the WHY behind the targets (the Norte, Eu › Desejada): ' +
+        'north_areas is the WHY behind the targets (the Norte, Perfil › Desejada): ' +
         'only the areas the user marked as mattering, each with `want` — their ' +
         'own words finishing "Quero poder escolher…" ("I want to be free to ' +
         'choose…") — an optional `today` (how it is now), the dates, ' +
