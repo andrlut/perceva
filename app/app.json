@@ -31,7 +31,10 @@
       "predictiveBackGestureEnabled": false,
       "permissions": [
         "android.permission.RECEIVE_BOOT_COMPLETED",
-        "android.permission.SCHEDULE_EXACT_ALARM"
+        "android.permission.SCHEDULE_EXACT_ALARM",
+        "android.permission.health.READ_SLEEP",
+        "android.permission.health.READ_EXERCISE",
+        "android.permission.health.READ_STEPS"
       ]
     },
     "web": {
@@ -71,13 +74,30 @@
         }
       ],
       [
+        "@kingstinct/react-native-healthkit",
+        {
+          "NSHealthShareUsageDescription": "O Perceva lê o seu sono, os seus treinos e os seus passos no app Saúde pra mostrar ao lado das suas práticas.",
+          "NSHealthUpdateUsageDescription": "O Perceva não grava nada no app Saúde: ele só lê o sono, os treinos e os passos que você autorizar.",
+          "background": false
+        }
+      ],
+      [
         "expo-build-properties",
         {
           "ios": {
             "extraPods": [
-              { "name": "GoogleUtilities", "modular_headers": true },
-              { "name": "RecaptchaInterop", "modular_headers": true }
+              {
+                "name": "GoogleUtilities",
+                "modular_headers": true
+              },
+              {
+                "name": "RecaptchaInterop",
+                "modular_headers": true
+              }
             ]
+          },
+          "android": {
+            "minSdkVersion": 26
           }
         }
       ]
