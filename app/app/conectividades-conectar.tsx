@@ -135,9 +135,11 @@ export default function ConectividadesConectarScreen() {
     try {
       const res = await grant.mutateAsync(scope);
       if (!res.ok) throw new Error('consent_refused');
-    } catch {
+    } catch (e) {
       setBusy(false);
-      await showInfo(t(`${C}.failTitle`), t(`${C}.failBody`));
+      // 54000 = the migration's cap of 20 consent changes in 24 h.
+      const limit = (e as { code?: string } | null)?.code === '54000';
+      await showInfo(t(`${C}.failTitle`), t(limit ? `${C}.failLimitBody` : `${C}.failBody`));
       return;
     }
     // 2. Switch on here, then the OS.
@@ -180,6 +182,7 @@ export default function ConectividadesConectarScreen() {
             onPolicy={openConnectPrivacy}
           />
           {unavailable ? <ConnectNote text={t(`${C}.unavailable`)} /> : null}
+          {src.availabilityFailed ? <ConnectNote text={t('conectividades.readFailed')} /> : null}
         </ScrollView>
 
         <View style={styles.footer}>

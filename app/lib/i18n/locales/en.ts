@@ -4576,6 +4576,7 @@ const en = {
       decline: 'Not now',
       failTitle: "Couldn't connect",
       failBody: 'Check your connection and try again. Nothing was read.',
+      failLimitBody: 'You switched this on and off many times today. Try again tomorrow. Nothing was read.',
       unavailable: 'This connection is not available on this device right now.',
       health: {
         title: 'Connect health',

@@ -248,7 +248,9 @@ export const healthAndroid: HealthProvider = {
     const hc = await client();
     if (!hc) return false;
     const granted = await grantedReadTypes(hc);
-    return READ_TYPES.every((t) => granted.has(t));
+    // A partial grant still reads what it can (readDay skips the rest); the
+    // card's "faltou algo?" hint points to the missing types.
+    return READ_TYPES.some((t) => granted.has(t));
   },
 
   async readDay(date: string): Promise<HealthDay> {

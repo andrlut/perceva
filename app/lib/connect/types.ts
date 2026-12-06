@@ -105,7 +105,12 @@ export interface HealthProvider {
   openInstall(): Promise<void>;
   /** Shows the OS permission sheet for sleep + exercise + steps (read only). */
   requestAccess(): Promise<AccessResult>;
-  /** true/false on Android; null on iOS, where read access can't be known. */
+  /**
+   * Android: true when at least one of the three types may be read (a
+   * partial grant reads what it can). iOS: false before the sheet was ever
+   * shown, then null, since HealthKit hides read denials. May throw when the
+   * service itself fails (the UI shows an error, not a spinner).
+   */
   hasAccess(): Promise<boolean | null>;
   readDay(date: string): Promise<HealthDay>;
   /** Asleep minutes per night for every date in [from, to] (inclusive); null = no sleep that night. */

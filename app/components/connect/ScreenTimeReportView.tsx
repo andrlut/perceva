@@ -1,11 +1,12 @@
 import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 
-import { todayKey } from '@/lib/connect/dates';
 import { CONNECT_SCREEN_TIME_ENABLED } from '@/lib/connect/flags';
 import { useT } from '@/lib/i18n';
 import { getScreenTimeReportNativeView } from '@/modules/perceva-screen-time';
 
 export interface ScreenTimeReportViewProps {
+  /** The local day to draw ('YYYY-MM-DD'): pass useTodayKey()'s value, so it moves on after midnight. */
+  dayKey: string;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -27,13 +28,13 @@ export interface ScreenTimeReportViewProps {
  */
 const NativeReport = getScreenTimeReportNativeView();
 
-export function ScreenTimeReportView({ style }: ScreenTimeReportViewProps) {
+export function ScreenTimeReportView({ dayKey, style }: ScreenTimeReportViewProps) {
   const { locale } = useT();
   if (!CONNECT_SCREEN_TIME_ENABLED || NativeReport == null) return null;
   return (
     <NativeReport
       lang={locale === 'en' ? 'en' : 'pt'}
-      dayKey={todayKey()}
+      dayKey={dayKey}
       style={[styles.report, style]}
     />
   );

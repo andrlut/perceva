@@ -4610,6 +4610,7 @@ const pt: Translations = {
       decline: 'Agora não',
       failTitle: 'Não deu pra conectar',
       failBody: 'Confira a internet e tente de novo. Nada foi lido.',
+      failLimitBody: 'Você ligou e desligou muitas vezes hoje. Tente de novo amanhã. Nada foi lido.',
       unavailable: 'Esta conexão não está disponível neste aparelho agora.',
       health: {
         title: 'Conectar a saúde',

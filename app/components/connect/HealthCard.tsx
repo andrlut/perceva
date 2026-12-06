@@ -146,6 +146,9 @@ export function HealthCard({ on, today }: { on: boolean; today: string }) {
         break;
     }
     if (!src.loaded) return loading;
+    if (!src.connected && src.consentFailed && src.switchedOn) {
+      return <ConnectNote text={t('conectividades.readFailed')} />;
+    }
     if (!src.connected) {
       return (
         <>
@@ -158,6 +161,7 @@ export function HealthCard({ on, today }: { on: boolean; today: string }) {
         </>
       );
     }
+    if (src.accessFailed) return <ConnectNote text={t('conectividades.readFailed')} />;
     if (src.access === undefined) return loading;
     if (src.access === false) {
       return (
@@ -169,6 +173,15 @@ export function HealthCard({ on, today }: { on: boolean; today: string }) {
             busy={busy === 'grant'}
             onPress={grant}
           />
+          {/* After two refusals Health Connect stops showing the sheet: only
+              its own settings can grant from then on. */}
+          {ios ? null : (
+            <ConnectButton
+              label={t(`${P}.openSourceAndroid`)}
+              icon="open-outline"
+              onPress={openSource}
+            />
+          )}
         </>
       );
     }
@@ -239,7 +252,7 @@ export function HealthCard({ on, today }: { on: boolean; today: string }) {
       title={t(`${P}.title`)}
       source={t(ios ? `${P}.sourceIos` : `${P}.sourceAndroid`)}
       footer={
-        src.connected ? (
+        src.canDisconnect ? (
           <ConnectLink
             label={t('conectividades.disconnect')}
             tone="danger"

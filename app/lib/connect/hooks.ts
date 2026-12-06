@@ -95,6 +95,15 @@ export interface SourceState {
   access: boolean | null | undefined;
   /** Connected and the access is not known to be missing: read now. */
   canRead: boolean;
+  /** Connected, but asking the OS about the access failed (show an error, not a spinner). */
+  accessFailed: boolean;
+  /**
+   * The consent receipts could not be read (offline at a cold start). A
+   * source switched on here then shows an error, never the "Conectar" pitch.
+   */
+  consentFailed: boolean;
+  /** There is something to revoke: a receipt on file or the switch on here. */
+  canDisconnect: boolean;
 }
 
 function healthAvailability(): Promise<SourceAvailability> {
@@ -148,6 +157,9 @@ export function useHealthSource(enabled: boolean): SourceState {
     connected,
     access: accessValue,
     canRead: connected && accessValue !== undefined && accessValue !== false,
+    accessFailed: connected && access.isError,
+    consentFailed: consents.isError,
+    canDisconnect: consented || (prefsReady && prefs.health),
   };
 }
 
@@ -184,6 +196,9 @@ export function useScreenTimeSource(enabled: boolean): SourceState {
     connected,
     access: accessValue,
     canRead: connected && accessValue === true,
+    accessFailed: connected && access.isError,
+    consentFailed: consents.isError,
+    canDisconnect: consented || (prefsReady && prefs.screenTime),
   };
 }
 

@@ -104,7 +104,7 @@ export function useModuleLines(modules: Record<ModuleKey, boolean>): {
   let conectividades: string | null = null;
   if (connectOn) {
     const sleep = healthDay.data?.sleep;
-    if (CONNECT_PLATFORM === 'android' && screen.canRead && screenDay.data) {
+    if (CONNECT_PLATFORM === 'android' && screen.canRead && screenDay.data?.known === true) {
       conectividades = t('hub.modules.conectividades.screen', {
         time: formatMinutes(screenDay.data.totalMinutes, locale),
       });
@@ -117,10 +117,15 @@ export function useModuleLines(modules: Record<ModuleKey, boolean>): {
       screen.loaded &&
       // a connected source still answering: wait (the card shows what the
       // module does meanwhile) instead of flashing "connected"
-      !(health.connected && (health.access === undefined || (health.canRead && healthDay.isPending))) &&
+      !(
+        health.connected &&
+        !health.accessFailed &&
+        (health.access === undefined || (health.canRead && healthDay.isPending))
+      ) &&
       !(
         CONNECT_PLATFORM === 'android' &&
         screen.connected &&
+        !screen.accessFailed &&
         (screen.access === undefined || (screen.canRead && screenDay.isPending))
       )
     ) {

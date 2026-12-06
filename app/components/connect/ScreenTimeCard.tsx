@@ -128,7 +128,7 @@ export function ScreenTimeCard({ on, today }: { on: boolean; today: string }) {
       revoked = await retryRevoke('screen_time');
     }
     // Android: the special access is only removed in Settings — offer it.
-    if (android) {
+    if (android && src.availability === 'ready') {
       const open = await confirmAction(t(`${P}.usageOffTitle`), t(`${P}.usageOffBody`), {
         okText: t(`${P}.openSettings`),
         cancelText: t('conectividades.notNow'),
@@ -138,6 +138,7 @@ export function ScreenTimeCard({ on, today }: { on: boolean; today: string }) {
   };
 
   const loading = <ActivityIndicator color={tokens.text.mid} style={styles.loading} />;
+  const readFailed = <ConnectNote text={t('conectividades.readFailed')} />;
 
   /** The picked apps with today's minutes, most used first. An app that is
    *  no longer installed (in neither list) is left out. */
@@ -172,7 +173,9 @@ export function ScreenTimeCard({ on, today }: { on: boolean; today: string }) {
 
   const androidBody = (): ReactNode => {
     if (!src.loaded) return loading;
+    if (!src.connected && src.consentFailed && src.switchedOn) return readFailed;
     if (!src.connected) return notConnected;
+    if (src.accessFailed) return readFailed;
     if (src.access === undefined) return loading;
     if (!src.access) {
       return (
@@ -245,7 +248,9 @@ export function ScreenTimeCard({ on, today }: { on: boolean; today: string }) {
 
   const iosBody = (): ReactNode => {
     if (!src.loaded) return loading;
+    if (!src.connected && src.consentFailed && src.switchedOn) return readFailed;
     if (!src.connected) return notConnected;
+    if (src.accessFailed) return readFailed;
     if (src.access === undefined) return loading;
     if (!src.access) {
       return (
@@ -264,7 +269,7 @@ export function ScreenTimeCard({ on, today }: { on: boolean; today: string }) {
     return (
       <>
         <ConnectBlock label={t(`${P}.todayTitle`)}>
-          <ScreenTimeReportView style={styles.report} />
+          <ScreenTimeReportView dayKey={today} style={styles.report} />
         </ConnectBlock>
         <ConnectBlock label={t(`${P}.appsTitle`)}>
           {count != null ? (
@@ -311,7 +316,7 @@ export function ScreenTimeCard({ on, today }: { on: boolean; today: string }) {
       title={t(`${P}.title`)}
       source={t(ios ? `${P}.sourceIos` : `${P}.sourceAndroid`)}
       footer={
-        src.connected ? (
+        src.canDisconnect ? (
           <ConnectLink
             label={t('conectividades.disconnect')}
             tone="danger"
