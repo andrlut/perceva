@@ -4,6 +4,11 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  '@bacons/apple-targets@4.0.7':
+    hash: faa1508bc375295b0155948b45d21a93c0a3fa654b1aa277aa24de39cdf032b0
+    path: patches/@bacons__apple-targets@4.0.7.patch
+
 importers:
 
   .:
@@ -188,7 +193,7 @@ importers:
     devDependencies:
       '@bacons/apple-targets':
         specifier: 4.0.7
-        version: 4.0.7(expo@54.0.35)
+        version: 4.0.7(patch_hash=faa1508bc375295b0155948b45d21a93c0a3fa654b1aa277aa24de39cdf032b0)(expo@54.0.35)
       '@types/react':
         specifier: ~19.1.0
         version: 19.1.17
@@ -5428,7 +5433,7 @@ snapshots:
       '@babel/helper-string-parser': 7.27.1
       '@babel/helper-validator-identifier': 7.28.5
 
-  '@bacons/apple-targets@4.0.7(expo@54.0.35)':
+  '@bacons/apple-targets@4.0.7(patch_hash=faa1508bc375295b0155948b45d21a93c0a3fa654b1aa277aa24de39cdf032b0)(expo@54.0.35)':
     dependencies:
       '@bacons/xcode': 1.0.0-alpha.32
       '@react-native/normalize-colors': 0.79.7

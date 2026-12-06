@@ -1,7 +1,17 @@
+import { formatMinutes } from '@/components/connect/format';
 import { useLifeVision } from '@/lib/api/lifeVision';
 import { useQuests } from '@/lib/api/quests';
 import { useSkillStates } from '@/lib/api/skills';
 import { useWeekSheet, weekStartKey } from '@/lib/api/week';
+import {
+  CONNECT_PLATFORM,
+  useConnectRefresh,
+  useHealthDay,
+  useHealthSource,
+  useScreenTimeDay,
+  useScreenTimeSource,
+  useTodayKey,
+} from '@/lib/connect/hooks';
 import { useT } from '@/lib/i18n';
 import type { ModuleKey } from '@/lib/modules';
 import { useLoadedSettings } from '@/lib/settings';
@@ -16,6 +26,7 @@ const WEEK_BIGS = 3;
  *   missoes  active Missões            metas   active Metas
  *   semana   the week's bigs done of 3 skills  skills with a record logged
  *   vida     the day the vision was last drawn
+ *   conectividades  today's screen time (Android), else last night's sleep
  *
  * Every read is the query its module's own surface already runs (the Home
  * strips, the Eu tab), on the same key, so opening the tab costs nothing new
@@ -43,6 +54,16 @@ export function useModuleLines(modules: Record<ModuleKey, boolean>): {
   const sheet = useWeekSheet(weekStartKey(new Date(), settings.weekStart), modules.semana);
   const skills = useSkillStates({ enabled: modules.skills });
   const vision = useLifeVision(modules.vida);
+
+  // Conectividades reads on the device, through the same queries as its
+  // screen; each one waits for its source to be connected with access.
+  const connectOn = modules.conectividades;
+  const today = useTodayKey();
+  const health = useHealthSource(connectOn);
+  const screen = useScreenTimeSource(connectOn);
+  const healthDay = useHealthDay(today, connectOn && health.canRead);
+  const screenDay = useScreenTimeDay(today, connectOn && screen.canRead);
+  const refreshConnect = useConnectRefresh();
 
   // Same split as the Home strip (QuestChipsStrip): a quest with a
   // sub-stars requirement is a Missão, every other one is a Meta.
@@ -80,12 +101,43 @@ export function useModuleLines(modules: Record<ModuleKey, boolean>): {
 
   const recorded = (skills.data ?? []).filter((s) => s.lastLoggedAt != null).length;
 
+  let conectividades: string | null = null;
+  if (connectOn) {
+    const sleep = healthDay.data?.sleep;
+    if (CONNECT_PLATFORM === 'android' && screen.canRead && screenDay.data) {
+      conectividades = t('hub.modules.conectividades.screen', {
+        time: formatMinutes(screenDay.data.totalMinutes, locale),
+      });
+    } else if (health.canRead && sleep) {
+      conectividades = t('hub.modules.conectividades.sleep', {
+        time: formatMinutes(sleep.asleepMinutes, locale),
+      });
+    } else if (
+      health.loaded &&
+      screen.loaded &&
+      // a connected source still answering: wait (the card shows what the
+      // module does meanwhile) instead of flashing "connected"
+      !(health.connected && (health.access === undefined || (health.canRead && healthDay.isPending))) &&
+      !(
+        CONNECT_PLATFORM === 'android' &&
+        screen.connected &&
+        (screen.access === undefined || (screen.canRead && screenDay.isPending))
+      )
+    ) {
+      conectividades =
+        health.connected || screen.connected
+          ? t('hub.modules.conectividades.connected')
+          : t('hub.modules.conectividades.empty');
+    }
+  }
+
   const lines: Record<ModuleKey, string | null> = {
     missoes: modules.missoes && quests.data ? counted('missoes', missoes) : null,
     metas: modules.metas && quests.data ? counted('metas', metas) : null,
     semana,
     skills: modules.skills && skills.data ? counted('skills', recorded) : null,
     vida,
+    conectividades,
   };
 
   const refetch = () =>
@@ -94,6 +146,8 @@ export function useModuleLines(modules: Record<ModuleKey, boolean>): {
       modules.semana ? sheet.refetch() : null,
       modules.skills ? skills.refetch() : null,
       modules.vida ? vision.refetch() : null,
+      // invalidate inside: respects each source's own gate
+      connectOn ? refreshConnect() : null,
     ]);
 
   return { lines, refetch };

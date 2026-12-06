@@ -2,6 +2,11 @@
   "name": "app",
   "main": "index.js",
   "version": "1.0.0",
+  "expo": {
+    "autolinking": {
+      "exclude": ["@bacons/apple-targets"]
+    }
+  },
   "scripts": {
     "start": "expo start",
     "reset-project": "node ./scripts/reset-project.js",

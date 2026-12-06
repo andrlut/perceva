@@ -133,6 +133,12 @@ export interface AppUsage extends AppInfo {
 
 export interface ScreenTimeDay {
   date: string;
+  /**
+   * false = the system kept nothing for this day (too old, or the phone was
+   * off / locked since boot): totalMinutes is 0 and apps is empty, and the
+   * UI shows "no data", never a zero.
+   */
+  known: boolean;
   /** Foreground time of every app, launcher and System UI excluded. */
   totalMinutes: number;
   /** Every app used that day, most used first. */

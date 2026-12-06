@@ -41,7 +41,13 @@ import { useOwnedOneShotIds, useRewards } from '@/lib/api/rewards';
 import { useYearLetter } from '@/lib/api/yearLetter';
 import { useT } from '@/lib/i18n';
 import { LETTER_ENABLED, LETTER_YEAR, letterDoors } from '@/lib/letter';
-import { MODULE_REGISTRY, useModules, useSetModule, type ModuleKey } from '@/lib/modules';
+import {
+  MODULE_NEEDS_PREMIUM,
+  MODULE_REGISTRY,
+  useModules,
+  useSetModule,
+  type ModuleKey,
+} from '@/lib/modules';
 import {
   HUB_TOGETHER_CARD_ENABLED,
   NAV_V2_ENABLED,
@@ -70,13 +76,15 @@ type Toast = { kind: 'on' | 'failed' | 'undoFailed'; key: ModuleKey };
  *   Sempre com você  Recompensas, Sua IA, the year-end letter while its
  *                    door is up (lib/letter.ts) and Juntos (coming)
  *   Seus módulos     one card per MODULE_REGISTRY key — the Premium modules
+ *                    and the free ones (Conectividades)
  *
  * A module card is a three-state control with one gesture, the tap:
- *   on (Premium)   opens the module's screen
- *   off (Premium)  switches it on at once and shows "Desfazer" — it does
+ *   on             opens the module's screen
+ *   off            switches it on at once and shows "Desfazer" — it does
  *                  NOT navigate (the route gate would bounce an unpropagated
  *                  switch back to Práticas)
- *   free account   opens what the module does, with the way to Premium
+ *   free account,  opens what the module does, with the way to Premium. A
+ *   Premium module free module (`premium: false`) behaves like on Premium.
  * Switching a module OFF stays in Ajustes › Módulos; there is no hidden
  * gesture here.
  *
@@ -351,7 +359,7 @@ function ModulesScreenContent() {
         />
       );
     }
-    if (!isPremium) {
+    if (!isPremium && MODULE_NEEDS_PREMIUM[key]) {
       return (
         <HubCard
           key={key}

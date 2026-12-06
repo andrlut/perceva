@@ -1,0 +1,78 @@
+diff --git a/build/configuration-list.js b/build/configuration-list.js
+index 3a2a4c124ca58cae8813640dffe0667a98b69e39..64d5304df1a45c157b20cfea0348a353c3531d20 100644
+--- a/build/configuration-list.js
++++ b/build/configuration-list.js
+@@ -674,6 +674,7 @@ function getConfigurationListBuildSettingsForType(project, props) {
+         case "bg-download":
+         case "credentials-provider":
+         case "device-activity-monitor":
++        case "device-activity-report":
+         case "intent":
+         case "intent-ui":
+         case "location-push":
+diff --git a/build/target.d.ts b/build/target.d.ts
+index ac72068cf396e0a62ea12e1bd78bba61be48ae29..db32d4521eef00053bc7566b9b721252e4333a55 100644
+--- a/build/target.d.ts
++++ b/build/target.d.ts
+@@ -129,6 +129,12 @@ export declare const TARGET_REGISTRY: {
+         readonly frameworks: readonly ["DeviceActivity"];
+         readonly displayName: "Device Activity Monitor";
+     };
++    readonly "device-activity-report": {
++        readonly extensionPointIdentifier: "com.apple.deviceactivityui.report-extension";
++        readonly productType: "com.apple.product-type.extensionkit-extension";
++        readonly frameworks: readonly ["DeviceActivity", "SwiftUI"];
++        readonly displayName: "Device Activity Report";
++    };
+     readonly "network-packet-tunnel": {
+         readonly extensionPointIdentifier: "com.apple.networkextension.packet-tunnel";
+         readonly needsEmbeddedSwift: true;
+diff --git a/build/target.js b/build/target.js
+index bc7f3f5551674af5ffbd9363e8c449b530bb5263..93cd990cbab93d9cd3850270a897da38cd9eda1e 100644
+--- a/build/target.js
++++ b/build/target.js
+@@ -116,6 +116,14 @@ exports.TARGET_REGISTRY = {
+         frameworks: ["DeviceActivity"],
+         displayName: "Device Activity Monitor",
+     },
++    // Patched in (expo-apple-targets PR #208): the Screen Time report is an
++    // ExtensionKit extension, declared through EXAppExtensionAttributes.
++    "device-activity-report": {
++        extensionPointIdentifier: "com.apple.deviceactivityui.report-extension",
++        productType: "com.apple.product-type.extensionkit-extension",
++        frameworks: ["DeviceActivity", "SwiftUI"],
++        displayName: "Device Activity Report",
++    },
+     "network-packet-tunnel": {
+         extensionPointIdentifier: "com.apple.networkextension.packet-tunnel",
+         needsEmbeddedSwift: true,
+@@ -642,6 +650,13 @@ function getTargetInfoPlistForType(type) {
+                     NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).DeviceActivityMonitorExtension",
+                 },
+             };
++        case "device-activity-report":
++            // No NSExtensionPrincipalClass: the report declares its scenes with @main.
++            return {
++                EXAppExtensionAttributes: {
++                    EXExtensionPointIdentifier: NSExtensionPointIdentifier,
++                },
++            };
+         case "print-service":
+             return {
+                 NSExtension: {
+diff --git a/build/with-xcode-changes.js b/build/with-xcode-changes.js
+index 343bcb93acde6926388ad54e309922d4962c2a38..337388762bd1ba44798d9571c4ca1234f49e79da 100644
+--- a/build/with-xcode-changes.js
++++ b/build/with-xcode-changes.js
+@@ -242,7 +242,10 @@ async function applyXcodeChanges(config, project, props) {
+             fileRef: xcode_1.PBXFileReference.create(project, {
+                 explicitFileType: explicitFileType,
+                 includeInIndex: 0,
+-                path: props.name + (isExtension ? ".appex" : ".app"),
++                // Patched: ExtensionKit products are .appex bundles as well;
++                // ".app" made the "Embed ExtensionKit Extensions" phase point
++                // at a product that is never built.
++                path: props.name + (isExtension || isExtensionKit ? ".appex" : ".app"),
+                 sourceTree: "BUILT_PRODUCTS_DIR",
+             }),
+             settings: {

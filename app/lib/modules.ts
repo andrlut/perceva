@@ -16,21 +16,26 @@ import { supabase } from '@/lib/supabase';
  * MODULE_DEFAULTS, so shipping a new module never rewrites stored rows.
  *
  * Modules are PREMIUM (owner, 2026-10-13 — reverses the original "module ≠
- * premium" rule). A free profile reads every module as OFF whatever it has
- * stored, so the gates below hide the surfaces exactly like a switched-off
- * module; the stored flags are kept untouched, so subscribing brings back
- * whatever the user had turned on. The Settings switches route a free user
- * to /premium?source=modules instead of flipping.
+ * premium" rule), except the ones declared `premium: false`. A free profile
+ * reads every Premium module as OFF whatever it has stored, so the gates
+ * below hide the surfaces exactly like a switched-off module; the stored
+ * flags are kept untouched, so subscribing brings back whatever the user had
+ * turned on. A free module reads its stored value on every plan. The
+ * Settings switches and the Módulos cards route a free user to
+ * /premium?source=modules only for a Premium module.
  *
  * Derived from the shared `character/me` query (useIsPremium precedent):
  * zero extra fetch, survives reinstall, syncs across devices.
  */
-export type ModuleKey = 'semana' | 'missoes' | 'metas' | 'skills' | 'vida';
+export type ModuleKey = 'semana' | 'missoes' | 'metas' | 'skills' | 'vida' | 'conectividades';
 
 export interface ModuleDef {
   key: ModuleKey;
   /** What a fresh profile gets before the user ever touches the switch. */
   default: boolean;
+  /** Needs Premium. false = the module works on a free account too (its
+   *  switch flips and its screen opens there). */
+  premium: boolean;
 }
 
 /**
@@ -45,20 +50,26 @@ export interface ModuleDef {
  */
 export const MODULE_REGISTRY: readonly ModuleDef[] = [
   // Missões — sub-star challenges with deadlines and claimable rewards.
-  { key: 'missoes', default: false },
+  { key: 'missoes', default: false, premium: true },
   // Metas — deadline-bound goals (every non-sub_stars quest kind). Shares
   // the quest table with Missões but is its own product surface and key.
-  { key: 'metas', default: false },
+  { key: 'metas', default: false, premium: true },
   // Minha Semana — the weekly sheet + Monday ritual.
-  { key: 'semana', default: false },
+  { key: 'semana', default: false, premium: true },
   // Habilidades — personal records with medal ladders. Co-gate: with it
   // off, quest templates that require reach_skill_value are filtered from
   // the Metas browse so no startable quest points at an invisible entity.
-  { key: 'skills', default: false },
+  { key: 'skills', default: false, premium: true },
   // A vida que eu quero — the dream life in three things, each in an area,
   // plus guilt-free subs, cuts and the first practice (table life_vision,
   // versioned). Its card sits on top of Eu › Desejada, above the Norte.
-  { key: 'vida', default: false },
+  { key: 'vida', default: false, premium: true },
+  // Conectividades — sleep, exercise and steps (Health Connect / Apple
+  // Saúde) and screen time, read on the device (lib/connect). The FIRST FREE
+  // module, and it has to be: the App Store forbids monetizing the Screen
+  // Time APIs (guideline 4.10) and says paid functionality must not depend
+  // on granting access to health data (5.1.1(ii)).
+  { key: 'conectividades', default: false, premium: false },
   // Conte seu dia is NOT a key here on purpose: its switch is the AI consent
   // in Ajustes › Sua IA (owner, 2026-11-25). A second "Conte seu dia" switch
   // in this card read as the same thing and left the door hidden.
@@ -68,6 +79,11 @@ export const MODULE_DEFAULTS: Record<ModuleKey, boolean> = Object.fromEntries(
   MODULE_REGISTRY.map((def) => [def.key, def.default]),
 ) as Record<ModuleKey, boolean>;
 
+/** Whether each module needs Premium (the registry's `premium`, by key). */
+export const MODULE_NEEDS_PREMIUM: Record<ModuleKey, boolean> = Object.fromEntries(
+  MODULE_REGISTRY.map((def) => [def.key, def.premium]),
+) as Record<ModuleKey, boolean>;
+
 const ALL_OFF: Record<ModuleKey, boolean> = Object.fromEntries(
   MODULE_REGISTRY.map((def) => [def.key, false]),
 ) as Record<ModuleKey, boolean>;
@@ -75,11 +91,17 @@ const ALL_OFF: Record<ModuleKey, boolean> = Object.fromEntries(
 export function useModules(): Record<ModuleKey, boolean> {
   const { data } = useCharacter();
   // Fails closed like useIsPremium: while the profile loads, nothing is on.
-  if (data?.profile.subscription_tier !== 'premium') return ALL_OFF;
+  if (!data) return ALL_OFF;
   const stored = (data.profile.modules ?? {}) as Partial<
     Record<ModuleKey, boolean>
   >;
-  return { ...MODULE_DEFAULTS, ...stored };
+  const merged = { ...MODULE_DEFAULTS, ...stored };
+  if (data.profile.subscription_tier === 'premium') return merged;
+  // Free: a Premium module reads OFF (its stored flag is kept for the day
+  // the person subscribes); a free module keeps its own value.
+  return Object.fromEntries(
+    MODULE_REGISTRY.map((def) => [def.key, def.premium ? false : merged[def.key] === true]),
+  ) as Record<ModuleKey, boolean>;
 }
 
 export function useModuleEnabled(key: ModuleKey): boolean {

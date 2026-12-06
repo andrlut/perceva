@@ -1,0 +1,19 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+// Local Expo module (app/modules, found by autolinking's nativeModulesDir).
+// The expo-module-gradle-plugin applies Kotlin, compileOnly expo-modules-core
+// and the root project's compile/min/target SDK (min 26 through
+// expo-build-properties, which is what makes java.time safe here).
+group = 'expo.modules.percevaconnect'
+version = '0.1.0'
+
+android {
+  namespace "expo.modules.percevaconnect"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+}
