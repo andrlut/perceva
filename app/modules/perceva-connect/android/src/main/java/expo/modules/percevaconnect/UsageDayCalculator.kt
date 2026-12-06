@@ -54,8 +54,9 @@ internal object UsageDayCalculator {
   private const val BOOT_SLACK_MS = 10L * 60 * 1000
 
   /**
-   * Events in [fromMs, toMs]. null = the user has not unlocked the device since
-   * boot (credential-encrypted storage is closed): nothing can be read yet.
+   * Events in [fromMs, toMs]. null = the framework gave no result (AOSP returns
+   * an empty list instead; the real "locked since boot" guard is the
+   * isUserUnlocked check in PercevaConnectModule.dayUsage).
    */
   @Suppress("DEPRECATION")
   fun query(usm: UsageStatsManager, fromMs: Long, toMs: Long): UsageEvents? {

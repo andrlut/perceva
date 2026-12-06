@@ -19,6 +19,11 @@ import expo.modules.kotlin.modules.ModuleDefinition
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeParseException
+import java.util.concurrent.Executors
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.cancel
 
 internal class NoUsageAccessException :
   CodedException("ERR_NO_USAGE_ACCESS", "Usage access is not granted", null)
@@ -56,6 +61,15 @@ class PercevaConnectModule : Module() {
   private val catalog: AppCatalog
     get() = catalogInstance ?: AppCatalog(context).also { catalogInstance = it }
 
+  /**
+   * The heavy reads (a day of usage events, icons, the launcher list) run on
+   * a thread of their own: Expo's default queue is ONE thread shared by every
+   * module, and a first load asks for ~15 days at once. One thread keeps the
+   * lazy cache/catalog creation and the order of the calls safe.
+   */
+  private val usageDispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+  private val usageScope = CoroutineScope(usageDispatcher + SupervisorJob())
+
   override fun definition() = ModuleDefinition {
     Name("PercevaConnect")
 
@@ -70,18 +84,23 @@ class PercevaConnectModule : Module() {
 
     AsyncFunction("getDayUsage") { date: String ->
       dayUsage(date)
-    }
+    }.runOnQueue(usageScope)
 
     AsyncFunction("getAppsInfo") { packages: List<String> ->
       catalog.appsInfo(packages)
-    }
+    }.runOnQueue(usageScope)
 
     AsyncFunction<List<Map<String, Any?>>>("listLaunchableApps") {
       catalog.launchableApps()
-    }
+    }.runOnQueue(usageScope)
 
     AsyncFunction<Unit>("clearUsageCache") {
       cache.clear()
+    }.runOnQueue(usageScope)
+
+    OnDestroy {
+      usageScope.cancel()
+      usageDispatcher.close()
     }
   }
 
