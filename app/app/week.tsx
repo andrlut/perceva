@@ -11,6 +11,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AiAction, AiActionRow } from '@/components/ai/AiAction';
+import { AiReportAction } from '@/components/ai/AiReportAction';
 import { useBottomSafeClearance } from '@/components/BottomNavBar';
 import { GuideStep } from '@/components/guide/GuideStep';
 import { ScreenInfoButton } from '@/components/guide/ScreenInfoButton';
@@ -34,6 +36,7 @@ import {
   lastClosedWeek,
   mondayOf,
   shiftWeek,
+  useDeleteWeekInsight,
   useGenerateWeekInsight,
   useWeekInsight,
   useWeekSummary,
@@ -44,6 +47,7 @@ import {
 import { useT } from '@/lib/i18n';
 import { useMetaLookup } from '@/lib/i18n/meta';
 import { useIsPremium } from '@/lib/premium';
+import { confirmAction, showInfo } from '@/lib/util/confirm';
 import { tokens } from '@/theme';
 
 /**
@@ -188,6 +192,8 @@ export default function WeekScreen() {
               ['days', 'checkmark-circle-outline'],
               ['rewards', 'hourglass-outline'],
               ['ai', 'sparkles-outline'],
+              ['report', 'flag-outline'],
+              ['delete', 'trash-outline'],
             ] as const
           ).map(([key, icon]) => (
             <GuideStep
@@ -212,8 +218,13 @@ function AiCard({ s, start }: { s: WeekSummary; start: string }) {
   const { t, locale } = useT();
   const isPremium = useIsPremium();
   const access = useAiAccess();
-  const insight = useWeekInsight(start, isPremium);
+  // For everyone, not only Premium: observations written while Premium stay
+  // readable and deletable after it ends (the server also returns them before
+  // its Premium check).
+  const insight = useWeekInsight(start, s.week.complete);
+  const state = insight.data;
   const gen = useGenerateWeekInsight();
+  const del = useDeleteWeekInsight();
   const [failures, setFailures] = useState<Record<string, WeekInsightFailure>>({});
   const autoTried = useRef(new Set<string>());
 
@@ -242,8 +253,7 @@ function AiCard({ s, start }: { s: WeekSummary; start: string }) {
     // Never spend an AI credit without the tap: the automatic run only
     // happens while the week is free (credit_cost.week = 0, the default).
     (creditCost(access.data, 'week') ?? 0) === 0 &&
-    insight.isSuccess &&
-    insight.data === null &&
+    state?.status === 'none' &&
     start === lastClosedWeek() &&
     !gen.isPending &&
     !autoTried.current.has(start);
@@ -255,7 +265,7 @@ function AiCard({ s, start }: { s: WeekSummary; start: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shouldAuto, start]);
 
-  if (!isPremium) {
+  if (!isPremium && (!state || state.status === 'none')) {
     return (
       <View style={[styles.aiCard, styles.aiLocked]}>
         <View style={styles.aiHead}>
@@ -269,14 +279,44 @@ function AiCard({ s, start }: { s: WeekSummary; start: string }) {
     );
   }
 
+  const confirmDelete = async () => {
+    const ok = await confirmAction(t('weekSummary.aiDeleteTitle'), t('weekSummary.aiDeleteBody'), {
+      okText: t('weekSummary.aiDelete'),
+      cancelText: t('common.cancel'),
+      destructive: true,
+    });
+    if (!ok) return;
+    del.mutate(start, {
+      onError: () => showInfo(t('weekSummary.aiDeleteFailTitle'), t('weekSummary.aiDeleteFailBody')),
+    });
+  };
+
   const failure = failures[start];
   const generating = gen.isPending && gen.variables?.start === start;
 
   let body: React.ReactNode;
-  if (insight.data) {
-    body = <InsightBody insight={insight.data} />;
+  if (state?.status === 'ready') {
+    body = (
+      <>
+        <InsightBody insight={state.insight} />
+        <AiActionRow>
+          <AiReportAction target={{ weekStart: start }} />
+          <AiAction
+            icon="trash-outline"
+            label={t('weekSummary.aiDelete')}
+            a11y={t('weekSummary.aiDeleteTitle')}
+            onPress={confirmDelete}
+            disabled={del.isPending}
+          />
+        </AiActionRow>
+      </>
+    );
   } else if (!s.week.complete) {
     body = <Muted>{t('weekSummary.aiWeekOpen')}</Muted>;
+  } else if (state?.status === 'deleted') {
+    // Before the access and consent checks: turning the AI back on would not
+    // bring this week's observations back.
+    body = <Muted>{t('weekSummary.aiWeekDone')}</Muted>;
   } else if (insight.isLoading || access.isLoading) {
     body = <ActivityIndicator color={tokens.semantic.coin} />;
   } else if (access.data?.enabled !== true) {

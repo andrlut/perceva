@@ -76,6 +76,39 @@ privado do próprio titular:
 - [ ] Botão de report no resumo (política GenAI do Play)
 - [ ] Data Safety + App content atualizados NA MESMA janela do rollout
 
+## Atualização de 2026-12-01: denúncia, exclusão e aceite v4
+
+O que passou a existir no código. Precisa estar na política de privacidade
+(pt/en) e nos formulários **antes** de a denúncia ir para produção. O promote
+leva todo o `main`, então isso vem antes do merge da PR.
+
+| Dado | Pra quem vai | Por quanto tempo |
+|---|---|---|
+| **Denúncia** (novo): motivo (4 opções), função, código do pedido, data e conta. Não copia o relato, as notas nem o texto da IA. **Não é anônima**: no Resumo, o código pode ser ligado às observações salvas, e a conta, a outros dados da pessoa | Equipe do Perceva, pelo painel do Supabase (EUA). O app não lê | Até 181 dias (limpeza diária depois de 180). Excluir a conta apaga antes |
+| **Observações da semana** (já existiam), agora com botão Apagar | Supabase. No app, só a própria pessoa vê | Até a pessoa apagar ou excluir a conta |
+| **Números de uso da IA** (já existiam): data, tamanho, tempo e custo de cada pedido e **quantas linhas do rascunho a pessoa mudou** | Supabase | Enquanto a conta existir |
+
+Os prazos não contam os backups do Supabase (conferir no plano).
+
+**O que o aceite v4 diz e a política também precisa dizer:** os nomes das
+práticas, as tags do humor, a comparação com as 4 semanas anteriores e, do
+"Sobre você", o jeito da IA, **os assuntos que a pessoa não quer** (texto
+livre), o ritmo e o foco; o serviço de voz do celular pode enviar o áudio aos
+próprios servidores; a Anthropic apaga em até 30 dias no uso padrão, e em até
+2 anos se o pedido for sinalizado por violar as regras de uso. O texto da voz
+depende da escolha do áudio (declarar ou transcrever só no aparelho).
+
+**A conferir (Artur):** se a conta da Anthropic usa a retenção padrão, e em
+que tipo de dado a denúncia entra na Segurança dos dados e no App Privacy. A
+página da Play sobre declarar IA
+(support.google.com/googleplay/android-developer/answer/17262077) trata dos
+materiais da loja; a pergunta de "App content" citada acima não apareceu nas
+páginas lidas em 01/12.
+
+**Limite conhecido:** a frase curta que a IA mostra quando não entende o dia,
+sem rascunho, ainda não tem Denunciar (a `perceva-ai` não devolve o código
+desse pedido).
+
 ## Notas de defasagem do playbook (para a próxima revisão dele)
 
 Escritas antes destas mudanças de 2026-08:

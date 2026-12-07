@@ -26,6 +26,7 @@ export const DAY_VOICE_GUIDE_ITEMS = [
   'mood',
   'note',
   'review',
+  'report',
   'register',
   'edit',
   'privacy',
@@ -121,6 +122,7 @@ export function DayVoiceGuide() {
         />
       ),
     },
+    report: { icon: 'flag-outline' },
     register: {
       icon: 'checkmark-done-outline',
       replica: (
