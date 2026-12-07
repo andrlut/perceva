@@ -421,17 +421,26 @@ export type Cabeca = {
   extra?: (expr: string, piscar: boolean) => void;
 };
 
-/** `hs` = escala da cabeça (a proporção em cabeças; ver medidas) */
-export function montaCabeca(K: Kit, neck: THREE.Object3D, headY: number, L: Look, pele: string, hs = 1, bicho?: RostoBicho): Cabeca {
+/**
+ * O osso da cabeça e a marca da boca (sem malha), sem nada à vista: a cabeça inteira nasce daqui, e o
+ * corpo que leva a cabeça solta (orbita.ts) fica só com isto — o gole e os gestos miram nele.
+ */
+export function cabecaVazia(neck: THREE.Object3D, headY: number, hs = 1): { head: THREE.Group; boca: THREE.Object3D } {
   const head = grp(neck, 0, headY, 0, 'head');
   head.scale.setScalar(hs);
+  // marcador da boca: onde o rosto pintado põe a boca — quem encosta copo na boca mira aqui
+  const boca = new THREE.Object3D();
+  boca.name = 'boca';
+  boca.position.copy(sup(0, BOCA_PITCH));
+  return { head, boca };
+}
+
+/** `hs` = escala da cabeça (a proporção em cabeças; ver medidas) */
+export function montaCabeca(K: Kit, neck: THREE.Object3D, headY: number, L: Look, pele: string, hs = 1, bicho?: RostoBicho): Cabeca {
+  const { head, boca: bocaM } = cabecaVazia(neck, headY, hs);
   const cranio = K.pele(naCabeca(new THREE.SphereGeometry(1, 48, 36)), pele, 'cabeca', { rampa: 'rosto' });
   cranio.name = 'cranio';
   head.add(cranio);
-  // marcador da boca (sem malha): onde o rosto pintado põe a boca — quem encosta copo na boca mira aqui
-  const bocaM = new THREE.Object3D();
-  bocaM.name = 'boca';
-  bocaM.position.copy(sup(0, BOCA_PITCH));
   head.add(bocaM);
   // orelhas (o bicho tem as dele: bicho.ts)
   const orelhas: THREE.Mesh[] = [];

@@ -109,10 +109,41 @@ const mulL = (a: Lin, k: Lin): Lin => [a[0] * k[0], a[1] * k[1], a[2] * k[2]];
 const frac = (x: number) => x - Math.floor(x);
 /** perfil de meio-círculo: 0 no sulco (f = 0 ou 1), 1 no meio da mecha */
 const crista = (f: number) => Math.sqrt(Math.max(0, 1 - (2 * f - 1) * (2 * f - 1)));
-/** linear → byte sRGB */
-const s8 = (x: number) => {
+/** linear → byte sRGB, pela conta */
+const s8Conta = (x: number) => {
   const l = clamp(x, 0, 1);
   return Math.round(255 * (l <= 0.0031308 ? 12.92 * l : 1.055 * Math.pow(l, 1 / 2.4) - 0.055));
+};
+/**
+ * O mesmo byte sem a potência (01/12: eram ~400 mil potências por textura). `CORTE[b]` é o menor número
+ * que dá o byte b, achado uma vez pela própria conta; `INICIO` diz de que byte começar a procurar.
+ */
+const N_INICIO = 4096;
+const CORTE = new Float64Array(257);
+const INICIO = new Uint8Array(N_INICIO + 1);
+let pronta = false;
+function preparaS8() {
+  pronta = true;
+  CORTE[0] = -Infinity;
+  CORTE[256] = Infinity;
+  for (let b = 1; b < 256; b++) {
+    let lo = 0,
+      hi = 1;
+    for (;;) {
+      const m = (lo + hi) / 2;
+      if (m <= lo || m >= hi) break;
+      if (s8Conta(m) >= b) hi = m;
+      else lo = m;
+    }
+    CORTE[b] = hi;
+  }
+  for (let i = 0; i <= N_INICIO; i++) INICIO[i] = s8Conta(i / N_INICIO);
+}
+/** linear → byte sRGB (chame `preparaS8` antes) */
+const s8 = (x: number) => {
+  let b = INICIO[x <= 0 ? 0 : x >= 1 ? N_INICIO : (x * N_INICIO) | 0];
+  while (x >= CORTE[b + 1]) b++;
+  return b;
 };
 /** ruído de célula (0..1), estável */
 const hash = (i: number, j: number) => frac(Math.sin(i * 127.1 + j * 311.7) * 43758.5453);
@@ -147,7 +178,8 @@ function paleta(cor: string, pele: string): Paleta {
 }
 
 /** textura pintada por pixel: `fn(u, v)` devolve a cor LINEAR; grava a razão pela cor do brilho */
-function texPixel(W: number, H: number, hi: Lin, fn: (u: number, v: number) => Lin): THREE.CanvasTexture {
+function texPixel(W: number, H: number, hi: Lin, fn: (u: number, v: number, x: number, y: number) => Lin): THREE.CanvasTexture {
+  if (!pronta) preparaS8();
   return canvasTex(W, H, (g) => {
     const im = g.createImageData(W, H);
     const d = im.data;
@@ -157,7 +189,7 @@ function texPixel(W: number, H: number, hi: Lin, fn: (u: number, v: number) => L
     for (let y = 0; y < H; y++) {
       const v = 1 - (y + 0.5) / H;
       for (let x = 0; x < W; x++) {
-        const c = fn((x + 0.5) / W, v);
+        const c = fn((x + 0.5) / W, v, x, y);
         const k = (y * W + x) * 4;
         d[k] = s8(c[0] / h0);
         d[k + 1] = s8(c[1] / h1);
@@ -175,7 +207,27 @@ function texPixel(W: number, H: number, hi: Lin, fn: (u: number, v: number) => L
  * sentido e iluminada de CIMA — a luz é a mesma em todos, então a nuvem lê relevo esculpido, não estampa
  * (anéis iguais liam escama; o "C" claro/escuro sorteado lia onça).
  */
+type Celulas = { x: Float64Array; y: Float64Array; R0: Float64Array; fase: Float64Array };
+/** o sorteio de cada caracol, uma vez por N (01/12: eram 4 sorteios por célula, 9 células por pixel) */
+const CELULAS = new Map<number, Celulas>();
+function celulas(N: number): Celulas {
+  let c = CELULAS.get(N);
+  if (!c) {
+    c = { x: new Float64Array(N * N), y: new Float64Array(N * N), R0: new Float64Array(N * N), fase: new Float64Array(N * N) };
+    for (let cj = 0; cj < N; cj++)
+      for (let ci = 0; ci < N; ci++) {
+        const k = cj * N + ci;
+        c.x[k] = (hash(ci, cj) - 0.5) * 0.3;
+        c.y[k] = (hash(cj + 7, ci) - 0.5) * 0.3;
+        c.R0[k] = 0.36 + 0.1 * hash(ci + 3, cj + 1);
+        c.fase[k] = hash(ci, cj + 5) * TAU;
+      }
+    CELULAS.set(N, c);
+  }
+  return c;
+}
 function caracois(x: number, y: number, N = 3): number {
+  const S = celulas(N);
   const yy = y * N,
     j = Math.floor(yy);
   const T = 1.5;
@@ -188,16 +240,19 @@ function caracois(x: number, y: number, N = 3): number {
       const ii = i0 + di;
       const ci = ((ii % N) + N) % N,
         cj = ((jj % N) + N) % N;
-      const cx = ii + off + 0.5 + (hash(ci, cj) - 0.5) * 0.3,
-        cy = jj + 0.5 + (hash(cj + 7, ci) - 0.5) * 0.3;
+      const kc = cj * N + ci;
+      const cx = ii + off + 0.5 + S.x[kc],
+        cy = jj + 0.5 + S.y[kc];
       const px = x * N - cx,
         py = yy - cy;
-      const rho = Math.hypot(px, py);
-      const R0 = 0.36 + 0.1 * hash(ci + 3, cj + 1),
+      const R0 = S.R0[kc],
         w = 0.085;
+      // longe com folga: nem precisa da raiz
+      if (px * px + py * py > (R0 + w) * (R0 + w) * 1.000001) continue;
+      const rho = Math.hypot(px, py);
       if (rho > R0 + w) continue;
       // a espiral r(ψ) = R0·(0,22 + 0,78·ψ/(2πT)); o ponto procura a volta mais perto
-      const fase = hash(ci, cj + 5) * TAU;
+      const fase = S.fase[kc];
       const phi = (((Math.atan2(py, px) - fase) % TAU) + TAU) % TAU;
       let dmin = 9,
         psi = 0;
@@ -462,7 +517,8 @@ type Tinta = {
   fios?: boolean;
   /** risca (repartido): longitude e até onde desce (s) */
   risca?: { th: number; ate: number };
-  mais?: (th: number, s: number, w: number, c: Lin, px: number) => Lin;
+  /** `x` = a coluna da textura (o ângulo `th` é sempre o mesmo nela) */
+  mais?: (th: number, s: number, w: number, c: Lin, px: number, x: number) => Lin;
 };
 function pintaCapa(P: Paleta, C: Capa, T: Tinta = {}, W = 512, Hh = 256): THREE.CanvasTexture {
   const [a0, a1] = arcoDe(C);
@@ -475,42 +531,102 @@ function pintaCapa(P: Paleta, C: Capa, T: Tinta = {}, W = 512, Hh = 256): THREE.
   const pxTh = W / (a1 - a0);
   // o sulco do cabelo claro é mais raso (sombra funda no cinza/branco lia couve-flor)
   const kS = P.claro ? 0.6 : 1;
-  return texPixel(W, Hh, P.L, (u, v) => {
-    const th = a0 + u * (a1 - a0);
-    const vi = v * rows;
-    const s = vi >= nl ? 1 - (vi - nl) / nv : 1,
+  // (01/12) o que só depende da coluna (o ângulo) ou da linha (a altura) é calculado uma vez, e a mistura
+  // não cria um vetor por pincelada. As contas são as mesmas, na mesma ordem: os pixels saem iguais.
+  const temR = !!(R && R.n);
+  const ths = new Float64Array(W),
+    luz = new Float64Array(W),
+    fTh = new Float64Array(W),
+    offs = new Float64Array(W),
+    largs = new Float64Array(W);
+  const alt = T.larg ?? 0.09;
+  for (let x = 0; x < W; x++) {
+    const th = a0 + ((x + 0.5) / W) * (a1 - a0);
+    ths[x] = th;
+    luz[x] = luzDe(th);
+    if (temR) fTh[x] = (R!.n * th) / TAU;
+    // anel de brilho CONTÍNUO: altura e largura variam devagar com a longitude e ele estreita nos
+    // sulcos (quebrado pelas mechas, sem virar fila de lentes iguais — isso lia strass)
+    offs[x] = 0.03 * Math.sin(2 * th + 1.3) + 0.018 * Math.sin(5 * th + 0.4);
+    largs[x] = alt * (0.78 + 0.3 * Math.sin(3 * th + 2.1));
+  }
+  const { B, S, F, L } = P;
+  const comFios = T.fios !== false && pxF > 9;
+  const cor: Lin = [0, 0, 0];
+  let r = 0,
+    g = 0,
+    b = 0;
+  const mistura = (c: Lin, k: number) => {
+    if (k <= 0) return;
+    if (k >= 1) {
+      r = c[0];
+      g = c[1];
+      b = c[2];
+    } else {
+      r = r + (c[0] - r) * k;
+      g = g + (c[1] - g) * k;
+      b = b + (c[2] - b) * k;
+    }
+  };
+  // os valores da linha atual
+  let linha = -1,
+    s = 1,
+    w = 0,
+    cal = 1,
+    varre = 0,
+    onda = 0,
+    noAnel = false;
+  return texPixel(W, Hh, P.L, (_u, v, x, y) => {
+    if (y !== linha) {
+      linha = y;
+      const vi = v * rows;
+      s = vi >= nl ? 1 - (vi - nl) / nv : 1;
       w = vi >= nl ? 0 : 1 - vi / nl;
-    let c = P.B;
-    if (R && R.n) {
-      const f = frac(faseDe(R, th, s));
-      const dg = Math.min(f, 1 - f) * pxF; // distância ao sulco em px
-      const cal = 0.3 + 0.7 * calmaDe(R, s);
-      // meio-tom largo + sulco fino
-      c = mixL(c, P.S, kS * (0.5 * (1 - smooth(0, 0.3 * pxF, dg)) + 0.45 * (1 - smooth(0.6, 2.2, dg))) * cal);
-      if (T.fios !== false && pxF > 9) {
-        const fio = Math.max(1 - smooth(0.35, 1.2, Math.abs(f - 0.34) * pxF), 1 - smooth(0.35, 1.2, Math.abs(f - 0.67) * pxF));
-        c = mixL(c, P.F, 0.5 * fio * cal);
+      if (temR) {
+        cal = 0.3 + 0.7 * calmaDe(R!, s);
+        varre = (R!.varre ?? 0) * s;
+        onda = (R!.onda ?? 0) * Math.sin(TAU * (R!.ondas ?? 1) * s);
+        // fora desta faixa de altura o anel de brilho não pinta nada (|off| ≤ 0,048 e larg ≤ 1,08 · alt)
+        noAnel = T.faixa !== undefined && Math.abs(s - T.faixa) <= 0.049 + Math.max(1e-3, 1.09 * alt);
       }
-      if (T.faixa !== undefined) {
-        // anel de brilho CONTÍNUO: altura e largura variam devagar com a longitude e ele estreita nos
-        // sulcos (quebrado pelas mechas, sem virar fila de lentes iguais — isso lia strass)
-        const alt = T.larg ?? 0.09;
-        const off = 0.03 * Math.sin(2 * th + 1.3) + 0.018 * Math.sin(5 * th + 0.4);
-        const larg = alt * (0.78 + 0.3 * Math.sin(3 * th + 2.1)) * (0.62 + 0.38 * crista(f));
-        const band = 1 - smooth(0.5, 1, Math.abs(s - T.faixa - off) / Math.max(1e-3, larg));
-        c = mixL(c, P.L, 0.7 * band * luzDe(th) * cal);
+    }
+    const th = ths[x];
+    r = B[0];
+    g = B[1];
+    b = B[2];
+    if (temR) {
+      const f = frac(fTh[x] + varre + onda + (R!.fase ?? 0));
+      const dg = Math.min(f, 1 - f) * pxF; // distância ao sulco em px
+      // meio-tom largo + sulco fino
+      mistura(S, kS * (0.5 * (1 - smooth(0, 0.3 * pxF, dg)) + 0.45 * (1 - smooth(0.6, 2.2, dg))) * cal);
+      if (comFios) {
+        const fio = Math.max(1 - smooth(0.35, 1.2, Math.abs(f - 0.34) * pxF), 1 - smooth(0.35, 1.2, Math.abs(f - 0.67) * pxF));
+        mistura(F, 0.5 * fio * cal);
+      }
+      if (noAnel) {
+        const larg = largs[x] * (0.62 + 0.38 * crista(f));
+        const band = 1 - smooth(0.5, 1, Math.abs(s - T.faixa! - offs[x]) / Math.max(1e-3, larg));
+        mistura(L, 0.7 * band * luz[x] * cal);
       }
     } else if (T.faixa !== undefined) {
       const dz = Math.abs(s - T.faixa);
-      c = mixL(c, P.L, 0.6 * (1 - smooth((T.larg ?? 0.05) * 0.5, T.larg ?? 0.05, dz)) * luzDe(th));
+      mistura(L, 0.6 * (1 - smooth((T.larg ?? 0.05) * 0.5, T.larg ?? 0.05, dz)) * luz[x]);
     }
     if (T.risca && s < T.risca.ate) {
       const d = Math.abs(th - T.risca.th) * pxTh * Math.max(0.15, Math.sin(Math.max(0.05, s) * 1.4));
-      c = mixL(c, mixL(P.S, P.P, 0.45), (1 - smooth(0.8, 2.2, d)) * smooth(0.0, 0.08, s) * (1 - smooth(T.risca.ate - 0.1, T.risca.ate, s)));
+      mistura(mixL(S, P.P, 0.45), (1 - smooth(0.8, 2.2, d)) * smooth(0.0, 0.08, s) * (1 - smooth(T.risca.ate - 0.1, T.risca.ate, s)));
     }
-    if (T.mais) c = T.mais(th, s, w, c, pxTh);
-    if (w > 0) c = mixL(c, P.S, 0.55 * w * kS);
-    return c;
+    if (T.mais) {
+      const c = T.mais(th, s, w, [r, g, b], pxTh, x);
+      r = c[0];
+      g = c[1];
+      b = c[2];
+    }
+    if (w > 0) mistura(S, 0.55 * w * kS);
+    cor[0] = r;
+    cor[1] = g;
+    cor[2] = b;
+    return cor;
   });
 }
 
@@ -869,6 +985,9 @@ const porYaw = (L: (x: number) => number) => (yaw: number) => L(Math.abs(yaw));
 
 // ------------------------------------------------------------------ o penteado
 
+/** os penteados que pintam a cor da pele (o couro raspado, a risca das tranças): só neles a pele entra na chave */
+const PINTA_PELE = ['fade', 'raspado', 'trancas'];
+
 export function montaCabelo(K: Kit, head: THREE.Group, id: string, cor: string, chapeu: string, molas: Mola[]): { vol: number; frame: THREE.Group | null } {
   const sob = CHAPEUS_CHEIOS.includes(chapeu);
   const tilt = CHAPEU_INC[chapeu] ?? -0.18;
@@ -880,19 +999,26 @@ export function montaCabelo(K: Kit, head: THREE.Group, id: string, cor: string, 
   const qF = sob ? F.quaternion.clone() : undefined;
   const H = new THREE.Group();
   F.add(H);
-  const P = paleta(cor, K.corPele);
+  // (nos outros penteados a pintura nem recebe a pele, então não tem como depender dela)
+  const peleP = PINTA_PELE.includes(id) ? K.corPele : '';
+  const P = paleta(cor, peleP);
+  // as pinturas deste penteado, na ordem em que são pedidas, divididas com os outros bonecos: tudo o que
+  // muda os pixels é o penteado, a cor, o chapéu (a versão sob chapéu e a da faixa) e, em alguns, a pele
+  const chaveP = `cabelo|${id}|${cor}|${chapeu}|${peleP}|`;
+  let nP = 0;
+  const pintura = (pinta: () => THREE.Texture) => K.compartilha(chaveP + nP++, pinta);
   const c1 = cor;
   const lado2 = { side: THREE.DoubleSide, rampa: 'cabelo' as const };
   // ângulo polar (a partir do topo) da faixa no referencial do chapéu
   const thBand = Math.acos(Math.max(-1, Math.min(1, bandY / HB)));
   /** pitch da faixa num yaw (no referencial do chapéu, a faixa é horizontal) */
   const pBand = Math.asin(Math.max(-1, Math.min(1, bandY / HB)));
-  let _tm: THREE.CanvasTexture | null = null;
-  const tm = () => (_tm ??= texMecha(P));
+  let _tm: THREE.Texture | null = null;
+  const tm = () => (_tm ??= pintura(() => texMecha(P)));
 
   /** capa esculpida (relevo + pintura na mesma fase) */
   const capa = (C: Capa, T: Tinta = {}, W = 512, Hh = 256, ol = true) => {
-    const m = K.mesh(geoCapa(C), P.hi, { ...lado2, map: pintaCapa(P, C, T, W, Hh), ol });
+    const m = K.mesh(geoCapa(C), P.hi, { ...lado2, map: pintura(() => pintaCapa(P, C, T, W, Hh)), ol });
     H.add(m);
     return m;
   };
@@ -1240,7 +1366,7 @@ export function montaCabelo(K: Kit, head: THREE.Group, id: string, cor: string, 
         }
       const gc = malha(pos, uv, nu, rows);
       // sem anel de brilho logo abaixo da emenda (ele marcava a costura como uma faixa)
-      back.add(K.mesh(gc, P.hi, { ...lado2, map: pintaCapa(P, { t0: 0, t1: 0, extra: 0, arco: [a0, a1], R: RL, lip: 1, nv }) }));
+      back.add(K.mesh(gc, P.hi, { ...lado2, map: pintura(() => pintaCapa(P, { t0: 0, t1: 0, extra: 0, arco: [a0, a1], R: RL, lip: 1, nv })) }));
       for (const s of [-1, 1]) {
         gota(s * 1.12, -0.35, 0.075, 0.32, s * 0.12, 0.03, 0.6, H, { dobra: 0.15, curva: -s * 0.1, sulco: 0.22, rt: 0.5 });
         gota(s * 1.35, -0.4, 0.07, 0.28, s * 0.05, 0.03, 0.6, H, { dobra: 0.18, curva: s * 0.12, sulco: 0.22, rt: 0.5 });
@@ -1248,13 +1374,15 @@ export function montaCabelo(K: Kit, head: THREE.Group, id: string, cor: string, 
     }
     vol = 0.07;
   } else if (id === 'coque') {
-    const texC = texPixel(256, 128, P.L, (u, v) => {
-      const f = faseCoque(u, v);
-      let c = mixL(P.B, P.S, 0.85 * (1 - smooth(0.02, 0.12, Math.min(f, 1 - f))));
-      c = mixL(c, P.F, 0.5 * (1 - smooth(0.01, 0.03, Math.abs(f - 0.5))));
-      c = mixL(c, P.L, 0.9 * (1 - smooth(0.05, 0.09, Math.abs(f - 0.3))) * smooth(0.35, 0.65, v) * (0.5 + 0.5 * Math.cos(TAU * u - 0.6)));
-      return c;
-    });
+    const texC = pintura(() =>
+      texPixel(256, 128, P.L, (u, v) => {
+        const f = faseCoque(u, v);
+        let c = mixL(P.B, P.S, 0.85 * (1 - smooth(0.02, 0.12, Math.min(f, 1 - f))));
+        c = mixL(c, P.F, 0.5 * (1 - smooth(0.01, 0.03, Math.abs(f - 0.5))));
+        c = mixL(c, P.L, 0.9 * (1 - smooth(0.05, 0.09, Math.abs(f - 0.3))) * smooth(0.35, 0.65, v) * (0.5 + 0.5 * Math.cos(TAU * u - 0.6)));
+        return c;
+      }),
+    );
     const novelo = (rx: number, ry: number, rz: number) => {
       const m = K.mesh(geoCoque(), P.hi, { map: texC, rampa: 'cabelo' });
       m.scale.set(rx, ry, rz);
@@ -1311,7 +1439,7 @@ export function montaCabelo(K: Kit, head: THREE.Group, id: string, cor: string, 
     const rr = 0.05,
       rl = 0.44;
     const rb = K.mesh(geoMecha(rr, rl, { perfil: perfilRabo(rr, 0.115, rl), lobos: 3, torce: 1.1, sulco: 0.15, dobra: -0.08, nu: 24, nv: 28 }), P.hi, {
-      map: texMecha(P, 3, 1.1, rl / (rl + (Math.PI * rr) / 2)),
+      map: pintura(() => texMecha(P, 3, 1.1, rl / (rl + (Math.PI * rr) / 2))),
       rampa: 'cabelo',
     });
     rb.position.set(0, -0.01, 0);
@@ -1325,7 +1453,7 @@ export function montaCabelo(K: Kit, head: THREE.Group, id: string, cor: string, 
     // de baixo nascem deitadas no couro e saem por baixo da borda. Tudo fundido por grupo de mola.
     const rT = 0.02,
       passo = 0.062;
-    const texT = texTranca(P);
+    const texT = pintura(() => texTranca(P));
     const ouro = '#ffc83d';
     const nS = 40; // fileiras em volta do nó
     type Lote = { tr: THREE.BufferGeometry[]; deitada: THREE.BufferGeometry[]; ouro: THREE.BufferGeometry[]; ponta: THREE.BufferGeometry[] };
@@ -1370,28 +1498,43 @@ export function montaCabelo(K: Kit, head: THREE.Group, id: string, cor: string, 
     const t1 = C.t1De;
     const risca = mixL(P.P, P.S, 0.35);
     const Wt = sob ? 512 : 1024;
+    // (01/12) o que só depende da coluna, calculado na primeira linha; as contas são as mesmas
+    type Coluna = { alcance: number; f: number; cr: number; borda: number; gomo: number; risca: number; brilho: number };
+    const colunas: Coluna[] = [];
+    const coluna = (th: number): Coluna => {
+      // fileira: f = 0,5 no meio, 0/1 na risca (uma fileira centrada em th = 0)
+      const f = frac((nS * th) / TAU + 0.5);
+      const cr = crista(f);
+      const dp = Math.min(f, 1 - f) * (Wt / nS);
+      return {
+        alcance: t1(th) - C.t0,
+        f,
+        cr,
+        borda: 0.4 * Math.pow(1 - cr, 1.6),
+        gomo: Math.abs(f - 0.5) * 1.1,
+        risca: 0.8 * (1 - smooth(0.5, 1.5, dp)),
+        brilho: 0.22 * cr * luzDe(th),
+      };
+    };
     capa(
       C,
       {
-        mais: (th, s, _w, c0) => {
-          const theta = C.t0 + (t1(th) - C.t0) * s;
-          // fileira: f = 0,5 no meio, 0/1 na risca (uma fileira centrada em th = 0)
-          const f = frac((nS * th) / TAU + 0.5);
-          const cr = crista(f);
+        mais: (th, s, _w, c0, _px, x) => {
+          const q = (colunas[x] ??= coluna(th));
+          const theta = C.t0 + q.alcance * s;
           // perto do nó as fileiras convergem: o detalhe some
           const det = sob ? 1 : smooth(0.14, 0.42, theta);
           let c = c0;
           // a fileira é redonda: as bordas mais escuras
-          c = mixL(c, P.S, 0.4 * Math.pow(1 - cr, 1.6) * det);
+          c = mixL(c, P.S, q.borda * det);
           // os gomos em V (12%), na direção da fileira
-          const g = frac((theta * 0.36) / 0.042 + Math.abs(f - 0.5) * 1.1);
-          c = mixL(c, P.S, 0.13 * (1 - smooth(0.05, 0.22, Math.min(g, 1 - g))) * cr * det);
-          c = mixL(c, P.L, 0.12 * (1 - smooth(0.04, 0.16, Math.abs(g - 0.32))) * cr * det);
+          const g = frac((theta * 0.36) / 0.042 + q.gomo);
+          c = mixL(c, P.S, 0.13 * (1 - smooth(0.05, 0.22, Math.min(g, 1 - g))) * q.cr * det);
+          c = mixL(c, P.L, 0.12 * (1 - smooth(0.04, 0.16, Math.abs(g - 0.32))) * q.cr * det);
           // a risca entre as fileiras: fina, cor da pele escurecida (só longitudinal — sem rejunte)
-          const dp = Math.min(f, 1 - f) * (Wt / nS);
-          c = mixL(c, risca, 0.8 * (1 - smooth(0.5, 1.5, dp)) * det);
+          c = mixL(c, risca, q.risca * det);
           // um brilho largo do lado da luz, no alto das fileiras
-          c = mixL(c, P.L, 0.22 * cr * luzDe(th) * (1 - smooth(0.1, 0.3, Math.abs(s - 0.55))) * det);
+          c = mixL(c, P.L, q.brilho * (1 - smooth(0.1, 0.3, Math.abs(s - 0.55))) * det);
           return c;
         },
       },
@@ -1485,11 +1628,14 @@ export function montaCabelo(K: Kit, head: THREE.Group, id: string, cor: string, 
     // contraste, todos com a mesma luz (o "C" claro/escuro sorteado lia onça), UV sem polo à vista
     const big = id === 'black' ? 1 : id === 'cacheado' ? 0.35 : 0.12;
     const forca = P.claro ? 0.4 : 0.34;
-    const texB = texPixel(256, 256, P.L, (u, v) => {
-      const k = caracois(u, v);
-      return mixL(P.B, k > 0 ? P.L : P.S, Math.abs(k) * forca);
+    const texB = pintura(() => {
+      const t = texPixel(256, 256, P.L, (u, v) => {
+        const k = caracois(u, v);
+        return mixL(P.B, k > 0 ? P.L : P.S, Math.abs(k) * forca);
+      });
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      return t;
     });
-    texB.wrapS = texB.wrapT = THREE.RepeatWrapping;
     const geoBola = geoBolaCacho();
     const C = new V3(0, id === 'black' ? 0.06 : 0.03, -0.03);
     // todas as bolas viram UMA malha (mesmo material): de ~50 chamadas de desenho pra 1

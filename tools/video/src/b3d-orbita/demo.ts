@@ -3,7 +3,7 @@ import type * as Comida from '../b3d-abacate/motor';
 import { ACOES, EXPRESSOES, type Ajuste, type Escolha, type Variante } from '../b3d-demo/contrato';
 import { CONTEXTOS, ELENCO } from '../b3d-demo/padrao';
 import * as M from './motor';
-import { montaOrbita, type CabecaCfg } from './orbita';
+import { montaOrbita, type CabecaCfg, type OrbitaCfg } from './orbita';
 
 const COR = {
   saude: '#FF6B7A',
@@ -315,6 +315,23 @@ export function comCorpo(l: M.Look, aj: Record<string, string>): M.Look {
 
 const CORES: Record<string, string> = { marina: '#7B5CFF', caio: '#FF8A3D', bia: '#2EC4B6', theo: '#4DD0FF', lucia: '#FF6B7A', rafa: '#FFC83D', celia: '#B07BFF', antonio: '#3DD68C', leo: '#3DD68C' };
 
+/** a pessoa e os ajustes do painel viram a configuração do boneco (serve pra `montaOrbita` e pra `troca`) */
+export function configura(p: string, aj: Record<string, string>): OrbitaCfg {
+  const ctx = aj.contexto ?? 'esporte';
+  const corpo = comAcessorios(comExtrasDoElenco(comCorpo(comForma(lookDe(p, ctx), aj), aj), p, ctx, aj), aj);
+  const idC = aj.cabeca && aj.cabeca !== '_' ? aj.cabeca : p;
+  // o que é da cabeça (chapéu, óculos) vai na cabeça que flutua, seja de quem for
+  const cabeca: CabecaCfg = COMIDAS[idC] ? { tipo: 'comida', look: COMIDAS[idC] } : { tipo: 'look', look: comAcessorios(lookDe(idC, ctx), aj) };
+  return {
+    corpo,
+    cabeca,
+    cabecas: Number(aj.tamanho ?? 3.45),
+    enfeite: aj.enfeite ?? 'orbita',
+    satelites: Number(aj.satelites ?? 3),
+    cor: CORES[p] ?? BICHOS[p]?.cor ?? '#7B5CFF',
+  };
+}
+
 export const variante: Variante = {
   id: 'orbita',
   grupo: 'Órbita',
@@ -324,19 +341,5 @@ export const variante: Variante = {
   ajustes: [CORPO, MEMBROS, TORSO, FORMA, PEITO, BUNDA, TRONCO, BRACO_D, BRACO_E, PERNA_D, PERNA_E, PROTESE, CABECA, TAMANHO, ENFEITE, SATELITES, CONTEXTOS, CHAPEU, OCULOS, PESCOCO, COSTAS, PULSO, QUADRIL],
   acoes: [{ id: 'parado', nome: 'Flutuar' }, { id: 'orbitar', nome: 'Dar a volta' }, ...ACOES.filter((a) => a.id !== 'parado')],
   expressoes: EXPRESSOES,
-  monta(p, aj) {
-    const ctx = aj.contexto ?? 'esporte';
-    const corpo = comAcessorios(comExtrasDoElenco(comCorpo(comForma(lookDe(p, ctx), aj), aj), p, ctx, aj), aj);
-    const idC = aj.cabeca && aj.cabeca !== '_' ? aj.cabeca : p;
-    // o que é da cabeça (chapéu, óculos) vai na cabeça que flutua, seja de quem for
-    const cabeca: CabecaCfg = COMIDAS[idC] ? { tipo: 'comida', look: COMIDAS[idC] } : { tipo: 'look', look: comAcessorios(lookDe(idC, ctx), aj) };
-    return montaOrbita({
-      corpo,
-      cabeca,
-      cabecas: Number(aj.tamanho ?? 3.45),
-      enfeite: aj.enfeite ?? 'orbita',
-      satelites: Number(aj.satelites ?? 3),
-      cor: CORES[p] ?? BICHOS[p]?.cor ?? '#7B5CFF',
-    });
-  },
+  monta: (p, aj) => montaOrbita(configura(p, aj)),
 };

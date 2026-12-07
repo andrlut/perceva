@@ -11,6 +11,7 @@ import { BonecoAcoes, BonecoClip, BonecoElenco, BonecoFrente } from './boneco/Fo
 import { Tour, calculateTourMetadata } from './tutorial/Tour';
 import { Porta, calculatePortaMetadata } from './tutorial/Porta';
 import { Vitrine, calculateVitrineMetadata } from './tutorial/Vitrine';
+import { Boneco3DClip, Boneco3DFolha } from './boneco3d/Folha';
 
 const calculateMetadata: CalculateMetadataFunction<FilmProps> = async ({ props }) => {
   const film = FILMS[props.film] as (typeof FILMS)[typeof props.film] & { maxSeconds?: number };
@@ -64,6 +65,9 @@ export const RemotionRoot: React.FC = () => (
     <Composition id="BonecoElenco" component={BonecoElenco} width={1080} height={1920} fps={FPS} durationInFrames={FPS * 2} defaultProps={{ estilo: 'debug' }} />
     <Composition id="BonecoAcoes" component={BonecoAcoes} width={1080} height={1920} fps={FPS} durationInFrames={FPS * 2} defaultProps={{ estilo: 'debug' }} />
     <Composition id="BonecoFrente" component={BonecoFrente} width={1080} height={1920} fps={FPS} durationInFrames={1} defaultProps={{ estilo: 'debug' }} />
+    {/* Boneco 3D de brinquedo (2026-11-17): style frame (folha) e clip de movimento. src/boneco3d/. */}
+    <Composition id="Boneco3DFolha" component={Boneco3DFolha} width={1080} height={1920} fps={FPS} durationInFrames={1} defaultProps={{ folha: 'corpos' as const }} />
+    <Composition id="Boneco3DClip" component={Boneco3DClip} width={1080} height={1080} fps={FPS} durationInFrames={FPS * 8} defaultProps={{ pessoa: 'bia' }} />
     <Composition id="BonecoClip" component={BonecoClip} width={1080} height={1920} fps={FPS} durationInFrames={FPS * 5} defaultProps={{ estilo: 'debug' }} />
     <Composition id="Identidade" component={IdentidadeSheet} width={1080} height={1920} fps={FPS} durationInFrames={FPS * 4} defaultProps={{ option: 'atual' }} />
     {/* Tutorial de tela (réplica + câmera + destaque + dedo), roteiro em tours/<tela>.json

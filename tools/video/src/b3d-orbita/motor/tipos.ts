@@ -38,7 +38,7 @@ export type Prop = 'garrafa' | 'halter' | 'copo' | 'coqueteleira' | 'suco' | 'li
  *          (determinado/focado: sobrancelha RETA e boca leve — concentrado, nunca bravo)
  *  cima:   camiseta | moletom | jaqueta | regata | vestido | camisa | blazer | manga-longa | pijama
  *  baixo:  jeans | calca | bermuda | short | saia | legging | pijama
- *  pes:    tenis | sapato | bota | chinelo | meia
+ *  pes:    tenis | tenis-liso (01/12, o grátis) | sapato | bota | chinelo | meia
  *  cabeca: nada | bone | gorro | chapeu | faixa | fone
  *  oculos: nada | redondo | quadrado | sol
  *  brinco: nada | ponto | argola

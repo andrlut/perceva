@@ -209,21 +209,27 @@ export function tuboDedo(pts: THREE.Vector3[], W: THREE.Vector3, rr: number, rw:
     Th = new THREE.Vector3(),
     Wv = new THREE.Vector3(),
     P = new THREE.Vector3();
+  let vAnel = NaN,
+    f = 1;
   return loft(
     (v, u, o) => {
-      // amostra mais denso nas pontas (cúpulas redondas)
-      const s01 = 0.5 - 0.5 * Math.cos(Math.PI * v);
-      const s = s01 * L;
-      cv.getPointAt(s01, P);
-      cv.getTangentAt(clamp(s01, 0.001, 0.999), T);
-      Th.crossVectors(W, T);
-      if (Th.lengthSq() < 1e-9) Th.set(1, 0, 0);
-      Th.normalize();
-      Wv.crossVectors(T, Th).normalize();
-      let f = 1;
-      if (s < cap) f = Math.sqrt(Math.max(0, 1 - Math.pow((cap - s) / cap, 2)));
-      else if (s > L - cap) f = Math.sqrt(Math.max(0, 1 - Math.pow((s - (L - cap)) / cap, 2)));
-      f *= 1 + (cheia - 1) * smooth(0.45, 0.85, s / L);
+      // (01/12) o ponto da curva e a seção são os mesmos no anel inteiro: uma conta por anel, não por vértice
+      if (v !== vAnel) {
+        vAnel = v;
+        // amostra mais denso nas pontas (cúpulas redondas)
+        const s01 = 0.5 - 0.5 * Math.cos(Math.PI * v);
+        const s = s01 * L;
+        cv.getPointAt(s01, P);
+        cv.getTangentAt(clamp(s01, 0.001, 0.999), T);
+        Th.crossVectors(W, T);
+        if (Th.lengthSq() < 1e-9) Th.set(1, 0, 0);
+        Th.normalize();
+        Wv.crossVectors(T, Th).normalize();
+        f = 1;
+        if (s < cap) f = Math.sqrt(Math.max(0, 1 - Math.pow((cap - s) / cap, 2)));
+        else if (s > L - cap) f = Math.sqrt(Math.max(0, 1 - Math.pow((s - (L - cap)) / cap, 2)));
+        f *= 1 + (cheia - 1) * smooth(0.45, 0.85, s / L);
+      }
       const th = (u - 0.5) * TAU;
       o.copy(P)
         .addScaledVector(Wv, rw * f * Math.sin(th))

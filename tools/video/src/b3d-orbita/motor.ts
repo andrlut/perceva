@@ -10,28 +10,30 @@ import type { Boneco, Look, Pose3D, Prop, Vec3 } from './motor/tipos';
 import { CONTORNO, Kit, clamp, grp, lerp, luma, marcaItem, mix, perfilMembro, torno } from './motor/kit';
 import { CABECAS, CORPOS, HA, HB, HB_BAIXO, medidas, type Medidas } from './motor/corpo';
 import { montaCorpo } from './motor/roupa';
-import { montaCabeca, type Cabeca } from './motor/rosto';
+import { cabecaVazia, montaCabeca, type Cabeca } from './motor/rosto';
 import { montaCabelo, type Mola } from './motor/cabelo';
-import { montaChapeu } from './motor/chapeu';
+import { coresDoChapeu, montaChapeu } from './motor/chapeu';
 import { PEGADAS, centroPunho, conforma, maoVazia, montaMao, trocaProp, type MaoRig } from './motor/props';
 import { montaAcessorios, montaPes } from './motor/acessorios';
 import { ANIM, JUNTAS, JUNTAS_EXTRA, beberCom, mistura, poseRepouso, roscaDupla } from './motor/anim';
 import { lookDoElenco } from './motor/elenco';
 import { acabamentoDe } from './motor/acabamento';
-import { PELAGENS, chapeuDoBicho, ligaPelagem, lookDeBicho, montaCabecaBicho, montaRabo, pelagemDe, rostoDoBicho } from './motor/bicho';
+import { PELAGENS, bocaDoBicho, chapeuDoBicho, ligaPelagem, lookDeBicho, montaCabecaBicho, montaRabo, pelagemDe, rostoDoBicho } from './motor/bicho';
 import { BASE_PESCOCO, baseDoPescoco } from './motor/pescoco';
 import { CORPOS_NOVOS, type ResultadoCorpo } from './motor/corpoNovo';
 
 export type { Boneco, Braco, CorpoParams, Look, Pecas, Perna, Pose3D, Prop, Vec3 } from './motor/tipos';
-export { BASE_PESCOCO, CORPOS_NOVOS };
+export { BASE_PESCOCO, CORPOS_NOVOS, coresDoChapeu };
 export { ANIM, CABECAS, CORPOS, JUNTAS, JUNTAS_EXTRA, PELAGENS, beberCom, lookDeBicho, lookDoElenco, medidas, mistura, poseRepouso, roscaDupla };
 
 type Interno = {
   K: Kit;
   M: Medidas;
   molas: Mola[];
-  maos: { L: MaoRig; R: MaoRig };
-  cab: Cabeca;
+  /** null no boneco que é só cabeça */
+  maos: { L: MaoRig; R: MaoRig } | null;
+  /** null no boneco que é só corpo */
+  cab: Cabeca | null;
   pele: string;
   /** cor da mão-luva (pessoa: a pele; vaca: o casco; gato: a pata) */
   mao: string;
@@ -47,7 +49,17 @@ const cor = (c: string | undefined, pal: Record<string, string>, def: string) =>
  */
 const corDeCabelo = (c: string) => (luma(c) < 0.16 ? mix(c, '#5a3a50', 0.55) : c);
 
-export function criaBoneco(look: Look): Boneco {
+/**
+ * O que montar (01/12). Na cabeça em órbita cada boneco mostra só metade: 'corpo' deixa de fora rosto,
+ * cabelo, chapéu e pescoço (fica o osso da cabeça e a marca da boca, que o gole usa) e 'cabeca' deixa de
+ * fora corpo, roupa e mãos (ficam os ossos, que as poses usam). Só fica de fora o que nunca aparece.
+ */
+export type Parte = 'tudo' | 'corpo' | 'cabeca';
+
+export function criaBoneco(look: Look, parte: Parte = 'tudo'): Boneco {
+  // o corpo novo muda os ossos: aí a cabeça sozinha não sairia igual, então monta tudo
+  const comCorpo = parte !== 'cabeca' || !!look.corpoNovo;
+  const comCabeca = parte !== 'corpo';
   const M = medidas(look.corpo ?? CORPOS.medio, look.cabecas ?? CABECAS.adulto);
   // BICHO: a pelagem vira a pele (com textura por parte), o olho e a sobrancelha vêm dela
   const pel = look.bicho ? pelagemDe(look.bicho) : null;
@@ -87,41 +99,61 @@ export function criaBoneco(look: Look): Boneco {
   }
   // pescoço
   // (oval: largo de lado, mais raso de frente pra trás — o tronco é raso; alarga na base)
-  const pesc = K.pele(torno(perfilMembro(M.headY * 0.55, M.neckR * 0.93, -0.02, M.neckR * 1.08, [{ t: 0.6, r: M.neckR }]), 22, 18), pele, 'pescoco');
-  pesc.scale.z = 0.86;
-  pesc.name = 'pescoco-malha';
-  neck.add(pesc);
+  // (no corpo da cabeça em órbita ele fica escondido, mas nasce: o material da pele é o primeiro de todos)
+  if (parte !== 'cabeca') {
+    const pesc = K.pele(torno(perfilMembro(M.headY * 0.55, M.neckR * 0.93, -0.02, M.neckR * 1.08, [{ t: 0.6, r: M.neckR }]), 22, 18), pele, 'pescoco');
+    pesc.scale.z = 0.86;
+    pesc.name = 'pescoco-malha';
+    neck.add(pesc);
+  }
   // cabeça, cabelo, chapéu
-  const cab = montaCabeca(K, neck, M.headY, L, pele, M.hs, pel ? rostoDoBicho(pel) : undefined);
-  if (pel) montaCabecaBicho(K, cab, pel, L.cabeca);
-  rig.head = cab.head;
-  // marcadores (não são juntas; quem encaixa o boneco num desenho mede por eles): o crânio sem cabelo e a boca
-  rig.cranio = cab.cranio;
-  rig.boca = cab.boca;
   const molas: Mola[] = [];
-  // bicho não tem cabelo (o topete da vaca é dele): sem cabelo, o chapéu monta o próprio referencial
-  const { vol, frame } = pel ? chapeuDoBicho(cab.head, L.cabeca, pel) : montaCabelo(K, cab.head, L.cabelo, L.corCabelo, L.cabeca, molas);
-  // (27/11) o que o chapéu pendura em qualquer lugar do boneco leva a marca 'chapeu' (vitrine de peças)
-  marcaItem(root, 'chapeu', () => montaChapeu(K, cab.head, L.cabeca, vol, L.corChapeu ?? '#7b5cff', frame, molas));
+  let cab: Cabeca | null = null;
+  if (comCabeca) {
+    const c = (cab = montaCabeca(K, neck, M.headY, L, pele, M.hs, pel ? rostoDoBicho(pel) : undefined));
+    if (pel) montaCabecaBicho(K, c, pel, L.cabeca);
+    rig.head = c.head;
+    // marcadores (não são juntas; quem encaixa o boneco num desenho mede por eles): o crânio sem cabelo e a boca
+    rig.cranio = c.cranio;
+    rig.boca = c.boca;
+    // bicho não tem cabelo (o topete da vaca é dele): sem cabelo, o chapéu monta o próprio referencial
+    const { vol, frame } = pel ? chapeuDoBicho(c.head, L.cabeca, pel) : montaCabelo(K, c.head, L.cabelo, L.corCabelo, L.cabeca, molas);
+    // (27/11) o que o chapéu pendura em qualquer lugar do boneco leva a marca 'chapeu' (vitrine de peças)
+    marcaItem(root, 'chapeu', () => montaChapeu(K, c.head, L.cabeca, vol, L.corChapeu ?? '#7b5cff', frame, molas));
+  } else {
+    const vazia = cabecaVazia(neck, M.headY, M.hs);
+    if (pel) vazia.boca.position.copy(bocaDoBicho(pel));
+    vazia.head.add(vazia.boca);
+    for (const hex of coresDoChapeu(L.cabeca, L.corChapeu ?? '#7b5cff')) K.mat(hex);
+    rig.head = vazia.head;
+    rig.boca = vazia.boca;
+  }
   // corpo e roupa: o humano, ou um CORPO NOVO (corpoNovo.ts) montado nos mesmos ossos
-  const novo = L.corpoNovo ? CORPOS_NOVOS[L.corpoNovo] : undefined;
+  const novo = comCorpo && L.corpoNovo ? CORPOS_NOVOS[L.corpoNovo] : undefined;
   let pos: ResultadoCorpo | void = undefined;
-  if (novo) pos = novo({ K, M, L, rig, pele, corMao, pecas: L.pecas ?? {}, engrossa: pel ? 1.5 : 1 });
+  // (só a cabeça: o osso do peito continua existindo, porque a respiração mexe nele)
+  if (!comCorpo) rig.peito = grp(spine, 0, 0, 0, 'peito');
+  else if (novo) pos = novo({ K, M, L, rig, pele, corMao, pecas: L.pecas ?? {}, engrossa: pel ? 1.5 : 1 });
   else {
     montaCorpo(K, M, L, rig, pele);
     montaPes(K, M, L, rig, pele);
     montaAcessorios(K, M, L, rig);
     if (L.orbita) baseDoPescoco(K, M, rig.spine, pele, { engrossa: pel ? 1.5 : 1 });
   }
-  if (pel) montaRabo(K, M, rig, pel, molas);
-  const maos = { L: montaMao(K, rig.wrL, 'L', pos?.corMaoL ?? corMao), R: montaMao(K, rig.wrR, 'R', pos?.corMaoR ?? corMao) };
-  pos?.depois?.(maos);
-  // marcadores: o grupo de cada mão (luva + objeto)
-  rig.maoL = maos.L.mao;
-  rig.maoR = maos.R.mao;
+  if (pel && comCorpo) montaRabo(K, M, rig, pel, molas);
+  let maos: Interno['maos'] = null;
+  if (comCorpo) {
+    maos = { L: montaMao(K, rig.wrL, 'L', pos?.corMaoL ?? corMao), R: montaMao(K, rig.wrR, 'R', pos?.corMaoR ?? corMao) };
+    pos?.depois?.(maos);
+    // marcadores: o grupo de cada mão (luva + objeto)
+    rig.maoL = maos.L.mao;
+    rig.maoR = maos.R.mao;
+  }
   K.contornoTudo(root);
   root.updateMatrixWorld(true);
-  const caixa = new THREE.Box3().setFromObject(cab.head);
+  // (sem a cabeça montada, a altura é a do rig; quem usa 'corpo' mede o topo por conta própria)
+  const caixa = new THREE.Box3();
+  if (cab) caixa.setFromObject(cab.head);
   const topo = Math.max(M.alturaDePe, caixa.max.y) + 0.01;
   const b: Boneco = {
     root,
@@ -134,15 +166,23 @@ export function criaBoneco(look: Look): Boneco {
   // (o corpo novo mede o sino dele e já devolve M.abd com a folga certa)
   if (!novo && (L.cima === 'vestido' || L.baixo === 'saia')) M.abd += 0.17;
   INT.set(b, { K, M, molas, maos, cab, pele, mao: corMao, topo });
-  segura(b, 'D', L.maoD ?? 'nada');
-  segura(b, 'E', L.maoE ?? 'nada');
+  if (maos) {
+    segura(b, 'D', L.maoD ?? 'nada');
+    segura(b, 'E', L.maoE ?? 'nada');
+  }
   posa(b, poseRepouso(), 0);
   return b;
+}
+
+/** alguma malha deste boneco usa um material liso desta cor? (a ordem dos materiais: ver coresDoChapeu) */
+export function usaCorLisa(b: Boneco, hex: string): boolean {
+  return INT.get(b)!.K.lisas.has(hex);
 }
 
 /** troca o objeto da mão sem refazer o boneco (D = direita = R; E = esquerda = L) */
 export function segura(b: Boneco, lado: 'D' | 'E', prop: Prop) {
   const I = INT.get(b)!;
+  if (!I.maos) return;
   const m = lado === 'D' ? I.maos.R : I.maos.L;
   if (m.atual === prop && (prop !== 'nada' || m.aberta.visible || m.punho.visible || m.espalmada.visible)) return;
   trocaProp(I.K, m, prop, I.mao);
@@ -153,6 +193,7 @@ export function segura(b: Boneco, lado: 'D' | 'E', prop: Prop) {
 // ------------------------------------------------------------------ pose
 
 const REST = poseRepouso();
+const LADOS = ['L', 'R'] as const;
 const vec = (p: Pose3D, k: string): Vec3 | undefined => {
   const v = (p as unknown as Record<string, unknown>)[k];
   return Array.isArray(v) ? (v as Vec3) : undefined;
@@ -207,8 +248,8 @@ function aplicaFK(b: Boneco, I: Interno, p: Pose3D) {
   r.neck.position.y = M.neckY * (1 + k * 0.35);
   r.shL.position.y = r.shR.position.y = M.shY * (1 + k * 0.35);
   // mão: desliza o objeto ao longo do túnel (pesoX[2])
-  for (const S of ['L', 'R'] as const) {
-    const m = I.maos[S];
+  for (const S of I.maos ? LADOS : []) {
+    const m = I.maos![S];
     const peso = vec(p, 'peso' + S);
     if (m.atual !== 'nada') {
       const PG = PEGADAS[m.atual];
@@ -243,7 +284,7 @@ function ikBraco(b: Boneco, I: Interno, p: Pose3D, S: 'L' | 'R', alvoW: THREE.Ve
     wr = r['wr' + S];
   const spine = r.spine;
   // segundo osso: do cotovelo ao centro do punho (no referencial do cotovelo, com o punho como está)
-  const m = I.maos[S];
+  const m = I.maos![S];
   const rg = m.atual !== 'nada' ? PEGADAS[m.atual].rg : 0.012;
   const cL = centroPunho(rg);
   if (S === 'R') cL.x = -cL.x;
@@ -286,7 +327,7 @@ function ikBraco(b: Boneco, I: Interno, p: Pose3D, S: 'L' | 'R', alvoW: THREE.Ve
 
 /** gira o punho pra o eixo do objeto apontar pra onde a pose (ou o objeto) manda; `eixoW` (mundo) manda acima de tudo */
 function pegada(b: Boneco, I: Interno, p: Pose3D, S: 'L' | 'R', eixoW?: THREE.Vector3) {
-  const m = I.maos[S];
+  const m = I.maos![S];
   if (m.atual === 'nada') return;
   const P = PEGADAS[m.atual];
   const r = b.rig;
@@ -332,7 +373,7 @@ function pegada(b: Boneco, I: Interno, p: Pose3D, S: 'L' | 'R', eixoW?: THREE.Ve
 
 /** posição do centro do punho no mundo */
 function centroMundo(I: Interno, S: 'L' | 'R', out: THREE.Vector3) {
-  const m = I.maos[S];
+  const m = I.maos![S];
   const rg = m.atual !== 'nada' ? PEGADAS[m.atual].rg : 0.012;
   return out.copy(centroPunho(rg)).applyMatrix4(m.mao.matrixWorld);
 }
@@ -346,7 +387,7 @@ function centroMundo(I: Interno, S: 'L' | 'R', out: THREE.Vector3) {
  */
 function gole(b: Boneco, I: Interno, p: Pose3D, S: 'L' | 'R', bebe: Vec3) {
   const r = b.rig,
-    m = I.maos[S];
+    m = I.maos![S];
   const P = PEGADAS[m.atual as Exclude<Prop, 'nada'>];
   const w = clamp(bebe[0], 0, 1),
     wi = clamp(bebe[1], 0, 1),
@@ -437,9 +478,9 @@ export function posa(b: Boneco, p: Pose3D, t = 0, historia?: (t: number) => Pose
   aplicaFK(b, I, p);
   b.root.updateMatrixWorld(true);
   // ---- IK + pegada (duas passadas: a pegada gira o punho e mexe o centro do punho)
-  for (const S of ['L', 'R'] as const) {
+  for (const S of I.maos ? LADOS : []) {
     const bebe = vec(p, 'bebe' + S);
-    if (bebe && bebe[0] > 0 && I.maos[S].atual !== 'nada') {
+    if (bebe && bebe[0] > 0 && I.maos![S].atual !== 'nada') {
       gole(b, I, p, S, bebe);
       continue;
     }
@@ -497,13 +538,15 @@ export function posa(b: Boneco, p: Pose3D, t = 0, historia?: (t: number) => Pose
     ml.g.quaternion.setFromUnitVectors(ml.L0, dP.normalize());
   });
   // ---- rosto
-  const fech = (vec(p, 'olhosFechados')?.[0] ?? 0) > 0.5;
-  const tex = I.cab.texDe(p.ex ?? b.look.expr, fech || piscando(t));
-  I.cab.extra?.(p.ex ?? b.look.expr, fech || piscando(t));
-  const mat = I.cab.rosto.material as THREE.MeshToonMaterial;
-  if (mat.map !== tex) {
-    mat.map = tex;
-    if (mat.emissiveMap) mat.emissiveMap = tex;
+  if (I.cab) {
+    const fech = (vec(p, 'olhosFechados')?.[0] ?? 0) > 0.5;
+    const tex = I.cab.texDe(p.ex ?? b.look.expr, fech || piscando(t));
+    I.cab.extra?.(p.ex ?? b.look.expr, fech || piscando(t));
+    const mat = I.cab.rosto.material as THREE.MeshToonMaterial;
+    if (mat.map !== tex) {
+      mat.map = tex;
+      if (mat.emissiveMap) mat.emissiveMap = tex;
+    }
   }
   b.root.updateMatrixWorld(true);
 }
@@ -644,7 +687,7 @@ export function cameraPadrao(b: Boneco, enquadre: 'corpo' | 'busto' | 'cabeca' |
 export function garrafaAntiga(b: Boneco) {
   const I = INT.get(b)!;
   const K = I.K;
-  const m = I.maos.R;
+  const m = I.maos!.R;
   m.mao.visible = false;
   const g = grp(b.rig.wrR, 0, 0, 0, 'antiga');
   g.add(Object.assign(K.esfera(0.074, 0.08, 0.066, I.pele), {}).translateY(-0.07));

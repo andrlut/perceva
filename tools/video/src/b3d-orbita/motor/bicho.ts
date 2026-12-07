@@ -431,14 +431,35 @@ function tufo(K: Kit, pai: THREE.Object3D, base: THREE.Vector3, dir: THREE.Vecto
   return g;
 }
 
+/** o tamanho e o lugar do focinho (na cabeça) */
+function medeFocinho(P: Pelagem) {
+  const vaca = P.especie === 'vaca';
+  const rx = vaca ? 0.255 : 0.142,
+    ry = vaca ? 0.152 : 0.088,
+    rz = vaca ? 0.165 : 0.082;
+  // centro: na frente da metade de baixo da cabeça, saindo dela
+  const cy = vaca ? -0.185 : -0.145;
+  const zFace = HC * Math.sqrt(Math.max(0, 1 - Math.pow(cy / HB_BAIXO, 2)));
+  const cz = vaca ? zFace - 0.07 : zFace - 0.045;
+  return { rx, ry, rz, cy, cz, rotX: vaca ? 0.06 : 0.1 };
+}
+
+/** a marca da boca do bicho: na FRENTE do focinho, na altura da boca pintada (o gole mira aqui) */
+export function bocaDoBicho(P: Pelagem): THREE.Vector3 {
+  const vaca = P.especie === 'vaca';
+  const { ry, rz, cy, cz, rotX } = medeFocinho(P);
+  const vBoca = vaca ? 0.7 : 0.5; // fração da altura da textura (de cima)
+  const yb = (0.5 - vBoca) * 2 * ry;
+  const zb = rz * Math.sqrt(Math.max(0, 1 - Math.pow(yb / ry, 2))) * (vaca ? 0.9 : 1);
+  return new THREE.Vector3(0, yb, zb + 0.01).applyEuler(new THREE.Euler(rotX, 0, 0)).add(new THREE.Vector3(0, cy, cz));
+}
+
 export function montaCabecaBicho(K: Kit, cab: Cabeca, P: Pelagem, chapeu = 'nada') {
   const head = cab.head;
   const cheio = CHAPEU_BICHO[chapeu] !== undefined;
   const vaca = P.especie === 'vaca';
   // ---------- focinho (com a boca pintada; troca por expressão)
-  const rx = vaca ? 0.255 : 0.142,
-    ry = vaca ? 0.152 : 0.088,
-    rz = vaca ? 0.165 : 0.082;
+  const { rx, ry, rz, cy, cz, rotX } = medeFocinho(P);
   const geo = new THREE.SphereGeometry(1, 48, 32);
   {
     const Pp = geo.attributes.position as THREE.BufferAttribute;
@@ -473,19 +494,11 @@ export function montaCabecaBicho(K: Kit, cab: Cabeca, P: Pelagem, chapeu = 'nada
     return t;
   };
   const focinho = K.mesh(geo, '#ffffff', { map: texBoca('ok'), rampa: 'rosto', corBase: P.focinho });
-  // centro: na frente da metade de baixo da cabeça, saindo dela
-  const cy = vaca ? -0.185 : -0.145;
-  const zFace = HC * Math.sqrt(Math.max(0, 1 - Math.pow(cy / HB_BAIXO, 2)));
-  const cz = vaca ? zFace - 0.07 : zFace - 0.045;
   focinho.position.set(0, cy, cz);
-  focinho.rotation.x = vaca ? 0.06 : 0.1;
+  focinho.rotation.x = rotX;
   focinho.name = 'focinho';
   head.add(focinho);
-  // marcador da boca: na FRENTE do focinho, na altura da boca pintada (o gole mira aqui)
-  const vBoca = vaca ? 0.7 : 0.5; // fração da altura da textura (de cima)
-  const yb = (0.5 - vBoca) * 2 * ry;
-  const zb = rz * Math.sqrt(Math.max(0, 1 - Math.pow(yb / ry, 2))) * (vaca ? 0.9 : 1);
-  cab.boca.position.copy(new THREE.Vector3(0, yb, zb + 0.01).applyEuler(focinho.rotation).add(focinho.position));
+  cab.boca.position.copy(bocaDoBicho(P));
   cab.extra = (expr: string) => {
     const t = texBoca(expr);
     const mat = focinho.material as THREE.MeshToonMaterial;

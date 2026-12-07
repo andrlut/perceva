@@ -322,11 +322,36 @@ function sDeY(f: Contorno, y: number): number {
   return (a + b) / 2;
 }
 
+/** a grade da amostra: anéis (menos 1) × pontos por anel */
+const AM_S = 40,
+  AM_TH = 48;
 /** pontos da superfície do seixo (amostra), pra medir distâncias sem refazer a forma a cada passo */
 function amostra(f: Contorno, sMax = 1): THREE.Vector3[] {
   const pts: THREE.Vector3[] = [];
-  for (let i = 0; i <= 40; i++) for (let j = 0; j < 48; j++) pts.push(f.ponto((i / 40) * sMax, (j / 48) * TAU, new THREE.Vector3()));
+  for (let i = 0; i <= AM_S; i++) for (let j = 0; j < AM_TH; j++) pts.push(f.ponto((i / AM_S) * sMax, (j / AM_TH) * TAU, new THREE.Vector3()));
   return pts;
+}
+/**
+ * A peça (deslocada `dy`) chega a menos que `alvo` de alguma bola? (01/12) É o mesmo teste de `amostra` +
+ * `distSeixo`, na mesma grade, mas para no PRIMEIRO ponto que encosta, e começa pelo que encostou na
+ * tentativa anterior (`dica`). A busca do lugar da peça refazia a grade inteira a cada passo (~45 ms por
+ * boneco), e quase todo passo falha no mesmo ponto.
+ */
+function encosta(f: Contorno, sMax: number, bolas: { c: THREE.Vector3; alvo: number }[], dy: number, dica: { k: number }): boolean {
+  const q = new THREE.Vector3();
+  const toca = (k: number) => {
+    f.ponto((Math.floor(k / AM_TH) / AM_S) * sMax, ((k % AM_TH) / AM_TH) * TAU, q);
+    for (const { c, alvo } of bolas) if (!(Math.sqrt((q.x - c.x) ** 2 + (q.y + dy - c.y) ** 2 + (q.z - c.z) ** 2) >= alvo)) return true;
+    return false;
+  };
+  if (toca(dica.k)) return true;
+  const n = (AM_S + 1) * AM_TH;
+  for (let k = 0; k < n; k++)
+    if (toca(k)) {
+      dica.k = k;
+      return true;
+    }
+  return false;
 }
 /** a menor distância de um ponto à superfície amostrada, com a peça deslocada dy em Y */
 function distSeixo(pts: THREE.Vector3[], c: THREE.Vector3, dy: number): number {
@@ -1984,18 +2009,67 @@ const suave = (x: number) => {
  */
 function campoRelevo(R: RelevoCorpo, yB: number, yS: number, yT: number, k = 1, yCorte?: number): (y: number, th: number) => number {
   const H = yT - yB;
-  return (y, th) => {
+  const fem = R.busto > 0;
+  // (01/12) a malha pede os mesmos ~84 ângulos em cada anel e a mesma altura no anel inteiro: o que só
+  // depende do ângulo e o que só depende da altura ficam guardados. As contas são as mesmas.
+  const CASAS = 256;
+  const angulos = new Float64Array(CASAS).fill(NaN);
+  const doAngulo = new Float64Array(CASAS * 9);
+  let yA = NaN,
+    gPeito = 0,
+    gPeitoLado = 0,
+    gBusto = 0,
+    gBarriga = 0,
+    gCintura = 0,
+    gQuadril = 0,
+    gAssento = 0,
+    gEscapula = 0,
+    gLombar = 0,
+    fade = 0,
+    corte = 1;
+  const daAltura = (y: number) => {
+    yA = y;
     const t = (y - yB) / H;
-    const c = Math.cos(th),
-      ath = Math.abs(th);
-    const frente = Math.max(0, c) ** 1.6,
-      costas = Math.max(0, -c) ** 1.6,
-      lado = Math.abs(Math.sin(th));
-    // o busto em dois lobos LARGOS a ±0,55 rad, vale suave no meio; um tico aparece no contorno dos lados
-    const lobos = Math.min(1, gs(th - 0.55, 0.62) + gs(th + 0.55, 0.62));
-    const escap = gs(ath - (Math.PI - 0.55), 0.45);
-    // o assento em dois lobos macios (sem o vale, de costas lia a faixa da calça abrindo, boia)
-    const nadega = Math.max(0, -c) * (0.6 + 0.4 * gs(ath - (Math.PI - 0.45), 0.4));
+    gPeito = fem ? gA(t, 0.76, 0.24, 0.1) : gA(t, 0.71, 0.08, 0.15);
+    gPeitoLado = fem ? gA(t, 0.74, 0.26, 0.1) : gs(t - 0.72, 0.1);
+    gBusto = gA(t, 0.68, 0.24, 0.15);
+    gBarriga = fem ? gA(t, 0.34, 0.17, 0.26) : gs(t - 0.34, 0.17);
+    gCintura = gs(t - 0.41, 0.11);
+    gQuadril = gs(t - 0.12, 0.13);
+    gAssento = gA(t, 0.19, 0.1, 0.15);
+    gEscapula = gs(t - 0.73, 0.1);
+    gLombar = gs(t - 0.49, 0.1);
+    fade = suave((yT - y) / Math.max(1e-6, yT - yS + 0.02));
+    corte = yCorte === undefined ? 1 : suave((y - (yCorte - 0.03)) / 0.06);
+  };
+  return (y, th) => {
+    if (y !== yA) daAltura(y);
+    const casa = (((th + 10) * 40.7) | 0) & (CASAS - 1);
+    const a = casa * 9;
+    if (angulos[casa] !== th) {
+      angulos[casa] = th;
+      const c = Math.cos(th),
+        ath = Math.abs(th);
+      const lado = Math.abs(Math.sin(th));
+      doAngulo[a] = Math.max(0, c) ** 1.6;
+      doAngulo[a + 1] = Math.max(0, -c) ** 1.6;
+      doAngulo[a + 2] = lado;
+      // o busto em dois lobos LARGOS a ±0,55 rad, vale suave no meio; um tico aparece no contorno dos lados
+      doAngulo[a + 3] = Math.min(1, gs(th - 0.55, 0.62) + gs(th + 0.55, 0.62));
+      doAngulo[a + 4] = gs(ath - (Math.PI - 0.55), 0.45);
+      // o assento em dois lobos macios (sem o vale, de costas lia a faixa da calça abrindo, boia)
+      doAngulo[a + 5] = Math.max(0, -c) * (0.6 + 0.4 * gs(ath - (Math.PI - 0.45), 0.4));
+      doAngulo[a + 6] = Math.max(0, c) ** 0.7;
+      doAngulo[a + 7] = Math.max(0, c) ** 1.2;
+      doAngulo[a + 8] = lado ** 1.5;
+    }
+    const frente = doAngulo[a],
+      costas = doAngulo[a + 1],
+      lado = doAngulo[a + 2],
+      lobos = doAngulo[a + 3],
+      escap = doAngulo[a + 4],
+      nadega = doAngulo[a + 5],
+      placa = doAngulo[a + 6];
     let d = 0;
     // (26/11, 2ª rodada: "o peito é mais pra cima um pouco") o busto subiu de 0,61 pra 0,67 e o peitoral
     // de 0,71 pra 0,74. Leitura às cegas da 2ª rodada: o peitoral com a queda de baixo curta (0,09) virava
@@ -2008,22 +2082,18 @@ function campoRelevo(R: RelevoCorpo, yB: number, yS: number, yT: number, k = 1, 
     // assim o homem não ganhava relevo nenhum — o peitoral virou PLACA (frente larga, cos^0,7, como o
     // peitoral de um boneco de ação): o relevo volta, e de perfil é uma rampa, não um monte no meio
     // (3ª rodada) no homem (sem busto) o peitoral é o da v8: o Caio forte voltou a ler forte
-    const fem = R.busto > 0;
-    const placa = Math.max(0, c) ** 0.7;
-    if (fem) d += R.peitoral * (0.85 * placa * gA(t, 0.76, 0.24, 0.1) + 0.2 * lado * gA(t, 0.74, 0.26, 0.1));
-    else d += R.peitoral * (frente * gA(t, 0.71, 0.08, 0.15) + 0.35 * lado * gs(t - 0.72, 0.1));
+    if (fem) d += R.peitoral * (0.85 * placa * gPeito + 0.2 * lado * gPeitoLado);
+    else d += R.peitoral * (frente * gPeito + 0.35 * lado * gPeitoLado);
     // o busto: subida de cima mais longa (0,15) — com 0,12 o perfil fazia ponta
-    d += R.busto * lobos * gA(t, 0.68, 0.24, 0.15);
+    d += R.busto * lobos * gBusto;
     // a barriga sobe devagar até o peito (0,26 por cima): com o peito alto, o corpo cheio abria um vale
     // entre os dois e o peito lia "caído"
-    d += R.barriga * Math.max(0, c) ** 1.2 * (fem ? gA(t, 0.34, 0.17, 0.26) : gs(t - 0.34, 0.17));
-    d += R.cintura * lado ** 1.5 * gs(t - 0.41, 0.11);
-    d += R.quadril * lado * gs(t - 0.12, 0.13);
-    d += R.assento * nadega * gA(t, 0.19, 0.1, 0.15);
-    d += R.escapula * escap * gs(t - 0.73, 0.1);
-    d += R.lombar * costas * gs(t - 0.49, 0.1);
-    const fade = suave((yT - y) / Math.max(1e-6, yT - yS + 0.02));
-    const corte = yCorte === undefined ? 1 : suave((y - (yCorte - 0.03)) / 0.06);
+    d += R.barriga * doAngulo[a + 7] * gBarriga;
+    d += R.cintura * doAngulo[a + 8] * gCintura;
+    d += R.quadril * lado * gQuadril;
+    d += R.assento * nadega * gAssento;
+    d += R.escapula * escap * gEscapula;
+    d += R.lombar * costas * gLombar;
     return k * d * fade * corte;
   };
 }
@@ -2236,11 +2306,9 @@ export function montaPecas(c: CtxCorpo): ResultadoCorpo {
     const bolasS = bolas.map((b) => new THREE.Vector3(b.x, b.y - M.waistY, b.z));
     const alvoT = (S: Lado) => alvoQ(S) + (unidos ? 0 : TRONCO.vaoExtra + ex.sobe);
     let yB = M.hipPivY - 0.05 - M.waistY;
-    for (let it = 0; it < 240; it++) {
-      const pts = amostra(contorno(mk(yB)), 0.45);
-      if (lados.every((l, i) => distSeixo(pts, bolasS[i], 0) >= alvoT(l.S))) break;
-      yB += 0.0025;
-    }
+    const alvosT = lados.map((l, i) => ({ c: bolasS[i], alvo: alvoT(l.S) }));
+    const dicaT = { k: 0 };
+    for (let it = 0; it < 240 && encosta(contorno(mk(yB)), 0.45, alvosT, 0, dicaT); it++) yB += 0.0025;
     const S0 = mk(yB);
     if (!saia) S = S0;
     else {
@@ -2277,11 +2345,9 @@ export function montaPecas(c: CtxCorpo): ResultadoCorpo {
         e: 0.9,
         eh: topo.e,
       });
-      for (let it = 0; it < 200; it++) {
-        const pts = amostra(contorno(sino(dy)), 0.5);
-        if (lados.every((l, i) => distSeixo(pts, bolas[i], dy) >= alvoQ(l.S))) break;
-        dy += 0.0025;
-      }
+      const alvosQ = lados.map((l, i) => ({ c: bolas[i], alvo: alvoQ(l.S) }));
+      const dicaQ = { k: 0 };
+      for (let it = 0; it < 200 && encosta(contorno(sino(dy)), 0.5, alvosQ, dy, dicaQ); it++) dy += 0.0025;
       const fQ = seixo(sino(dy), 40, 96);
       formaQ = fQ;
       pregueia(fQ, 40, 96);
@@ -3117,6 +3183,15 @@ function montaPe(
     bola(protese ? JUNTA : '#eef0fb');
     return ra;
   }
+  if (tipo === 'tenis-liso') {
+    // 01/12: o tênis GRÁTIS, um tênis de pano bem simples. Nada do tênis premiado: sem painel, contraforte,
+    // biqueira de outra cor, alça nem a cor de destaque da pessoa. É um pano de uma cor só (a da pessoa),
+    // cadarço reto e uma sola inteira de borracha clara, sem friso
+    cal.add(sola(K, 0.0575, 0.102, 0.031, 0, 0.03, luma(cor) > 0.8 ? '#d9def2' : '#f4f5ff'));
+    cabedal([0.0575, 0.05, 0.1035], 0.061, 0.03, tex('tenisLiso', () => texTenisLiso(cor)), cor, 0.036);
+    bola(protese ? JUNTA : '#eef0fb');
+    return ra;
+  }
   if (tipo === 'sapato') {
     // solado e o vira (a faixa clara costurada entre a sola e o couro), finos e no contorno do pé
     cal.add(sola(K, 0.05, 0.097, 0.0155, 0, 0.034, shade(cor, -0.16)));
@@ -3405,6 +3480,22 @@ function texTenis(cor: string, acento: string, meio: string, branco: boolean): T
     g.fillRect(0, 0, W, thY(15, H));
     pontilhado(g, 0, thY(19, H), W, thY(19, H), st, 1.2, 3);
     cadarco(g, H, shade(cor, branco ? -0.05 : -0.08), branco ? acento : '#f4f5ff');
+  });
+}
+
+/** o tênis grátis: pano de uma cor só, com a gola, uma costura fina e o cadarço reto */
+function texTenisLiso(cor: string): THREE.CanvasTexture {
+  return canvasTex(256, 128, (g, W, H) => {
+    const claro = luma(cor) > 0.8;
+    g.fillStyle = cor;
+    g.fillRect(0, 0, W, H);
+    // os tons saem de mistura com um cinza, não de `shade`: ele puxava o branco pro violeta (a cor do prêmio)
+    // e o coral pro vermelho vivo. A gola em volta da boca, um tom abaixo, e a costura dela
+    const tom = (k: number) => mix(cor, '#33363f', k);
+    g.fillStyle = tom(0.2);
+    g.fillRect(0, 0, W, thY(16, H));
+    pontilhado(g, 0, thY(21, H), W, thY(21, H), claro ? tom(0.22) : mix(cor, '#ffffff', 0.45), 1.1, 3);
+    cadarco(g, H, tom(0.08), claro ? '#c6c9d2' : '#f6f6f6', 30, 58, 3, 13, false);
   });
 }
 

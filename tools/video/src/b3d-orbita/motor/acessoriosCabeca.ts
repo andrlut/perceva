@@ -217,6 +217,79 @@ export function montaBrincos(K: Kit, head: THREE.Object3D, L: Look) {
 }
 
 /**
+ * A reta bate em algum triângulo da malha? (01/12) O mesmo cálculo do Raycaster do three (os lados que
+ * contam, o corte por distância), direto nos números da malha e parando no primeiro acerto: aqui só
+ * importa se tapa ou não, e o Raycaster montava cada vértice e cada acerto (~25 ms por cabeça).
+ */
+const _inv = new THREE.Matrix4(),
+  _esf = new THREE.Sphere(),
+  _raio = new THREE.Ray(),
+  _hit = new THREE.Vector3();
+function tapa(rc: THREE.Raycaster, m: THREE.Mesh): boolean {
+  const g = m.geometry;
+  const lado = (m.material as THREE.Material).side;
+  if (!m.layers.test(rc.layers)) return false;
+  if (!g.boundingSphere) g.computeBoundingSphere();
+  _esf.copy(g.boundingSphere!).applyMatrix4(m.matrixWorld);
+  _raio.copy(rc.ray).recast(rc.near);
+  if (!_esf.containsPoint(_raio.origin)) {
+    if (!_raio.intersectSphere(_esf, _hit)) return false;
+    if (_raio.origin.distanceToSquared(_hit) > (rc.far - rc.near) ** 2) return false;
+  }
+  _raio.copy(rc.ray).applyMatrix4(_inv.copy(m.matrixWorld).invert());
+  if (g.boundingBox && !_raio.intersectsBox(g.boundingBox)) return false;
+  const P = g.attributes.position.array,
+    I = g.index?.array;
+  const n = I ? I.length : P.length / 3;
+  const { x: ox, y: oy, z: oz } = _raio.origin,
+    { x: dx, y: dy, z: dz } = _raio.direction;
+  const costas = lado === THREE.BackSide,
+    soFrente = costas || lado === THREE.FrontSide;
+  for (let t = 0; t + 2 < n; t += 3) {
+    let a = (I ? I[t] : t) * 3,
+      c = (I ? I[t + 2] : t + 2) * 3;
+    const b = (I ? I[t + 1] : t + 1) * 3;
+    if (costas) {
+      const k = a;
+      a = c;
+      c = k;
+    }
+    const ax = P[a],
+      ay = P[a + 1],
+      az = P[a + 2];
+    const e1x = P[b] - ax,
+      e1y = P[b + 1] - ay,
+      e1z = P[b + 2] - az,
+      e2x = P[c] - ax,
+      e2y = P[c + 1] - ay,
+      e2z = P[c + 2] - az;
+    const nx = e1y * e2z - e1z * e2y,
+      ny = e1z * e2x - e1x * e2z,
+      nz = e1x * e2y - e1y * e2x;
+    let DdN = dx * nx + dy * ny + dz * nz;
+    let s = 1;
+    if (DdN > 0) {
+      if (soFrente) continue;
+    } else if (DdN < 0) {
+      s = -1;
+      DdN = -DdN;
+    } else continue;
+    const qx = ox - ax,
+      qy = oy - ay,
+      qz = oz - az;
+    const u = s * (dx * (qy * e2z - qz * e2y) + dy * (qz * e2x - qx * e2z) + dz * (qx * e2y - qy * e2x));
+    if (u < 0) continue;
+    const v = s * (dx * (e1y * qz - e1z * qy) + dy * (e1z * qx - e1x * qz) + dz * (e1x * qy - e1y * qx));
+    if (v < 0 || u + v > DdN) continue;
+    const w = -s * (qx * nx + qy * ny + qz * nz);
+    if (w < 0) continue;
+    const d = rc.ray.origin.distanceTo(_raio.at(w / DdN, _hit).applyMatrix4(m.matrixWorld));
+    if (d >= rc.near && d <= rc.far) return true;
+  }
+  return false;
+}
+
+/**
  * Brincos × cabelo, chamado por montaChapeu (a primeira coisa montada DEPOIS do cabelo). O brinco que
  * ficou atrás do cabelo (o ponto do Seu Antônio sumia no tufo; a argola meio enterrada no puff do black)
  * procura, entre poucas posições do mesmo lóbulo, a mais à vista de frente, de 3/4 e de lado. Teste
@@ -244,7 +317,7 @@ export function ajustaAoCabelo(head: THREE.Object3D) {
     const d = a.distanceTo(b);
     rc.set(b, a.clone().sub(b).normalize());
     rc.far = d - 0.004 * (d / 0.6);
-    return rc.intersectObjects(malhas, false).length === 0;
+    return !malhas.some((m) => tapa(rc, m));
   };
   for (const g of brincos) {
     const { s, tipo } = g.userData.brinco as { s: number; tipo: string };

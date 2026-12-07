@@ -1155,8 +1155,10 @@ export const Cena: React.FC<P> = ({ s }) => {
   // ~293; com o drift da câmera, ~280 no fim da fala) e o fundo em 745, acima de um rótulo em y 770
   // boneco v5: no fechado o centro desce pra 650 (a âncora é a maçã de baixo da bochecha) — em 525 o
   // cone subia em diagonal por cima do olho e o tingia de violeta (revisor do colágeno, "com o tempo")
-  const lenteC: [number, number] = fechado ? (v5() ? [800, 650] : [800, 525]) : setting === 'chao' ? [790, 560] : [760, 560];
-  const lenteD = fechado ? 440 : 520;
+  // (o estilo pode afastar a lente da cabeça dele: Estilo.tela, src/boneco/estilo.ts)
+  const lenteTela = fechado ? v5()?.estilo.tela?.lenteFechado : undefined;
+  const lenteC: [number, number] = lenteTela ? lenteTela.c : fechado ? (v5() ? [800, 650] : [800, 525]) : setting === 'chao' ? [790, 560] : [760, 560];
+  const lenteD = lenteTela ? lenteTela.d : fechado ? 440 : 520;
   const lenteAncora: [number, number] | null = (() => {
     if (!lenteSpec) return null;
     if (lenteSpec.sobre === 'peca') {
@@ -1425,9 +1427,13 @@ const PensaFechado: React.FC<P> = ({ s }) => {
   // ela onde o Ator da mesa fica (pés na linha de 1058, 300 px): o tampo passa pela cintura
   const box = caixaDoAtor(MESA_ATOR.x, MESA_ATOR.y, MESA_ATOR.size);
   // o balão (viewBox 250×200 → `balao` px de largura), na tela
-  const k = PENSA_FECHADO.balao / 250;
-  const bx = PENSA_FECHADO.cauda[0] - 30 * k;
-  const by = PENSA_FECHADO.cauda[1] - 186 * k;
+  // (o estilo pode afastar o balão da cabeça dele: Estilo.tela, src/boneco/estilo.ts)
+  const telaV5 = v5()?.estilo.tela;
+  const balaoPx = telaV5?.balaoPensa ?? PENSA_FECHADO.balao;
+  const k = balaoPx / 250;
+  const cauda = telaV5?.caudaPensa ?? PENSA_FECHADO.cauda;
+  const bx = cauda[0] - 30 * k;
+  const by = cauda[1] - 186 * k;
   const nuvem: Rect = [bx + 56 * k, by + 6 * k, bx + 236 * k, by + 160 * k];
   const bolinhas: Rect = [bx + 18 * k, by + 148 * k, bx + 70 * k, by + 196 * k];
   const pc: [number, number] = [bx + 140 * k, by + 84 * k];
@@ -1447,7 +1453,7 @@ const PensaFechado: React.FC<P> = ({ s }) => {
   const balao = (
     <>
       <div style={{ position: 'absolute', top: by, left: bx }}>
-        <Pensamento t={Math.max(0, frame - a)} size={PENSA_FECHADO.balao} />
+        <Pensamento t={Math.max(0, frame - a)} size={balaoPx} />
       </div>
       {pr.thought ? (
         <div style={{ position: 'absolute', top: pc[1] - th / 2, left: pc[0] - tw / 2, opacity: pop, transform: `scale(${0.6 + 0.4 * pop})` }}>

@@ -1123,6 +1123,18 @@ function montaFone(K: Kit, head: THREE.Group, cor: string, vol: number) {
 // ------------------------------------------------------------------ entrada
 
 /** chapéus — no mesmo referencial do cabelo sob chapéu */
+/**
+ * As cores lisas que o chapéu cria e que a roupa também pode usar, na ordem em que ele as cria (01/12).
+ * O three desenha os materiais na ordem em que nasceram, e onde duas peças se cruzam num fio essa ordem
+ * decide o pixel. O corpo montado sem a cabeça cria estas primeiro, como quando o chapéu era montado nele
+ * (a gola do Seu Antônio é da cor do vivo do boné).
+ */
+export function coresDoChapeu(id: string, cor: string): string[] {
+  if (id === 'bone') return [shade(cor, -0.07), shade(cor, -0.1)];
+  if (id === 'fone') return [cor];
+  return [];
+}
+
 export function montaChapeu(K: Kit, head: THREE.Group, id: string, vol: number, cor: string, frame: THREE.Group | null, molas: Mola[]) {
   // é a primeira chamada DEPOIS do cabelo (motor.ts): óculos e brincos, montados antes dele com o
   // rosto, se acertam com o cabelo aqui (o brinco enterrado num tufo procura um lugar à vista)

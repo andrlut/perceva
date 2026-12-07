@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { acabamentoDe, texRampa, type Acabamento, type TipoMat } from './acabamento';
+import { devolve, pega } from './reuso';
 
 export const TAU = Math.PI * 2;
 export const V3 = THREE.Vector3;
@@ -162,6 +163,10 @@ export class Kit {
   geos = new Set<THREE.BufferGeometry>();
   mats = new Map<string, THREE.Material>();
   texs = new Set<THREE.Texture>();
+  /** as texturas que outros bonecos também podem estar usando (reuso.ts), por chave */
+  emprestadas = new Map<string, THREE.Texture>();
+  /** as cores dos materiais lisos (sem opção nenhuma) que alguma malha usa; ver coresDoChapeu */
+  lisas = new Set<string>();
   om: THREE.ShaderMaterial | null;
   /**
    * BICHO: textura da pelagem por parte do corpo ('tronco', 'bracoL', 'canelaR', 'cabeca'...). Sem
@@ -259,9 +264,16 @@ export class Kit {
     this.mats.set(key, m);
     return m;
   }
+  /** a textura desta chave, pintada uma vez só e dividida com os outros bonecos (a chave tem tudo o que muda os pixels) */
+  compartilha(chave: string, pinta: () => THREE.Texture): THREE.Texture {
+    let t = this.emprestadas.get(chave);
+    if (!t) this.emprestadas.set(chave, (t = pega(chave, pinta)));
+    return t;
+  }
   mesh(geo: THREE.BufferGeometry, hex: string, o: MatOpts = {}): THREE.Mesh {
     this.geos.add(geo);
     if (o.map) this.texs.add(o.map);
+    else this.lisas.add(hex);
     const m = new THREE.Mesh(geo, this.mat(hex, o));
     m.userData.ol = o.ol !== undefined ? o.ol : !o.transparent && !o.basic;
     // (27/11) a vitrine de peças separa a roupa da pele por esta marca; não muda nada no desenho
@@ -309,7 +321,12 @@ export class Kit {
   dispose() {
     this.geos.forEach((g) => g.dispose());
     this.mats.forEach((m) => m.dispose());
-    this.texs.forEach((t) => t.dispose());
+    const dividida = new Set(this.emprestadas.values());
+    this.texs.forEach((t) => {
+      if (!dividida.has(t)) t.dispose();
+    });
+    this.emprestadas.forEach((_t, chave) => devolve(chave));
+    this.emprestadas.clear();
     this.om?.dispose();
   }
 }
@@ -431,9 +448,15 @@ export function torno(perfil0: Perfil, nu = 28, nv = 40, uOff = 0): THREE.Buffer
   };
   const fechadoBaixo = perfil[0].r < 1e-4,
     fechadoCima = perfil[perfil.length - 1].r < 1e-4;
+  let vAnel = NaN,
+    q = { y: 0, r: 0 };
   return loft(
     (v, u, o) => {
-      const q = at(v);
+      // (o anel inteiro tem o mesmo ponto do perfil)
+      if (v !== vAnel) {
+        vAnel = v;
+        q = at(v);
+      }
       const th = (u - 0.5 + uOff) * TAU;
       o.set(q.r * Math.sin(th), q.y, q.r * Math.cos(th));
     },

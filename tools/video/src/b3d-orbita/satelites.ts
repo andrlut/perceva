@@ -57,6 +57,8 @@ export type Satelites = {
    * `opc.foto`: pose de foto.
    */
   anima(t: number, centro: THREE.Vector3, roll: number, evita?: Membro[], opc?: OpcoesAnima): void;
+  /** esquece a largura medida e o corpo achado: mede de novo no próximo `anima` (o corpo ou a cabeça foi trocado) */
+  remede(): void;
   /** arma a órbita pra esta câmera (o gatilho do render chama sozinho; a folha chama pra medir) */
   olha(cam: THREE.Camera): void;
   dispose(): void;
@@ -544,6 +546,7 @@ export function montaSatelites(cfg: SatelitesCfg): Satelites {
    * dreads da Bia, 1,55 r abaixo do centro). Só os lados abrem; a frente fica sempre logo abaixo do queixo.
    */
   let RZ = R;
+  const RInicial = Math.max(R, (cfg.meiaLargura ?? 0) + FOLGA_CABELO * r);
   let medida = cfg.meiaLargura != null;
   const cabecas = n > 0 ? n : 2;
   const passo = TAU / cabecas;
@@ -582,7 +585,7 @@ export function montaSatelites(cfg: SatelitesCfg): Satelites {
       raioPonto[k] = tamCauda((((-phi) % passo) + passo) % passo, passo);
     }
   };
-  defineR(Math.max(R, (cfg.meiaLargura ?? 0) + FOLGA_CABELO * r));
+  defineR(RInicial);
   const mx = new THREE.Matrix4(),
     q0 = new THREE.Quaternion(),
     p = new THREE.Vector3(),
@@ -799,6 +802,11 @@ export function montaSatelites(cfg: SatelitesCfg): Satelites {
       if (comRastro) pontos.instanceMatrix.needsUpdate = true;
       for (const s of sats) s.o.anima(t + s.fase);
       arma();
+    },
+    remede() {
+      corpo = null;
+      medida = cfg.meiaLargura != null;
+      defineR(RInicial);
     },
     olha(cam) {
       const e = cam.matrixWorld.elements;
