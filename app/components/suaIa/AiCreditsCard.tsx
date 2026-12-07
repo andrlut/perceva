@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -62,18 +63,34 @@ export function AiCreditsCard({
   status,
   access,
   onPremium,
+  onBuy,
 }: {
   status: AiStatus;
   access: AiAccess | undefined;
   /** The gold button of the free face. */
   onPremium: () => void;
+  /** The credit packs' door — passed only while the sale is open and this
+   *  binary can buy (app/ai-credits.tsx). */
+  onBuy?: () => void;
 }) {
   const { t, locale } = useT();
+
+  const buyLink = onBuy ? (
+    <Pressable
+      onPress={onBuy}
+      hitSlop={8}
+      style={({ pressed }) => [styles.buyLink, pressed && { opacity: 0.7 }]}
+      accessibilityRole="button"
+    >
+      <Text style={styles.buyLinkText}>{t('suaIa.credits.buy')}</Text>
+      <Ionicons name="chevron-forward" size={14} color={tokens.brand.violet2} />
+    </Pressable>
+  ) : null;
 
   if (status === 'free') {
     return (
       <View style={[styles.card, styles.neutral]}>
-        <Text style={styles.value}>{t('suaIa.free.body')}</Text>
+        <Text style={styles.value}>{t(onBuy ? 'suaIa.free.bodyPacks' : 'suaIa.free.body')}</Text>
         <Pressable
           onPress={onPremium}
           style={({ pressed }) => [styles.goldBtn, pressed && { opacity: 0.85 }]}
@@ -82,7 +99,28 @@ export function AiCreditsCard({
         >
           <Text style={styles.goldBtnText}>{t('suaIa.free.cta')}</Text>
         </Pressable>
+        {buyLink}
       </View>
+    );
+  }
+
+  // Bought credits only (a free account that bought, or one that left
+  // Premium): no month, no bar, no renewal — the balance and that it lasts.
+  if (status === 'on' && access?.plan === 'credits') {
+    const left = Math.max(access.credits_left ?? 0, 0);
+    return (
+      <LinearGradient
+        colors={tokens.gradient.heroCard}
+        locations={tokens.gradient.heroCardLocations}
+        start={{ x: 0.5, y: 0 }}
+        end={{ x: 0.5, y: 1 }}
+        style={[styles.card, styles.violet]}
+        accessible
+      >
+        <Text style={styles.value}>{t('suaIa.credits.packsValue', { count: left })}</Text>
+        <Text style={styles.sub}>{t('suaIa.credits.packsSub')}</Text>
+        {buyLink}
+      </LinearGradient>
     );
   }
 
@@ -136,6 +174,7 @@ export function AiCreditsCard({
           {credits && credits.paid > 0 ? (
             <Text style={styles.sub}>{t('suaIa.credits.paid', { count: credits.paid })}</Text>
           ) : null}
+          {buyLink}
         </>
       )}
     </LinearGradient>
@@ -181,6 +220,18 @@ const styles = StyleSheet.create({
     fontFamily: 'Manrope_800ExtraBold',
     fontSize: 13,
     color: tokens.semantic.coinInk,
+  },
+  buyLink: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    minHeight: 32,
+  },
+  buyLinkText: {
+    fontFamily: 'Manrope_700Bold',
+    fontSize: 13,
+    color: tokens.brand.violet2,
   },
   // Skeleton: the three lines of the balance face, as blocks.
   bone: {

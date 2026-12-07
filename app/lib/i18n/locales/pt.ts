@@ -378,6 +378,10 @@ const pt: Translations = {
         name: 'Sua IA',
         credits: '{{left}} de {{month}} créditos',
         connect: 'Conectar ao Claude · grátis',
+        packs: {
+          one: '{{count}} crédito',
+          other: '{{count}} créditos',
+        },
       },
       together: {
         name: 'Juntos',
@@ -504,6 +508,12 @@ const pt: Translations = {
       value: '{{left}} de {{month}} créditos',
       renews: 'Renovam em {{date}}',
       renewsFirst: 'Renovam no dia 1º',
+      buy: 'Comprar créditos',
+      packsValue: {
+        one: '{{count}} crédito',
+        other: '{{count}} créditos',
+      },
+      packsSub: 'Comprados · não vencem',
       paid: {
         one: '+ {{count}} crédito comprado',
         other: '+ {{count}} créditos comprados',
@@ -525,6 +535,7 @@ const pt: Translations = {
       dayVoice: {
         sub: 'Registro por voz',
         subFree: 'Faz parte do Premium',
+        subFreePacks: 'Premium ou créditos',
       },
       week: {
         sub: 'Pronto toda segunda',
@@ -540,6 +551,7 @@ const pt: Translations = {
     },
     free: {
       body: 'A IA do app faz parte do Premium',
+      bodyPacks: 'A IA do app vem com o Premium ou com créditos',
       cta: 'Ver o Premium',
     },
     unavailable: 'Indisponível agora',
@@ -558,6 +570,11 @@ const pt: Translations = {
           title: 'Créditos',
           body: 'O saldo de IA do mês. Renova no dia 1º e não acumula.',
           ai: 'Os créditos vêm com o Premium. O cartão mostra quantos sobram dos do mês e, numa linha à parte, os comprados, se houver. Cada função diz quanto gasta na própria linha. Na conta grátis o cartão vira o convite pro Premium.',
+        },
+        buy: {
+          title: 'Comprar créditos',
+          body: 'Pacotes de créditos, pagos na loja do celular. Crédito comprado não vence.',
+          ai: 'Qualquer conta pode comprar, grátis ou Premium. No Premium, o comprado é gasto depois dos créditos do mês. Na conta grátis, os créditos abrem o Conte seu dia; as observações da IA no Resumo da semana continuam do Premium. O preço é o da loja do celular.',
         },
         dayVoice: {
           title: 'Conte seu dia',
@@ -581,6 +598,41 @@ const pt: Translations = {
         },
       },
     },
+  },
+
+  // Comprar créditos (app/ai-credits.tsx): os pacotes de créditos de IA.
+  // O preço vem sempre da loja; aqui só o tamanho do pacote.
+  aiCredits: {
+    title: 'Créditos de IA',
+    balanceLabel: 'Seu saldo',
+    balance: {
+      one: '{{count}} crédito',
+      other: '{{count}} créditos',
+    },
+    packsTitle: 'Pacotes',
+    pack: {
+      one: '{{count}} crédito',
+      other: '{{count}} créditos',
+    },
+    packSub: {
+      one: '{{count}} envio do Conte seu dia',
+      other: '{{count}} envios do Conte seu dia',
+    },
+    closed: 'A compra de créditos ainda não abriu.',
+    noStore: 'A compra não funciona aqui. Use o app instalado pela loja.',
+    noPacks: 'Os pacotes não carregaram agora. Tente de novo mais tarde.',
+    arriving: 'Compra feita. Os créditos chegam em alguns segundos.',
+    done: {
+      one: '+{{count}} crédito na sua conta.',
+      other: '+{{count}} créditos na sua conta.',
+    },
+    late: 'Compra feita. Os créditos podem levar alguns minutos pra aparecer.',
+    pending: 'Pagamento pendente. Os créditos entram quando a loja confirmar.',
+    error: 'A compra não foi concluída. Tente de novo.',
+    useNow: 'Usar no Conte seu dia',
+    footNoExpiry: 'Crédito comprado não vence.',
+    footAfterMonth: 'É usado depois dos créditos do mês.',
+    footStore: 'O pagamento é feito pela {{store}}.',
   },
 
   premium: {
@@ -3359,6 +3411,8 @@ const pt: Translations = {
     aiCredits: 'Créditos de IA',
     aiCreditsValue: '{{left}} de {{total}}',
     aiCreditsHint: 'Renovam no dia 1º. Cada envio do Conte seu dia gasta {{cost}}.',
+    aiCreditsPacksValue: '{{count}}',
+    aiCreditsPacksHint: 'Créditos comprados não vencem. Cada envio do Conte seu dia gasta {{cost}}.',
     dayVoiceAiOnPlain: 'Ligada. Aparece no cartão de humor.',
     dayVoiceAiOff: 'Desligada. Nada do seu dia vai pra IA.',
     dayVoiceAiOffConfirm: 'Desligar a IA?',
@@ -4511,12 +4565,14 @@ const pt: Translations = {
     saveFailTitle: 'Não deu pra registrar tudo',
     partialFail: 'Estas linhas não foram salvas: {{items}}. O resto foi registrado.',
     refunded: 'Esse envio não gastou crédito.',
+    buyCredits: 'Comprar créditos',
     errors: {
       disabled: 'A IA está desligada agora.',
       not_allowed: 'A IA ainda não está liberada pra sua conta.',
       rate_minute: 'Muitos pedidos seguidos. Espere um minuto e tente de novo.',
       rate_day: 'Você usou os {{total}} de hoje. Amanhã tem mais.',
       rate_month: 'Seus {{total}} créditos de IA deste mês acabaram. No dia 1º chegam mais.',
+      rate_month_packs: 'Seus créditos de IA acabaram.',
       no_consent: 'Aceite o uso da IA pra continuar.',
       budget: 'A IA está descansando até amanhã.',
       too_long: 'Texto longo demais. O máximo é {{max}} caracteres.',
