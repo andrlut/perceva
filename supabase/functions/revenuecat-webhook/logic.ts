@@ -32,12 +32,15 @@ interface Ownership {
 const ANY: readonly PremiumSource[] = ['revenuecat', 'revenuecat_sandbox'];
 const UNCONFIRMED: readonly PremiumSource[] = ['revenuecat_sandbox'];
 
+const REAL: Ownership = { source: 'revenuecat', replaces: ANY, revokes: ANY };
+const TEST: Ownership = { source: 'revenuecat_sandbox', replaces: UNCONFIRMED, revokes: UNCONFIRMED };
+
 function ownership(event: RcEvent): Ownership {
   switch (event.environment) {
     case 'PRODUCTION':
-      return { source: 'revenuecat', replaces: ANY, revokes: ANY };
+      return REAL;
     case 'SANDBOX':
-      return { source: 'revenuecat_sandbox', replaces: UNCONFIRMED, revokes: UNCONFIRMED };
+      return TEST;
     default:
       // Only some TRANSFERs. The revoke reaches both, as it always did, and
       // what it grants can be ended by an EXPIRATION from either environment.
@@ -45,7 +48,17 @@ function ownership(event: RcEvent): Ownership {
   }
 }
 
-const PREMIUM_ENTITLEMENT = 'premium';
+/**
+ * Asks RevenueCat which environment an active Premium subscription of this
+ * account is in, or null when it has none (revenuecat-api.ts). Throws when
+ * RevenueCat can't answer, so the webhook fails and RevenueCat retries.
+ */
+export type PremiumCheck = (uid: string) => Promise<'production' | 'sandbox' | null>;
+
+/** How a Premium confirmed by RevenueCat's API is written. */
+const CONFIRMED = { production: REAL, sandbox: TEST } as const;
+
+export const PREMIUM_ENTITLEMENT = 'premium';
 
 const GRANT_EVENTS = new Set([
   'INITIAL_PURCHASE',
@@ -67,10 +80,13 @@ export type CreditPacks = Readonly<Record<string, number>>;
 /**
  * The only source of how many credits a pack is worth: exact store product id
  * → credits. Never read an amount from the product name or from the event
- * (`quantity` included). EMPTY until sizes and prices are decided; until then
- * a purchase is only logged.
+ * (`quantity` included). A product not listed here is only logged. The packs
+ * the app sells (decided by André, 2026-12-07); the price lives in the stores.
  */
-export const CREDIT_PACKS: CreditPacks = {};
+export const CREDIT_PACKS: CreditPacks = {
+  perceva_credits_10: 10,
+  perceva_credits_25: 25,
+};
 
 /** What ties a purchase to its refund: the store's transaction id, plus the
  *  environment (the ledger keeps test purchases under their own refs). */
@@ -94,7 +110,10 @@ interface PackTransaction {
 //       → revoke. CANCELLATION is deliberately a no-op: it means auto-renew
 //         was turned off, and access legally continues until EXPIRATION.
 //   TRANSFER
-//       → revoke every transferred_from id, grant every transferred_to id.
+//       → revoke every transferred_from id. The event names no product, so a
+//         transferred_to id is granted only if RevenueCat's API confirms an
+//         active Premium (as its environment); without the API, as before,
+//         and logged.
 //   anything else → acknowledged and ignored (200, so RC stops retrying).
 //
 // Every grant and revoke follows the ownership rules above.
@@ -226,16 +245,24 @@ function logFields(event: RcEvent): Record<string, unknown> {
   return { event_id: id, type, product_id, store, environment, cancel_reason };
 }
 
-/** Applies one event and returns the 200 body. Throws when a write fails, so
- *  RevenueCat retries. Every write is safe to repeat. */
+export interface HandleOptions {
+  packs?: CreditPacks;
+  /** Where what a person should look at goes. */
+  alert?: (message: string) => void;
+  /** Null while RevenueCat's API isn't configured. */
+  premium?: PremiumCheck | null;
+}
+
+/** Applies one event and returns the 200 body. Throws when a write or the
+ *  Premium check fails, so RevenueCat retries. Every write is safe to repeat. */
 export async function handleEvent(
   event: RcEvent,
   store: Store,
-  packs: CreditPacks = CREDIT_PACKS,
-  alert: (message: string) => void = console.error,
+  { packs = CREDIT_PACKS, alert = console.error, premium = null }: HandleOptions = {},
 ): Promise<Record<string, unknown>> {
   const action = decide(event, packs);
-  const { source, replaces, revokes } = ownership(event);
+  const own = ownership(event);
+  const { source, replaces, revokes } = own;
   const warn = (reason: string) =>
     alert(`webhook: ${reason} ${JSON.stringify(logFields(event))}`);
 
@@ -246,10 +273,29 @@ export async function handleEvent(
     case 'revoke':
       await store.revokePremium(action.uid, revokes);
       return { ok: true, action: 'revoked', uid: action.uid };
-    case 'transfer':
+    case 'transfer': {
       for (const uid of action.from) await store.revokePremium(uid, revokes);
-      for (const uid of action.to) await store.grantPremium(uid, source, replaces);
-      return { ok: true, transferred: { from: action.from, to: action.to } };
+      if (!premium && action.to.length) warn('transfer_unverified');
+      const granted: string[] = [];
+      const refused: string[] = [];
+      for (const uid of action.to) {
+        let to: Ownership | null = own;
+        if (premium) {
+          const environment = await premium(uid);
+          to = environment ? CONFIRMED[environment] : null;
+        }
+        if (!to) {
+          refused.push(uid);
+          continue;
+        }
+        await store.grantPremium(uid, to.source, to.replaces);
+        granted.push(uid);
+      }
+      const transferred = { from: action.from, to: granted };
+      if (!refused.length) return { ok: true, transferred };
+      warn('transfer_without_premium');
+      return { ok: true, transferred, not_granted: refused };
+    }
     case 'credit': {
       const { do: _, ...purchase } = action;
       const result = await store.addCredits(purchase);
