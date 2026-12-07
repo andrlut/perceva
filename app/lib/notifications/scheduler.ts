@@ -1,8 +1,13 @@
 import * as Notifications from 'expo-notifications';
 
+import { LETTER_RETURN_HOUR, LETTER_RETURNS } from '@/lib/letter';
+
 import {
   CHECKPOINT_HOUR,
   CHECKPOINT_MINUTE,
+  LETTER_MESSAGES,
+  LETTER_NOTIFICATION_PREFIX,
+  LETTER_ROUTE,
   MESSAGES_EN,
   MESSAGES_PT,
   NIGHTLY_CHECKIN_ROUTE,
@@ -183,6 +188,44 @@ export async function scheduleCheckpoint(
  *  no point reminding them to open something they're already inside. */
 export async function cancelCheckpoint(): Promise<void> {
   await cancelById(NOTIFICATION_IDS.CHECKPOINT);
+}
+
+/**
+ * "Carta pra 2027" — arm the returns that are still ahead (lib/letter.ts
+ * LETTER_RETURNS), one DATE trigger each, each under its own id. Cancel-first
+ * per id, so it is idempotent: safe on every boot, after keeping the letter
+ * and after the master switch rebuilt everything. A date already past is
+ * simply not armed.
+ */
+export async function scheduleLetterReturns(
+  locale: NotificationLocale = 'pt-BR',
+): Promise<void> {
+  const now = Date.now();
+  for (const ret of LETTER_RETURNS) {
+    const id = `${LETTER_NOTIFICATION_PREFIX}${ret.id}`;
+    await cancelById(id);
+    const date = new Date(ret.year, ret.month, ret.day, LETTER_RETURN_HOUR, 0, 0, 0);
+    if (date.getTime() <= now) continue;
+    const msg = LETTER_MESSAGES[locale][ret.id];
+    await Notifications.scheduleNotificationAsync({
+      content: {
+        title: msg.title,
+        body: msg.body,
+        data: { id, route: LETTER_ROUTE },
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.DATE,
+        date,
+      },
+    });
+  }
+}
+
+/** Drop the letter's returns (the letter was deleted). */
+export async function cancelLetterReturns(): Promise<void> {
+  for (const ret of LETTER_RETURNS) {
+    await cancelById(`${LETTER_NOTIFICATION_PREFIX}${ret.id}`);
+  }
 }
 
 /** Nuke every Perceva notification (and any other scheduled ones for

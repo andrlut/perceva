@@ -73,7 +73,23 @@ export type AppEventName =
   /** A store code typed on the paywall was refused (`reason`: unknown | unavailable | already_subscribed). */
   | 'premium_code_rejected'
   /** A purchase went through WITH a store code (`code`, `plan`) — the count the partner asks for. */
-  | 'premium_code_purchased';
+  | 'premium_code_purchased'
+  /*
+   * Carta pra 2027 (lib/letter.ts). Props of all: `year`. Never a wish's
+   * text, nor its area: only counts and where the person came from.
+   */
+  /** The invitation card showed on Práticas (once per account/device). */
+  | 'letter_card_seen'
+  /** /carta opened (`source` = home | hub | hub_spotlight | direct). */
+  | 'letter_opened'
+  /** A letter was kept (`wishes`, `steps` = how many got a first step, `rewrite`). */
+  | 'letter_sealed'
+  /** The invitation to the witness left the share sheet (`step` = it named a first step). */
+  | 'letter_shared'
+  /** The card screen opened. */
+  | 'letter_card_opened'
+  /** The person deleted the letter. */
+  | 'letter_deleted';
 
 export type AppEventProps = Record<string, string | number | boolean | null>;
 

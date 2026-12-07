@@ -340,6 +340,32 @@ export interface LifeVision {
   created_at: string;
 }
 
+/**
+ * "Carta pra 2027" — one row per VERSION of a person's letter for a year
+ * (migration 20261201000002_year_letter). Up to 3 wishes (≤ 140 each), each
+ * with its area; a wish may carry its first step: a catalog practice
+ * (`wish_N_template`) and the person's own adopted copy (`wish_N_task_id`).
+ * The wish text is private; only the template's catalog title ever leaves.
+ */
+export interface YearLetter {
+  id: string;
+  character_id: string;
+  year: number;
+  wish_1: string;
+  wish_1_dim: DimensionId;
+  wish_1_template: string | null;
+  wish_1_task_id: string | null;
+  wish_2: string | null;
+  wish_2_dim: DimensionId | null;
+  wish_2_template: string | null;
+  wish_2_task_id: string | null;
+  wish_3: string | null;
+  wish_3_dim: DimensionId | null;
+  wish_3_template: string | null;
+  wish_3_task_id: string | null;
+  created_at: string;
+}
+
 /** Norte by area — one row per (person, area) the person wrote about.
  *  Migration 20261118000004_dimension_note. The 0..5 target stays in
  *  character_sub_score (source 'desired'); this is the why above it. */

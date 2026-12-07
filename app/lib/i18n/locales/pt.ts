@@ -471,6 +471,11 @@ const pt: Translations = {
           body: 'Os créditos de IA do mês, ou o convite pra conectar o Claude, que é grátis.',
           ai: 'Os créditos são do Premium: renovam no dia 1º, não acumulam e pagam o Conte seu dia. O conector do Claude é grátis pra todo mundo e lê os dados do app. O toque abre a tela Sua IA.',
         },
+        letter: {
+          title: 'Carta pra 2027',
+          body: 'A campanha de fim de ano: três desejos pra 2027 e o primeiro passo de cada um.',
+          ai: 'O cartão aparece de 20 de dezembro a 31 de janeiro, e nesse período o Em cartaz do topo também leva pra carta enquanto a pessoa não guardou a dela. Quem já guardou a carta continua vendo o cartão depois disso, pra reler, chamar a testemunha ou apagar. O toque abre a tela da carta.',
+        },
         together: {
           title: 'Juntos',
           body: 'Pra praticar com quem você escolher. Ainda não abre.',
@@ -4141,6 +4146,181 @@ const pt: Translations = {
         ai: {
           title: 'Observações da IA',
           body: 'No Premium, a IA lê os números, as anotações do humor e a vida que você quer, e escreve 3 observações e 1 prática pra próxima semana. Ela escreve uma vez por semana e o texto fica guardado só pra você.',
+        },
+      },
+    },
+  },
+  /**
+   * Carta pra 2027 — a campanha de fim de ano (lib/letter.ts, app/carta.tsx).
+   * As datas estão escritas aqui porque são da campanha, não do calendário.
+   */
+  letter: {
+    title: 'Carta pra 2027',
+    stepA11y: 'Passo {{n}} de {{total}}',
+    loadError: 'Não deu pra carregar a sua carta.',
+    retry: 'Tentar de novo',
+    closed: {
+      title: 'A Carta pra 2027 fechou',
+      body: 'Dava pra escrever até 31 de janeiro de 2027.',
+    },
+    wishes: {
+      question: 'O que você quer em 2027?',
+      hint: 'Até três desejos, um por área. Comece por "quero", não por "parar de".',
+      placeholder1: 'Quero ter fôlego pra brincar com meus filhos',
+      placeholder2: 'Quero fechar o ano sem dívida no cartão',
+      placeholder3: 'Quero ver meus pais todo mês',
+      inputA11y: 'Desejo {{n}}',
+      needArea: 'Escolha a área deste desejo.',
+      needFirst: 'Escreva pelo menos um desejo.',
+      privacy: 'No app, só você lê. O texto do desejo não vai pro cartão nem pra testemunha.',
+      cta: 'Continuar',
+    },
+    mic: {
+      startA11y: 'Falar o desejo {{n}}',
+      stopA11y: 'Parar de ouvir',
+      listening: 'Ouvindo. Toque no botão pra parar.',
+      permission: 'Libere o microfone pro Perceva nos ajustes do aparelho.',
+      unavailable: 'O ditado não funciona neste aparelho. O microfone do teclado faz o mesmo.',
+      failed: 'Não deu pra ouvir agora. Tente de novo.',
+    },
+    steps: {
+      question: 'O primeiro passo de cada um',
+      hint: 'Uma prática pra cada desejo. Ela entra nas suas Práticas quando você guardar a carta.',
+      already: 'Já está nas suas práticas',
+      showAll: 'Ver todas ({{count}})',
+      none: 'Agora não',
+      saveError: 'Não deu pra guardar. Confira a conexão e tente de novo.',
+      cta: 'Guardar a carta',
+    },
+    sealed: {
+      title: 'Guardada até 31/12/2027',
+      sub: 'No app, só você lê, quando quiser. Eu volto em:',
+      returns: {
+        feb: '1º fev',
+        jul: '1º jul',
+        dec: '31 dez 2027',
+      },
+      notify: 'Ligar os avisos dessas datas',
+      witness: 'Chamar uma testemunha',
+      card: 'Ver meu cartão',
+      read: 'Ler minha carta',
+      hide: 'Esconder minha carta',
+      stepLine: 'Primeiro passo: {{step}} · {{cadence}}',
+      rewrite: 'Reescrever',
+      erase: 'Apagar minha carta',
+    },
+    erase: {
+      title: 'Apagar a carta?',
+      body: 'Os desejos são apagados de vez, com todas as versões. As práticas que você adotou continuam.',
+      ok: 'Apagar',
+      fail: 'Não deu pra apagar agora. Tente de novo.',
+    },
+    /** O convite pra testemunha. Nunca leva o texto de um desejo. */
+    share: {
+      withStep: {
+        one: 'Guardei {{count}} desejo pra 2027 no Perceva, lacrado até 31/12/2027.\nMeu primeiro passo: {{step}} ({{cadence}}).\nMe cobra em 1º de fevereiro?\n{{url}}',
+        other: 'Guardei {{count}} desejos pra 2027 no Perceva, lacrados até 31/12/2027.\nMeu primeiro passo: {{step}} ({{cadence}}).\nMe cobra em 1º de fevereiro?\n{{url}}',
+      },
+      noStep: {
+        one: 'Guardei {{count}} desejo pra 2027 no Perceva, lacrado até 31/12/2027.\nAbre comigo em 1º de fevereiro?\n{{url}}',
+        other: 'Guardei {{count}} desejos pra 2027 no Perceva, lacrados até 31/12/2027.\nAbre comigo em 1º de fevereiro?\n{{url}}',
+      },
+    },
+    /** O cartão pra print. Só áreas e o primeiro passo. */
+    card: {
+      title: {
+        one: 'Guardei {{count}} desejo',
+        other: 'Guardei {{count}} desejos',
+      },
+      sealed: 'lacrado até 31/12/2027',
+      stepLabel: 'Meu primeiro passo',
+      ask: 'Me cobra em fevereiro?',
+    },
+    cardScreen: {
+      hint: 'Toque no cartão pra deixar só ele na tela e tire um print.',
+      invite: 'Mandar o convite',
+      hideA11y: 'Deixar só o cartão na tela',
+      showA11y: 'Mostrar os botões de novo',
+    },
+    /** O convite no topo de Práticas. */
+    home: {
+      eyebrow: 'Fim de ano',
+      title: 'Carta pra 2027',
+      line: 'Três desejos e o primeiro passo de cada um. Leva 2 minutos.',
+      dismissA11y: 'Fechar o convite da Carta pra 2027',
+    },
+    /** A linha do cartão na aba Módulos. */
+    hub: {
+      invite: 'Três desejos e um primeiro passo',
+      kept: 'Guardada até 31/12/2027',
+    },
+    /** "Em cartaz" na aba Módulos. */
+    spotlight: {
+      title: 'Carta pra 2027',
+      line: 'Guarde três desejos e dê o primeiro passo',
+    },
+    help: {
+      title: 'Como funciona a Carta pra 2027',
+      a11y: 'Como funciona a Carta pra 2027',
+      screenName: 'Carta pra 2027',
+      purpose:
+        'É onde eu guardo até três desejos pro ano que vem, escolho o primeiro passo de cada um e chamo uma pessoa pra me acompanhar.',
+      examples: 'das práticas que eu já faço',
+      items: {
+        wishes: {
+          title: 'Três desejos',
+          body: 'Escreva até três coisas que você quer em 2027. Comece por "quero".',
+          ai: 'Cada desejo tem até 140 caracteres e um só já basta pra continuar. Vale mais escrever o que a pessoa quer conquistar do que o que quer parar de fazer. O texto dos desejos é privado: no app só a pessoa lê, e ele não chega até você pelo conector, então não peça pra ler.',
+        },
+        areas: {
+          title: 'Uma área por desejo',
+          body: 'Cada desejo fica numa das seis áreas da sua vida, e cada área só entra uma vez.',
+          ai: 'São as seis áreas do app. A área escolhida define quais práticas aparecem no passo seguinte. Uma área que outro desejo já usou fica apagada.',
+        },
+        mic: {
+          title: 'Falar em vez de digitar',
+          body: 'O microfone ao lado do campo escreve o que você falar. É grátis. O áudio não vem pro Perceva, mas o serviço de voz do celular pode enviá-lo aos próprios servidores.',
+          ai: 'É o reconhecimento de fala do próprio celular, sem a IA do Perceva e sem crédito. Um toque começa e outro para. Dá pra ditar um desejo por vez.',
+        },
+        step: {
+          title: 'O primeiro passo',
+          body: 'Cada desejo ganha uma prática do catálogo. Ela entra nas suas Práticas quando você guarda a carta.',
+          ai: 'O app sugere uma prática da área do desejo. Dá pra trocar por outra da mesma área ou escolher Agora não. Prática que a pessoa já tem não é adotada de novo. Depois de guardar, as escolhidas aparecem em Práticas com a frequência do catálogo, que dá pra mudar lá.',
+        },
+        seal: {
+          title: 'O lacre',
+          body: 'A carta fica guardada até 31/12/2027. No app, só você lê.',
+          ai: 'O lacre é simbólico: a pessoa relê quando quiser. Quem vê de fora só vê as áreas e o primeiro passo, nunca o texto do desejo.',
+        },
+        returns: {
+          title: 'As voltas',
+          body: 'O app volta à carta em 1º de fevereiro, 1º de julho e 31 de dezembro de 2027.',
+          ai: 'Com as notificações ligadas chega um aviso em cada data, e também em 1º de janeiro. Sem notificação, a carta continua no cartão Carta pra 2027 da aba Módulos.',
+        },
+        witness: {
+          title: 'Uma testemunha',
+          body: 'Mande o convite pra uma pessoa que você respeita. Vai um texto com o seu primeiro passo e o link.',
+          ai: 'O botão abre o compartilhar do celular com um texto pronto: quantos desejos foram guardados, o primeiro passo e o pedido pra pessoa cobrar em 1º de fevereiro. O desejo em si nunca vai junto. A ideia é uma pessoa só, não uma postagem.',
+        },
+        card: {
+          title: 'O cartão',
+          body: 'Uma imagem no formato de story com o lacre, as áreas e o primeiro passo. Tire um print pra mandar.',
+          ai: 'Tocar no cartão esconde os botões pro print sair limpo, e tocar de novo traz de volta. O app ainda não gera o arquivo da imagem sozinho.',
+        },
+        read: {
+          title: 'Ler minha carta',
+          body: 'Abre os seus desejos na tela, com a área e o primeiro passo de cada um.',
+          ai: 'Fica fechado por padrão, pra ninguém ler por cima do ombro. Tocar de novo esconde.',
+        },
+        rewrite: {
+          title: 'Reescrever',
+          body: 'Dá pra mudar os desejos até 31 de janeiro de 2027.',
+          ai: 'Reescrever guarda uma versão nova e mantém a anterior no histórico. As práticas adotadas antes continuam em Práticas.',
+        },
+        delete: {
+          title: 'Apagar',
+          body: 'Apaga a carta de vez, com todas as versões.',
+          ai: 'As práticas adotadas não são apagadas. Depois de apagar dá pra escrever outra enquanto a campanha estiver aberta.',
         },
       },
     },
