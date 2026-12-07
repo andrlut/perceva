@@ -2039,6 +2039,7 @@ const en = {
     defaultName: 'adventurer',
     storeUpdate: {
       title: 'New version on the Play Store',
+      titleIos: 'New version on the App Store',
       sub: 'Update to get what OTA cannot deliver.',
     },
     sections: {
@@ -2477,6 +2478,12 @@ const en = {
 
   firstLaunchUpdate: {
     preparing: 'Getting the newest version of Perceva…',
+  },
+  minVersion: {
+    title: 'Time to update Perceva',
+    body: 'This version of the app is no longer supported. Get the new one to keep going: your data stays safe in your account.',
+    cta: 'Open the Play Store',
+    ctaIos: 'Open the App Store',
   },
   allPractices: {
     title: 'All practices',

@@ -1,35 +1,43 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
-import * as Updates from 'expo-updates';
 import { useEffect, useState } from 'react';
-import { Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { isVersionNewer, useAndroidRelease } from '@/lib/api/appConfig';
+import {
+  BINARY_VERSION,
+  STORE_PLATFORM,
+  deviceCanInstall,
+  isVersionNewer,
+  openStorePage,
+  useStoreRelease,
+} from '@/lib/api/appConfig';
 import { useT } from '@/lib/i18n';
 import { tokens } from '@/theme';
 
 /**
- * "There's a newer build on the Play Store" — the one update an OTA can
- * never deliver. Compares the BINARY's runtime (Updates.runtimeVersion ==
- * native app version under the appVersion policy; null in Expo Go, which
- * correctly hides the card) against app_config.android_release, kept
- * current by the release ritual. Dismissible per version — a notice, not
- * a nag; the store button is always one tap away.
+ * "There's a newer build in the store" — the one update an OTA can never
+ * deliver. Compares the BINARY's runtime (Updates.runtimeVersion == native
+ * app version under the appVersion policy; null in Expo Go, which correctly
+ * hides the card) against this store's row in app_config (android_release /
+ * ios_release), kept current by the release ritual. A phone below the new
+ * build's minimum system (`min_os`) is not told about an update it cannot
+ * install. Dismissible per version — a notice, not a nag; the store button is
+ * always one tap away.
  */
 const DISMISS_KEY = '@perceva/store_update_dismissed';
 
 export function StoreUpdateCard() {
   const { t } = useT();
-  const release = useAndroidRelease();
+  const release = useStoreRelease();
   const [dismissed, setDismissed] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
 
-  const binaryVersion = Updates.runtimeVersion ?? null;
   const latest = release.data?.version ?? null;
   const outdated =
-    Platform.OS === 'android' &&
+    STORE_PLATFORM != null &&
     latest != null &&
-    isVersionNewer(latest, binaryVersion);
+    isVersionNewer(latest, BINARY_VERSION) &&
+    deviceCanInstall(release.data);
 
   useEffect(() => {
     if (!outdated || latest == null) return;
@@ -51,14 +59,10 @@ export function StoreUpdateCard() {
 
   if (!outdated || !hydrated || dismissed != null || latest == null) return null;
 
-  const openStore = () => {
-    const pkg = release.data?.package ?? 'perceva.app';
-    Linking.openURL(`market://details?id=${pkg}`).catch(() => {
-      Linking.openURL(
-        `https://play.google.com/store/apps/details?id=${pkg}`,
-      ).catch(() => {});
-    });
-  };
+  const openStore = () => openStorePage(release.data);
+  const title = t(
+    STORE_PLATFORM === 'ios' ? 'home.storeUpdate.titleIos' : 'home.storeUpdate.title',
+  );
 
   const dismiss = () => {
     setDismissed('1');
@@ -74,9 +78,9 @@ export function StoreUpdateCard() {
         onPress={openStore}
         style={({ pressed }) => [styles.body, pressed && styles.pressed]}
         accessibilityRole="button"
-        accessibilityLabel={t('home.storeUpdate.title')}
+        accessibilityLabel={title}
       >
-        <Text style={styles.title}>{t('home.storeUpdate.title')}</Text>
+        <Text style={styles.title}>{title}</Text>
         <Text style={styles.sub}>{t('home.storeUpdate.sub')}</Text>
       </Pressable>
       <Pressable

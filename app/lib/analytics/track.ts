@@ -1,5 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
 
+import { BINARY_VERSION } from '@/lib/api/appConfig';
 import { supabase } from '@/lib/supabase';
 
 /**
@@ -17,6 +19,12 @@ import { supabase } from '@/lib/supabase';
  * fatos que existem apenas no cliente.
  *
  * Nunca lança: analytics não pode derrubar fluxo nenhum do app.
+ *
+ * Todo evento leva também `app_version` (a versão do binário da loja; null
+ * no Expo Go, no Perceva Dev e na web) e `os` (android | ios | web): é o que
+ * diz quem ainda está numa versão antiga antes de exigir uma versão mínima
+ * (app_config.min_version) ou o aceite novo da IA. Os dois vêm por último,
+ * então uma prop do chamador nunca os substitui.
  */
 export type AppEventName =
   /** Intro: a página que ficou visível (0..6). */
@@ -93,11 +101,17 @@ export type AppEventName =
 
 export type AppEventProps = Record<string, string | number | boolean | null>;
 
+/** Fixed for the life of the JS session: which binary and which system. */
+const ENVELOPE = {
+  app_version: BINARY_VERSION,
+  os: Platform.OS,
+} as const;
+
 export function track(name: AppEventName, props: AppEventProps = {}): void {
   try {
     void supabase
       .from('app_event')
-      .insert({ name, props })
+      .insert({ name, props: { ...props, ...ENVELOPE } })
       .then(
         ({ error }) => {
           if (error && __DEV__) console.warn(`[analytics] ${name}:`, error.message);
