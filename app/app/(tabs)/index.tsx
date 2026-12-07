@@ -1167,8 +1167,9 @@ export default function HomeScreen() {
                 forgot", so these stay hidden. */}
             {isToday && (
               <>
-                {/* A newer native build on the Play Store — the one update
-                    an OTA can't deliver; renders only when truly outdated. */}
+                {/* A newer native build in the store (Play or App Store) —
+                    the one update an OTA can't deliver; renders only when
+                    truly outdated. */}
                 <DaySwipeZone onPrev={swipePrev} onNext={swipeNext} canNext={swipeCanNext}>
                   <View>
                     <StoreUpdateCard />

@@ -2057,6 +2057,7 @@ const pt: Translations = {
     defaultName: 'aventureiro',
     storeUpdate: {
       title: 'Versão nova na Play Store',
+      titleIos: 'Versão nova na App Store',
       sub: 'Atualiza pra pegar o que o app não consegue baixar sozinho.',
     },
     sections: {
@@ -2495,6 +2496,12 @@ const pt: Translations = {
 
   firstLaunchUpdate: {
     preparing: 'Preparando a versão mais nova do Perceva…',
+  },
+  minVersion: {
+    title: 'Hora de atualizar o Perceva',
+    body: 'Esta versão do app saiu de uso. Baixe a nova pra continuar: seus dados ficam guardados na sua conta.',
+    cta: 'Abrir a Play Store',
+    ctaIos: 'Abrir a App Store',
   },
   allPractices: {
     title: 'Todas as práticas',

@@ -26,6 +26,7 @@ import 'react-native-reanimated';
 
 import { ConfirmHost } from '@/components/ConfirmHost';
 import { FirstLaunchUpdateGate } from '@/components/FirstLaunchUpdateGate';
+import { MinVersionGate } from '@/components/MinVersionGate';
 import { OtaUpdateGate } from '@/components/OtaUpdateGate';
 import { InstrumentTeaserHost } from '@/components/premium/InstrumentTeaserHost';
 import { LimitReachedHost } from '@/components/premium/LimitReachedHost';
@@ -353,6 +354,7 @@ export default function RootLayout() {
         <InstrumentTeaserHost />
         <LimitReachedHost />
         <OtaUpdateGate />
+        <MinVersionGate />
         <StatusBar style={ACTIVE_THEME === 'light' ? 'dark' : 'light'} />
       </ThemeProvider>
     </QueryClientProvider>
