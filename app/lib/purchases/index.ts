@@ -1,6 +1,11 @@
+export { CREDIT_PACKS, isCreditPack, type CreditPackId } from './creditPacks';
+export { useCreditPacks, type CreditPackOffer } from './useCreditPacks';
 export {
   ensureConfigured,
+  getCreditPackProducts,
   hasEverHadPremium,
+  purchaseCreditPack,
+  type PackOutcome,
   logInPurchases,
   logOutPurchases,
   offerPriceForPackage,

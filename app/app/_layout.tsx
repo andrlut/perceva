@@ -304,6 +304,7 @@ export default function RootLayout() {
             <Stack.Screen name="week" options={{ headerShown: false }} />
             <Stack.Screen name="conector" options={{ headerShown: false }} />
             <Stack.Screen name="sua-ia" options={{ headerShown: false }} />
+            <Stack.Screen name="ai-credits" options={{ headerShown: false }} />
             <Stack.Screen name="carta" options={{ headerShown: false }} />
             <Stack.Screen
               name="carta-cartao"

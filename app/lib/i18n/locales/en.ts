@@ -387,6 +387,10 @@ const en = {
         name: 'Your AI',
         credits: '{{left}} of {{month}} credits',
         connect: 'Connect to Claude · free',
+        packs: {
+          one: '{{count}} credit',
+          other: '{{count}} credits',
+        },
       },
       together: {
         name: 'Together',
@@ -513,6 +517,12 @@ const en = {
       value: '{{left}} of {{month}} credits',
       renews: 'They renew on {{date}}',
       renewsFirst: 'They renew on the 1st',
+      buy: 'Buy credits',
+      packsValue: {
+        one: '{{count}} credit',
+        other: '{{count}} credits',
+      },
+      packsSub: 'Bought · they never expire',
       paid: {
         one: '+ {{count}} bought credit',
         other: '+ {{count}} bought credits',
@@ -534,6 +544,7 @@ const en = {
       dayVoice: {
         sub: 'Voice log',
         subFree: 'Part of Premium',
+        subFreePacks: 'Premium or credits',
       },
       week: {
         sub: 'Ready every Monday',
@@ -549,6 +560,7 @@ const en = {
     },
     free: {
       body: "The app's AI is part of Premium",
+      bodyPacks: "The app's AI comes with Premium or with credits",
       cta: 'See Premium',
     },
     unavailable: 'Unavailable right now',
@@ -567,6 +579,11 @@ const en = {
           title: 'Credits',
           body: "The month's AI balance. It renews on the 1st and does not roll over.",
           ai: "Credits come with Premium. The card shows how many of the month's are left and, on a separate line, any bought ones. Each feature says what it costs on its own row. On a free account the card becomes the invitation to Premium.",
+        },
+        buy: {
+          title: 'Buy credits',
+          body: "Credit packs, paid through your phone's store. Bought credits never expire.",
+          ai: "Any account can buy, free or Premium. On Premium, bought credits are used after the month's. On a free account, credits open Tell your day; the AI's notes in the Week in review stay Premium. The price is the one in your phone's store.",
         },
         dayVoice: {
           title: 'Tell your day',
@@ -590,6 +607,41 @@ const en = {
         },
       },
     },
+  },
+
+  // Buy credits (app/ai-credits.tsx): the AI credit packs. The price always
+  // comes from the store; only the pack size lives here.
+  aiCredits: {
+    title: 'AI credits',
+    balanceLabel: 'Your balance',
+    balance: {
+      one: '{{count}} credit',
+      other: '{{count}} credits',
+    },
+    packsTitle: 'Packs',
+    pack: {
+      one: '{{count}} credit',
+      other: '{{count}} credits',
+    },
+    packSub: {
+      one: '{{count}} Tell your day send',
+      other: '{{count}} Tell your day sends',
+    },
+    closed: "Buying credits isn't open yet.",
+    noStore: "Buying doesn't work here. Use the app installed from the store.",
+    noPacks: "The packs didn't load right now. Try again later.",
+    arriving: 'Purchase done. Your credits arrive in a few seconds.',
+    done: {
+      one: '+{{count}} credit in your account.',
+      other: '+{{count}} credits in your account.',
+    },
+    late: 'Purchase done. Your credits may take a few minutes to show up.',
+    pending: 'Payment pending. Your credits arrive once the store confirms it.',
+    error: "The purchase didn't go through. Try again.",
+    useNow: 'Use it in Tell your day',
+    footNoExpiry: 'Bought credits never expire.',
+    footAfterMonth: "They're used after the month's credits.",
+    footStore: 'Payment goes through {{store}}.',
   },
 
   premium: {
@@ -3328,6 +3380,8 @@ const en = {
     aiCredits: 'AI credits',
     aiCreditsValue: '{{left}} of {{total}}',
     aiCreditsHint: 'They renew on the 1st. Each Tell your day send uses {{cost}}.',
+    aiCreditsPacksValue: '{{count}}',
+    aiCreditsPacksHint: 'Bought credits never expire. Each Tell your day send uses {{cost}}.',
     dayVoiceAiOnPlain: 'On. Shows on the mood card.',
     dayVoiceAiOff: 'Off. Nothing about your day goes to the AI.',
     dayVoiceAiOffConfirm: 'Switch the AI off?',
@@ -4478,12 +4532,14 @@ const en = {
     saveFailTitle: 'Couldn\'t log everything',
     partialFail: 'These lines weren\'t saved: {{items}}. The rest was logged.',
     refunded: 'This one didn\'t use a credit.',
+    buyCredits: 'Buy credits',
     errors: {
       disabled: 'The AI is switched off right now.',
       not_allowed: 'The AI isn\'t enabled for your account yet.',
       rate_minute: 'Too many requests in a row. Wait a minute and try again.',
       rate_day: 'You used today\'s {{total}}. More tomorrow.',
       rate_month: 'You\'ve used this month\'s {{total}} AI credits. More arrive on the 1st.',
+      rate_month_packs: 'You\'re out of AI credits.',
       no_consent: 'Accept the use of AI to continue.',
       budget: 'The AI is resting until tomorrow.',
       too_long: 'Text too long. The limit is {{max}} characters.',

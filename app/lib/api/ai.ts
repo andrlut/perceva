@@ -23,6 +23,12 @@ import { todayDateKey } from './mood';
  * seu dia = 1, Resumo da semana = 0). Only a request that produced a draft
  * spends: a failure or "didn't understand" gives the credit back.
  * Migration 20261125000001.
+ *
+ * Since 20261207000001 a bought credit opens the AI for ANY account (`plan`):
+ * 'monthly' = the 40 of the month, then the packs (Premium, allowlist);
+ * 'credits' = packs only (a free account that bought, or one that left
+ * Premium): no month, and a feature that costs 0 (the week) stays Premium.
+ * `packs` says whether the packs are on sale (app_config `packs_open`).
  */
 
 export const aiKeys = {
@@ -60,6 +66,12 @@ export const AI_CONSENT_VERSION = 4;
 
 export interface AiAccess {
   enabled: boolean;
+  /** Where this account's AI comes from (servers before 20261207000001 send
+   *  nothing: read it as 'monthly'). */
+  plan?: 'monthly' | 'credits';
+  /** The credit packs are on sale. Sent with or without the AI, so a free
+   *  account knows it can buy. */
+  packs?: boolean;
   /** A current consent (LGPD) is on file. Without it the server refuses. */
   consent?: boolean;
   consent_version?: number;
@@ -299,6 +311,11 @@ export function monthLeft(access: AiAccess | undefined): { left: number; total: 
     left: Math.max(access.per_month - (access.used_month ?? 0), 0),
     total: access.per_month,
   };
+}
+
+/** The account spends only bought credits (no month of its own). */
+export function onPacksOnly(access: AiAccess | undefined): boolean {
+  return access?.enabled === true && access.plan === 'credits';
 }
 
 /** What one request of `feature` costs, in credits: null before the access
