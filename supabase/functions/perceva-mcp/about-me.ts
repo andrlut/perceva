@@ -473,7 +473,7 @@ export function buildChecklist(i: ChecklistInput) {
     key: 'avaliacao',
     title_pt: 'Avaliação',
     status: avaliacaoAt || i.selfAssessed ? 'done' : 'missing',
-    why_pt: 'Como você se vê hoje em cada área. Abre a aba Eu e é a base do resto.',
+    why_pt: 'Como você se vê hoje em cada área. Abre a aba Perfil e é a base do resto.',
     needs_premium: false,
     available: true,
     done_at: avaliacaoAt,

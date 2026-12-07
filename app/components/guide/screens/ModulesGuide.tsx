@@ -14,8 +14,10 @@ import { GuideLabel, GuideStep } from '@/components/guide/GuideStep';
 import { HubCard } from '@/components/hub/HubCard';
 import { HubSpotlight } from '@/components/hub/HubSpotlight';
 import { MODULE_ICON } from '@/components/hub/moduleMeta';
+import { useYearLetter } from '@/lib/api/yearLetter';
 import { screenGuidePrompt } from '@/lib/guide';
 import { useT } from '@/lib/i18n';
+import { LETTER_ENABLED, LETTER_YEAR, letterDoors } from '@/lib/letter';
 import type { ModuleKey } from '@/lib/modules';
 import { HUB_TOGETHER_CARD_ENABLED } from '@/lib/nav';
 import { useIsPremium } from '@/lib/premium';
@@ -36,7 +38,8 @@ import { tokens } from '@/theme';
  *
  * Two items depend on the plan and leave the sheet AND the prompt with it:
  * "Desligar" is for who can switch a module on (Premium); "Premium" is for
- * who cannot yet (free).
+ * who cannot yet (free). "Carta pra 2027" is only listed while its card is
+ * on the screen (lib/letter.ts decides).
  */
 
 const HELP = 'hub.help';
@@ -47,6 +50,7 @@ export const MODULES_GUIDE_ITEMS = [
   'spotlight',
   'rewards',
   'ai',
+  'letter',
   'together',
   'turnOff',
   'premium',
@@ -64,6 +68,8 @@ const SAMPLE_MODULE: ModuleKey = 'missoes';
 /** The options this person has on screen (see the plan note above). */
 function useModulesGuideKeys(): readonly ItemKey[] {
   const isPremium = useIsPremium();
+  const letter = useYearLetter(LETTER_YEAR, LETTER_ENABLED);
+  const letterCard = letterDoors(letter.data === undefined ? null : letter.data != null).hubCard;
   return useMemo(
     () =>
       MODULES_GUIDE_ITEMS.filter((k) =>
@@ -73,9 +79,11 @@ function useModulesGuideKeys(): readonly ItemKey[] {
             ? !isPremium
             : k === 'together'
               ? HUB_TOGETHER_CARD_ENABLED
-              : true,
+              : k === 'letter'
+                ? letterCard
+                : true,
       ),
-    [isPremium],
+    [isPremium, letterCard],
   );
 }
 
@@ -158,6 +166,18 @@ export function ModulesGuide() {
           icon="chatbubbles-outline"
           name={t('hub.cards.ai.name')}
           line={t('hub.cards.ai.credits', { left: 38, month: 40 })}
+        />,
+      ),
+    },
+    letter: {
+      icon: 'mail-outline',
+      iconColor: tokens.semantic.coin,
+      replica: half(
+        <HubCard
+          icon="mail-outline"
+          tone="gold"
+          name={t('letter.title')}
+          line={t('letter.hub.invite')}
         />,
       ),
     },

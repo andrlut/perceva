@@ -41,6 +41,30 @@ jobs:
       - name: Lint (app)
         run: pnpm --filter app lint
 
+  # The RevenueCat webhook decides who gets Premium, so its TypeScript rules
+  # run on every PR. The credit rules live in SQL and are checked by hand:
+  # supabase/tests/ai_credit_purchase.sql. Own job: publish-ota only waits
+  # for `verify`.
+  functions:
+    name: Edge Function tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Test (revenuecat-webhook)
+        working-directory: supabase/functions/revenuecat-webhook
+        run: |
+          npx -y deno@2.9.6 check --no-lock index.ts
+          npx -y deno@2.9.6 test --no-lock --allow-env
+
   # Staging only. This reaches the internal test APK, NOT the Play Store app —
   # that one listens on the `production` channel. Merging to main does not ship
   # to real users; promote deliberately via the "Promote to Production"

@@ -133,7 +133,7 @@ export default function RootLayout() {
   // Push-notification system — installs the foreground handler, reacts
   // to the Settings master switch, and re-stamps the daily "open" on
   // foreground events. No-op until the user toggles notifications on.
-  useNotificationsSetup();
+  useNotificationsSetup(queryClient);
   // RevenueCat identity — binds Purchases.logIn to the Supabase uid so
   // store subscriptions land on the right profile row (via webhook).
   // No-op in Expo Go / binaries without the native module.
@@ -304,6 +304,11 @@ export default function RootLayout() {
             <Stack.Screen name="week" options={{ headerShown: false }} />
             <Stack.Screen name="conector" options={{ headerShown: false }} />
             <Stack.Screen name="sua-ia" options={{ headerShown: false }} />
+            <Stack.Screen name="carta" options={{ headerShown: false }} />
+            <Stack.Screen
+              name="carta-cartao"
+              options={{ headerShown: false, animation: 'fade' }}
+            />
             <Stack.Screen
               name="questionnaire"
               options={{ presentation: 'modal', headerShown: false }}

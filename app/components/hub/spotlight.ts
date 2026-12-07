@@ -7,6 +7,8 @@ import type { Ionicons } from '@expo/vector-icons';
  * its destination in the screen's `openSpotlight`).
  *
  * v1 (2026-12), in priority order:
+ *   letter      the "Carta pra 2027" window is open and the person has not
+ *               written theirs (lib/letter.ts decides) → /carta
  *   partner     a partner campaign is live and the person still has a coupon
  *               within reach to take → Recompensas, on the Parcerias page
  *   assessment  the Perfil tab is still locked (no Avaliação yet) → the
@@ -17,7 +19,7 @@ import type { Ionicons } from '@expo/vector-icons';
  *               zeros) → Tutorial e vídeos
  */
 
-export type SpotlightId = 'partner' | 'assessment' | 'week' | 'tutorial';
+export type SpotlightId = 'letter' | 'partner' | 'assessment' | 'week' | 'tutorial';
 
 export interface Spotlight {
   id: SpotlightId;
@@ -32,6 +34,8 @@ export interface Spotlight {
 
 /** The facts the choice reads. Add a field when a new candidate needs one. */
 export interface SpotlightInput {
+  /** The year-end letter's invitation is up (lib/letter.ts letterDoors). */
+  letterInvite: boolean;
   /** The live partner campaign's brand, or null without a campaign. */
   partnerName: string | null;
   /** Coupons of that campaign the person can take right now. */
@@ -43,6 +47,17 @@ export interface SpotlightInput {
 }
 
 type Candidate = (input: SpotlightInput) => Spotlight | null;
+
+const letter: Candidate = ({ letterInvite }) =>
+  letterInvite
+    ? {
+        id: 'letter',
+        icon: 'mail-outline',
+        titleKey: 'letter.spotlight.title',
+        lineKey: 'letter.spotlight.line',
+        dest: 'carta',
+      }
+    : null;
 
 const partner: Candidate = ({ partnerName, openCoupons }) =>
   partnerName && openCoupons > 0
@@ -88,7 +103,7 @@ const TUTORIAL: Spotlight = {
 };
 
 /** In priority order; the first that applies wins. The last always does. */
-const CANDIDATES: readonly Candidate[] = [partner, assessment, week, () => TUTORIAL];
+const CANDIDATES: readonly Candidate[] = [letter, partner, assessment, week, () => TUTORIAL];
 
 export function pickSpotlight(input: SpotlightInput): Spotlight {
   for (const candidate of CANDIDATES) {

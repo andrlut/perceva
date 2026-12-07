@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { CoinIcon } from '@/components/CoinIcon';
 import { ScreenGearButton } from '@/components/guide/ScreenGearButton';
@@ -93,6 +93,27 @@ export function TodayHeader({
   pill,
 }: Props) {
   const { t } = useT();
+  const { width } = useWindowDimensions();
+
+  // Menu v2, past day on a narrow phone: the "Hoje" pill and the gear share
+  // this row and the date keeps ~149px of a 360dp screen. "Segunda, 30 de
+  // nov" needs ~225px, so even at the 80% floor it still cut the day number
+  // ("Segunda, 3…"). There the weekday goes to its first three letters
+  // ("Seg, 30 de nov"), which fits once shrunk. Today's row (no pill) always
+  // fitted. Slicing is safe for both languages: every pt and en weekday
+  // abbreviates to its first three.
+  //
+  // Why 410: measured with the header's own font over every date from 2026
+  // to 2032, in both languages, at the 80% floor. The short form never cuts
+  // from 360dp up. The full form still cuts below 410: a few pt dates at
+  // 392/393 ("Domingo, 30 de mar") and the en "Wednesday, …" ones up to
+  // ~404 (the en "Today" pill is wider too). From 410 up nothing cuts. It
+  // is arithmetic, not a device test, and assumes the system font at its
+  // normal size.
+  const shortWeekday = NAV_V2_ENABLED && onResetToday != null && width < 410;
+  const weekday = shortWeekday
+    ? `${weekdayLabel.replace(/,$/, '').slice(0, 3)},`
+    : weekdayLabel;
 
   return (
     <View style={styles.wrap}>
@@ -111,6 +132,8 @@ export function TodayHeader({
           onPress={onDate}
           style={styles.headlineWrap}
           accessibilityRole="button"
+          // The full date for a screen reader, whatever the row had room for.
+          accessibilityLabel={`${weekdayLabel} ${monthDayLabel}`}
           accessibilityHint={t('home.dayNav.calendarA11y')}
         >
           {/* Menu v2: the gear took 32px from this row. On a 360dp phone the
@@ -123,7 +146,7 @@ export function TodayHeader({
             adjustsFontSizeToFit={NAV_V2_ENABLED}
             minimumFontScale={0.8}
           >
-            {weekdayLabel}{' '}
+            {weekday}{' '}
             <Text style={styles.headlineNum}>{monthDayLabel}</Text>
           </Text>
         </Pressable>
