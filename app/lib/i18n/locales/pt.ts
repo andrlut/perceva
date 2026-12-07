@@ -459,7 +459,7 @@ const pt: Translations = {
         spotlight: {
           title: 'Em cartaz',
           body: 'O cartão dourado do topo mostra o que vale abrir agora.',
-          ai: 'Na campanha de fim de ano, enquanto a pessoa não guardou a Carta pra 2027, ele leva pra carta. Com uma parceria ativa e cupom por pegar, ele leva pra Recompensas, na página Parcerias. Com a aba Perfil ainda trancada, leva pra Autoavaliação, que é o que abre ela. Depois disso abre o Resumo da semana, que fica pronto toda segunda. Na primeira semana da conta, abre Tutorial e vídeos.',
+          ai: 'Com uma parceria ativa e cupom por pegar, ele leva pra Recompensas, na página Parcerias. Com a aba Perfil ainda trancada, leva pra Autoavaliação, que é o que abre ela. Depois disso abre o Resumo da semana, que fica pronto toda segunda. Na primeira semana da conta, abre Tutorial e vídeos.',
         },
         rewards: {
           title: 'Recompensas',
@@ -474,7 +474,7 @@ const pt: Translations = {
         letter: {
           title: 'Carta pra 2027',
           body: 'A campanha de fim de ano: três desejos pra 2027 e o primeiro passo de cada um.',
-          ai: 'O cartão aparece de 20 de dezembro a 31 de janeiro. Quem já guardou a carta continua vendo o cartão depois disso, pra reler, chamar a testemunha ou apagar. O toque abre a tela da carta.',
+          ai: 'O cartão aparece de 20 de dezembro a 31 de janeiro, e nesse período o Em cartaz do topo também leva pra carta enquanto a pessoa não guardou a dela. Quem já guardou a carta continua vendo o cartão depois disso, pra reler, chamar a testemunha ou apagar. O toque abre a tela da carta.',
         },
         together: {
           title: 'Juntos',

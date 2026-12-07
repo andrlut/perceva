@@ -468,7 +468,7 @@ const en = {
         spotlight: {
           title: 'Now showing',
           body: 'The gold card at the top shows what is worth opening now.',
-          ai: 'During the year-end campaign, while the person has not kept the Letter to 2027, it leads to the letter. With a live partnership and a coupon still to take, it leads to Rewards, on the Partners page. While the Profile tab is still locked, it leads to the self-assessment, which is what opens it. After that it opens the Week in review, ready every Monday. In the account\'s first week, it opens Tutorial and videos.',
+          ai: 'With a live partnership and a coupon still to take, it leads to Rewards, on the Partners page. While the Profile tab is still locked, it leads to the self-assessment, which is what opens it. After that it opens the Week in review, ready every Monday. In the account\'s first week, it opens Tutorial and videos.',
         },
         rewards: {
           title: 'Rewards',
@@ -483,7 +483,7 @@ const en = {
         letter: {
           title: 'Letter to 2027',
           body: 'The year-end campaign: three wishes for 2027 and the first step of each.',
-          ai: 'The card shows from December 20 to January 31. Whoever already kept a letter still sees the card after that, to read it again, call the witness or delete it. The tap opens the letter screen.',
+          ai: 'The card shows from December 20 to January 31, and in that period the Now showing card at the top also leads to the letter until the person keeps theirs. Whoever already kept a letter still sees the card after that, to read it again, call the witness or delete it. The tap opens the letter screen.',
         },
         together: {
           title: 'Together',
