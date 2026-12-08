@@ -4240,6 +4240,9 @@ const en = {
       invite: 'Send the invitation',
       hideA11y: 'Leave only the card on screen',
       showA11y: 'Show the buttons again',
+      /** Only in a binary that makes the image (lib/shareImage). */
+      shareImage: 'Share image',
+      imageFailed: 'Could not share the image. Tap the card and take a screenshot.',
     },
     /** The invitation on top of Practices. */
     home: {
@@ -4305,6 +4308,12 @@ const en = {
           title: 'The card',
           body: 'A story-shaped picture with the seal, the areas and the first step. Take a screenshot to send it.',
           ai: 'Tapping the card hides the buttons so the screenshot comes out clean, and tapping again brings them back. The app does not produce the image file by itself yet.',
+        },
+        /** Instead of `card`, in a binary that makes the image. */
+        cardImage: {
+          title: 'The card',
+          body: 'A story-shaped picture with the seal, the areas and the first step. On the card screen, Share image sends it as a photo.',
+          ai: 'The Share image button makes a picture of the card alone, without the buttons, and opens the phone\'s share sheet. The picture is the same card as on screen: it never carries the text of the wishes. A screenshot works too: tapping the card hides the buttons, and tapping again brings them back.',
         },
         read: {
           title: 'Read my letter',

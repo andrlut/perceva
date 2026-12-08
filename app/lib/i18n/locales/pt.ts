@@ -4273,6 +4273,9 @@ const pt: Translations = {
       invite: 'Mandar o convite',
       hideA11y: 'Deixar só o cartão na tela',
       showA11y: 'Mostrar os botões de novo',
+      /** Só no binário que gera a imagem (lib/shareImage). */
+      shareImage: 'Compartilhar imagem',
+      imageFailed: 'Não deu pra compartilhar a imagem. Toque no cartão e tire um print.',
     },
     /** O convite no topo de Práticas. */
     home: {
@@ -4338,6 +4341,12 @@ const pt: Translations = {
           title: 'O cartão',
           body: 'Uma imagem no formato de story com o lacre, as áreas e o primeiro passo. Tire um print pra mandar.',
           ai: 'Tocar no cartão esconde os botões pro print sair limpo, e tocar de novo traz de volta. O app ainda não gera o arquivo da imagem sozinho.',
+        },
+        /** No lugar de `card`, no binário que gera a imagem. */
+        cardImage: {
+          title: 'O cartão',
+          body: 'Uma imagem no formato de story com o lacre, as áreas e o primeiro passo. Na tela do cartão, Compartilhar imagem manda a foto dele.',
+          ai: 'O botão Compartilhar imagem gera a foto só do cartão, sem os botões, e abre o compartilhar do celular. A imagem é o mesmo cartão da tela: nunca leva o texto dos desejos. O print também vale: tocar no cartão esconde os botões, e tocar de novo traz de volta.',
         },
         read: {
           title: 'Ler minha carta',

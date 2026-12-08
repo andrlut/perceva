@@ -96,6 +96,8 @@ export type AppEventName =
   | 'letter_shared'
   /** The card screen opened. */
   | 'letter_card_opened'
+  /** The card went out as an image: the share sheet opened with it (1.5.0 binary on). */
+  | 'letter_card_image_shared'
   /** The person deleted the letter. */
   | 'letter_deleted'
   /**
