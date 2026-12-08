@@ -1,4 +1,5 @@
 import type { ConfigContext, ExpoConfig } from 'expo/config';
+import { AndroidConfig, withAndroidManifest } from 'expo/config-plugins';
 
 /**
  * Variantes do app por ambiente. `app.json` continua sendo a config inteira
@@ -19,10 +20,37 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
  * NUNCA mexa no ramo de produção daqui: o pacote `perceva.app` tem que
  * casar com o Play Console.
  *
- * (A única outra extensão é a chave PERCEVA_SCREEN_TIME_IOS, logo abaixo;
- * desligada, ela só acrescenta `extra.screenTimeIOS: false`.)
+ * As outras extensões, todas logo abaixo:
+ * - a chave PERCEVA_SCREEN_TIME_IOS: desligada, ela só acrescenta
+ *   `extra.screenTimeIOS: false`;
+ * - o Google no iPhone e o arquivo do Firebase (GOOGLE_IOS_URL_SCHEME,
+ *   GOOGLE_SERVICES_JSON): sem as variáveis, nada muda;
+ * - a meta-data que desliga o auto-init do FCM no manifesto do Android
+ *   (sempre; sem o arquivo do Firebase ela não faz nada).
  */
 const IS_DEV_VARIANT = process.env.APP_VARIANT === 'development';
+
+/**
+ * Google login on iPhone + the Firebase file (build 1.5.0). Both come from
+ * EAS environment variables, never from this public repo:
+ *
+ * - GOOGLE_IOS_URL_SCHEME: the REVERSED client id of the Google OAuth iOS
+ *   client (`com.googleusercontent.apps.<id>`). It is a public value (it ends
+ *   up in Info.plist), so it may also live in the eas.json profile env. Without
+ *   it the google-signin plugin runs with no options, as in 1.4.0: the button
+ *   works on Android and Google login does NOT work on iPhone. The JS side
+ *   (`iosClientId` in lib/auth/google.ts, and showing the button on iPhone)
+ *   comes later by OTA, once the client exists.
+ *   Apple rule 4.8: Google on iPhone needs Sign in with Apple next to it —
+ *   expo-apple-authentication is in app.json for that.
+ * - GOOGLE_SERVICES_JSON: an EAS "file" variable holding google-services.json
+ *   (Firebase project with perceva.app AND perceva.app.dev). It is the base
+ *   for remote push on Android; 1.5.0 ships no token code. Without it the
+ *   build has no Firebase at all.
+ */
+const GOOGLE_IOS_URL_SCHEME = process.env.GOOGLE_IOS_URL_SCHEME?.trim() || null;
+const GOOGLE_SERVICES_JSON = process.env.GOOGLE_SERVICES_JSON?.trim() || null;
+const GOOGLE_SIGNIN_PLUGIN = '@react-native-google-signin/google-signin';
 
 /**
  * Screen Time on iPhone (Conectividades) — OFF unless PERCEVA_SCREEN_TIME_IOS=1.
@@ -106,5 +134,43 @@ function withScreenTimeIOS(config: ExpoConfig): ExpoConfig {
   };
 }
 
+function withGoogle(config: ExpoConfig): ExpoConfig {
+  let next = config;
+  if (GOOGLE_IOS_URL_SCHEME) {
+    if (!GOOGLE_IOS_URL_SCHEME.startsWith('com.googleusercontent.apps.')) {
+      throw new Error('GOOGLE_IOS_URL_SCHEME must be the reversed iOS client id (com.googleusercontent.apps.…).');
+    }
+    next = {
+      ...next,
+      plugins: (next.plugins ?? []).map((p) =>
+        p === GOOGLE_SIGNIN_PLUGIN ? [GOOGLE_SIGNIN_PLUGIN, { iosUrlScheme: GOOGLE_IOS_URL_SCHEME }] : p,
+      ),
+    };
+  }
+  if (GOOGLE_SERVICES_JSON) {
+    next = { ...next, android: { ...next.android, googleServicesFile: GOOGLE_SERVICES_JSON } };
+  }
+  return next;
+}
+
+/**
+ * With google-services.json in the build, the Firebase Messaging SDK (pulled
+ * in by expo-notifications) would create a token and an installation id on
+ * its own at startup, before the person ever accepts push — and the stores'
+ * data forms would have to declare a device id. This keeps it off until the
+ * app asks for a token on purpose. Harmless without the Firebase file.
+ */
+function withFcmAutoInitOff(config: ExpoConfig): ExpoConfig {
+  return withAndroidManifest(config, (c) => {
+    const app = AndroidConfig.Manifest.getMainApplicationOrThrow(c.modResults);
+    AndroidConfig.Manifest.addMetaDataItemToMainApplication(
+      app,
+      'firebase_messaging_auto_init_enabled',
+      'false',
+    );
+    return c;
+  });
+}
+
 export default ({ config }: ConfigContext): ExpoConfig =>
-  withScreenTimeIOS(withVariant(config as ExpoConfig));
+  withFcmAutoInitOff(withGoogle(withScreenTimeIOS(withVariant(config as ExpoConfig))));

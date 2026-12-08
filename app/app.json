@@ -2,7 +2,7 @@
   "expo": {
     "name": "Perceva",
     "slug": "rpgtasks",
-    "version": "1.4.0",
+    "version": "1.5.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "rpgtasks",
@@ -17,7 +17,10 @@
         "UIBackgroundModes": [
           "audio"
         ]
-      }
+      },
+      "associatedDomains": [
+        "applinks:perceva.app"
+      ]
     },
     "android": {
       "package": "perceva.app",
@@ -35,11 +38,37 @@
         "android.permission.health.READ_SLEEP",
         "android.permission.health.READ_EXERCISE",
         "android.permission.health.READ_STEPS"
+      ],
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "perceva.app",
+              "pathPrefix": "/c/"
+            },
+            {
+              "scheme": "https",
+              "host": "perceva.app",
+              "path": "/2027"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        }
       ]
     },
     "web": {
       "output": "single",
       "favicon": "./assets/images/favicon.png"
+    },
+    "locales": {
+      "pt": "./languages/pt.json",
+      "en": "./languages/en.json"
     },
     "plugins": [
       "expo-router",
@@ -65,6 +94,7 @@
       "expo-font",
       "expo-localization",
       "@react-native-google-signin/google-signin",
+      "expo-apple-authentication",
       "expo-video",
       [
         "expo-speech-recognition",
@@ -97,7 +127,8 @@
             ]
           },
           "android": {
-            "minSdkVersion": 26
+            "minSdkVersion": 26,
+            "enableMinifyInReleaseBuilds": true
           }
         }
       ]
