@@ -5,7 +5,7 @@ import { supabase } from '@/lib/supabase';
 
 /**
  * The LGPD consent of the Conectividades module (migration
- * 20261206000001_connect_consent). Sleep, exercise and steps are health data
+ * 20261207000001_connect_consent). Sleep, exercise and steps are health data
  * (sensitive, LGPD art. 5º II) and the time spent in each app can reveal
  * sensitive things (art. 11 §1), so each source has its own specific,
  * prominent consent, recorded on the server BEFORE the OS permission sheet.

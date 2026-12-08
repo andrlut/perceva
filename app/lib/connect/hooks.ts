@@ -367,12 +367,12 @@ export function useRefreshConnectOnFocus(): void {
 }
 
 /**
- * The only analytics of the module: that a source was switched on or off,
- * and on which platform. NEVER a value read from a source, a minute, a step
- * or a package name.
+ * The only analytics of the module: that a source was switched on or off.
+ * The system rides in track()'s envelope (`os`). NEVER a value read from a
+ * source, a minute, a step or a package name.
  */
 export function trackConnect(kind: 'on' | 'off', source: ConnectScope): void {
-  track(kind === 'on' ? 'connect_on' : 'connect_off', { source, platform: CONNECT_PLATFORM });
+  track(kind === 'on' ? 'connect_on' : 'connect_off', { source });
 }
 
 /**
