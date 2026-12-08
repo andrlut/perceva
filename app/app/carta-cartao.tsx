@@ -96,11 +96,13 @@ export default function LetterCardScreen() {
     Haptics.selectionAsync().catch(() => {});
     setImageBusy(true);
     setImageFailed(false);
+    // Settles once the sheet is up, never on its close (iOS may not report
+    // it), so the button can't stay spinning (lib/shareImage.ts).
     const result = await shareViewAsImage(cardRef, {
       dialogTitle: t('letter.cardScreen.shareImage'),
     });
     setImageBusy(false);
-    if (result === 'shared') track('letter_card_image_shared', { year: LETTER_YEAR });
+    if (result === 'opened') track('letter_card_image_shared', { year: LETTER_YEAR });
     else setImageFailed(true);
   };
 

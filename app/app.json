@@ -14,6 +14,7 @@
       "buildNumber": "1",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
+        "NSPhotoLibraryAddUsageDescription": "O Perceva grava nas suas Fotos só a imagem que você pedir pra salvar, como o cartão da sua carta. Ele não lê as suas fotos.",
         "UIBackgroundModes": [
           "audio"
         ]
