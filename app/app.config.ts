@@ -8,9 +8,12 @@ import { AndroidConfig, withAndroidManifest } from 'expo/config-plugins';
  *
  * - sem `APP_VARIANT`: devolve o `app.json` intacto → `perceva.app`.
  *   Builds `preview`/`production`, `eas update` e o Metro caem aqui.
- * - `APP_VARIANT=development` (perfil `development` do eas.json): o
- *   "Perceva Dev", um build de desenvolvimento com pacote PRÓPRIO, que
+ * - `APP_VARIANT=development` (perfis `development` e `dev-standalone` do
+ *   eas.json): o "Perceva Dev", com pacote PRÓPRIO e ícone próprio, que
  *   instala AO LADO do app da Play em vez de exigir desinstalá-lo.
+ *   `development` é o dev client (precisa do Metro); `dev-standalone` é um
+ *   APK de release com o JS dentro, que roda sozinho longe do PC e recebe
+ *   OTA pelo canal `dev-standalone`.
  *
  * O que muda no Dev por causa do pacote está anotado na PR que criou isto:
  * login com Google precisa de um client OAuth Android próprio, compras do
@@ -91,11 +94,23 @@ const APPLE_TEAM_ID = '32XULDYA45';
 function withVariant(base: ExpoConfig): ExpoConfig {
   if (!IS_DEV_VARIANT) return base;
 
+  // Ícone próprio (fundo verde-petróleo + etiqueta DEV), pra nunca confundir
+  // com o app oficial quando os dois estão instalados. A versão monocromática
+  // (ícones temáticos do Android) segue a mesma.
   return {
     ...base,
     name: 'Perceva Dev',
+    icon: './assets/images/dev/icon.png',
     ios: { ...base.ios, bundleIdentifier: 'perceva.app.dev' },
-    android: { ...base.android, package: 'perceva.app.dev' },
+    android: {
+      ...base.android,
+      package: 'perceva.app.dev',
+      adaptiveIcon: {
+        ...base.android?.adaptiveIcon,
+        foregroundImage: './assets/images/dev/android-icon-foreground.png',
+        backgroundImage: './assets/images/dev/android-icon-background.png',
+      },
+    },
   };
 }
 
