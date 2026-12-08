@@ -1,7 +1,9 @@
 {
-  "NSMicrophoneUsageDescription": "Perceva uses the microphone so you can tell it about your day by voice.",
-  "NSSpeechRecognitionUsageDescription": "Perceva uses your phone's speech recognition to turn what you say about your day into text.",
-  "NSHealthShareUsageDescription": "Perceva reads your sleep, workouts and steps from the Health app to show them next to your practices.",
-  "NSHealthUpdateUsageDescription": "Perceva doesn't write anything to the Health app: it only reads the sleep, workouts and steps you allow.",
-  "NSPhotoLibraryAddUsageDescription": "Perceva saves to Photos only the image you ask it to save, like your letter's card. It doesn't read your photos."
+  "ios": {
+    "NSMicrophoneUsageDescription": "Perceva uses the microphone so you can tell it about your day by voice.",
+    "NSSpeechRecognitionUsageDescription": "Perceva uses your phone's speech recognition to turn what you say about your day into text.",
+    "NSHealthShareUsageDescription": "Perceva reads your sleep, workouts and steps from the Health app to show them next to your practices.",
+    "NSHealthUpdateUsageDescription": "Perceva doesn't write anything to the Health app: it only reads the sleep, workouts and steps you allow.",
+    "NSPhotoLibraryAddUsageDescription": "Perceva saves to Photos only the image you ask it to save, like your letter's card. It doesn't read your photos."
+  }
 }
