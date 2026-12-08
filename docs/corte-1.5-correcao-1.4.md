@@ -6,10 +6,13 @@ Quem ficou na 1.4.0 só recebe correção pela linha `release/1.4`.
 
 | Linha | Runtime | Quem recebe | Como publica |
 |---|---|---|---|
-| `main` | 1.5.0 | binário 1.5.0 | Promote to Production, `ref` = `main` |
-| `release/1.4` | 1.4.0 | binário 1.4.0 | Promote to Production, `ref` = `release/1.4` |
+| `main` | 1.5.0 | binário 1.5.0 | Promote to Production, `line` = `main` |
+| `release/1.4` | 1.4.0 | binário 1.4.0 | Promote to Production, `line` = `release/1.4` |
 
 As duas linhas publicam no MESMO canal `production`. Cada celular só baixa o update do próprio runtime.
+
+No Run workflow, o "Use workflow from" fica SEMPRE em `main`. A linha se escolhe no campo `line`.
+O promote recusa outro "Use workflow from": trocar só ele publicaria a `main`, não a linha.
 
 ## 1. No dia do corte, ANTES de mesclar a #619
 
@@ -19,10 +22,13 @@ git push origin origin/main:refs/heads/release/1.4
 ```
 
 Depois: **Actions → Promote to Production → Run workflow** com
-`confirm` = `production`, `ref` = `release/1.4` e `dryRun` ligado.
+"Use workflow from" = `main`, `confirm` = `production`, `line` = `release/1.4` e `dryRun` ligado.
 Verde = o caminho funciona e nada foi publicado. Só então mesclar a #619.
 
-Antes do dia do corte, o teste possível é `ref` = `main` com `dryRun` ligado.
+Daí até mesclar a #619, o promote da `main` recusa: a 1.4.0 já é da linha.
+Depois do merge, a `main` só promove com a 1.5.0 na loja (`newRuntimeOk` no primeiro promote), como sempre.
+
+Antes do dia do corte, o teste possível é `line` = `main` com `dryRun` ligado.
 
 ## 2. Corrigir a 1.4.0
 
@@ -36,16 +42,26 @@ Antes do dia do corte, o teste possível é `ref` = `main` com `dryRun` ligado.
 3. `cd app && npx tsc --noEmit && npx expo lint`
 4. PR contra a linha: `gh pr create --base release/1.4`. O CI roda typecheck e lint nela.
    Merge: `gh pr merge <n> --squash --admin --delete-branch`.
-5. Promote to Production com `ref` = `release/1.4` e `dryRun` ligado. Verde → de novo com `dryRun` desligado.
+5. Promote to Production com "Use workflow from" = `main`, `line` = `release/1.4` e `dryRun` ligado.
+   Verde → de novo com `dryRun` desligado.
 6. O bug também existe na 1.5.0? PR separada contra a `main` (cherry-pick do commit).
    Nunca mesclar a `main` na `release/1.4`: o `app.json` viraria 1.5.0 e o promote recusa.
 
-O que o promote confere quando `ref` = `release/1.4`:
+O que o promote confere em qualquer linha: o "Use workflow from" é `main`.
+
+Quando `line` = `release/1.4`:
 
 - `app.json` em 1.4.x;
 - nenhum arquivo nativo mudou desde o corte (o intervalo todo, não só o último commit);
 - o canal `production` já serviu esse runtime (senão ninguém receberia);
 - `newRuntimeOk` é recusado: essa linha nunca abre runtime novo.
+
+Quando `line` = `main`:
+
+- com a `release/1.4` existindo, o `app.json` da `main` está à frente dela;
+- o runtime da `main` não está atrás do update mais novo da `production` (o `newRuntimeOk` passa por cima, como antes).
+
+Uma `main` de volta em 1.4.0 (conflito mal resolvido, revert parcial) mandaria o JS da 1.5 pra 1.4.0: é isso que essas duas travas barram.
 
 Desfazer uma correção da 1.4: republicar o grupo 1.4.0 anterior.
 
@@ -99,7 +115,7 @@ Pra aposentar:
 1. Ligar `min_version` 1.5.0 em `android_release` (só com 100% de liberação na Play e com `min_os: 26`; ver CLAUDE.md).
 2. Guardar a ponta: `git tag v1.4-final origin/release/1.4 && git push origin v1.4-final`.
 3. Apagar a linha: `git push origin --delete release/1.4`.
-4. PR tirando a opção `release/1.4` do Promote e do `ci.yml`.
+4. PR tirando a `release/1.4` do Promote (a opção e as checagens da linha) e do `ci.yml`.
 
 Atenção: a 1.5.0 exige Android 8 (API 26). Quem está no Android 7 nunca sai da 1.4.0.
 

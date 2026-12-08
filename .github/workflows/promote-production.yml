@@ -10,10 +10,12 @@ name: Promote to Production
 # JS/TS only. Native changes (new deps, app.json, SDK bumps) still need a
 # fresh `eas build` + a Play Store release.
 #
-# Two lines can be promoted (input `ref`):
+# Two lines can be promoted (input `line`):
 #   - main         the default: what this workflow always shipped.
 #   - release/1.4  JS-only fixes for the 1.4.0 binary after the 1.5.0 cut,
 #                  when main only talks to 1.5.0. docs/corte-1.5-correcao-1.4.md
+# The line is picked ONLY in that input. GitHub's own "Use workflow from"
+# (the `ref` of the dispatch API) stays on main: the guard refuses any other.
 # `dryRun` runs every guard and exports the bundle, then stops before
 # `eas update`: nothing is published. The confirmation is still required.
 
@@ -32,8 +34,9 @@ on:
         type: boolean
         required: false
         default: false
-      ref:
-        description: 'What to ship: main, or release/1.4 (fixes for the 1.4.0 binary after the 1.5.0 cut)'
+      # Not `ref`: that name is already GitHub's "Use workflow from".
+      line:
+        description: 'Line to ship: main, or release/1.4 (fixes for the 1.4.0 binary after the 1.5.0 cut). Leave "Use workflow from" on main.'
         type: choice
         options:
           - main
@@ -61,23 +64,33 @@ jobs:
           echo "::error::Confirmation did not match. Type exactly: production"
           exit 1
 
-      # `ref` is a choice in the UI, but an API call can send anything. Only
+      # The run must come from main ("Use workflow from"). The checkout below
+      # only reads the `line` input, so a run started from release/1.4 with
+      # `line` left on main would publish main: a promote nobody asked for.
+      # main also holds the newest copy of these guards. release/1.4 is cut
+      # from main after this check exists, so its copy refuses the same way.
+      #
+      # `line` is a choice in the UI, but an API call can send anything. Only
       # these two names pass (and the checkout below can only ever resolve to
       # one of them). release/1.4 never opens a runtime: it only ships to the
       # 1.4.0 binary people already have.
-      - name: Check ref
+      - name: Check where it runs from and the line
         env:
-          PROMOTE_REF: ${{ inputs.ref }}
+          PROMOTE_LINE: ${{ inputs.line }}
           NEW_RUNTIME_OK: ${{ inputs.newRuntimeOk }}
         run: |
-          case "$PROMOTE_REF" in
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Run this from main: \"Use workflow from\" must be main, found '${GITHUB_REF#refs/heads/}'. Pick the line to ship in the 'line' input."
+            exit 1
+          fi
+          case "$PROMOTE_LINE" in
             main|release/1.4) ;;
             *)
-              echo "::error::ref must be main or release/1.4."
+              echo "::error::line must be main or release/1.4."
               exit 1
               ;;
           esac
-          if [ "$PROMOTE_REF" = "release/1.4" ] && [ "$NEW_RUNTIME_OK" = "true" ]; then
+          if [ "$PROMOTE_LINE" = "release/1.4" ] && [ "$NEW_RUNTIME_OK" = "true" ]; then
             echo "::error::newRuntimeOk does not apply to release/1.4: that line only ships to the 1.4.0 binary already in the stores."
             exit 1
           fi
@@ -101,11 +114,13 @@ jobs:
       EXPO_PUBLIC_REVENUECAT_APPLE_KEY: appl_aVYyGubrAplehAnTAyBkIsGQFsd
 
     steps:
-      # Whatever `ref` carries, only main or release/1.4 is ever checked out.
+      # Whatever `line` carries, only main or release/1.4 is ever checked out.
+      # fetch-depth 0 also brings every other branch as origin/*: the two
+      # line checks below compare against the other line.
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref == 'release/1.4' && 'release/1.4' || 'main' }}
+          ref: ${{ inputs.line == 'release/1.4' && 'release/1.4' || 'main' }}
           fetch-depth: 0
 
       - name: Setup pnpm
@@ -150,7 +165,7 @@ jobs:
       #      range (the check above only sees the last commit). The cut is
       #      where release/1.4 left main.
       - name: Check the 1.4 line (release/1.4 only)
-        if: inputs.ref == 'release/1.4'
+        if: inputs.line == 'release/1.4'
         working-directory: app
         run: |
           set -euo pipefail
@@ -175,6 +190,38 @@ jobs:
           fi
           echo "release/1.4 on app.json $VERSION, $(git rev-list --count "$BASE"..HEAD) commit(s) since the cut at $(git rev-parse --short "$BASE")."
 
+      # main only (the checkout resolves to main whenever `line` is not
+      # release/1.4). Once release/1.4 exists, the 1.4.0 binaries take fixes
+      # from it alone, so main must sit on a NEWER app.json version. main back
+      # on 1.4.0 (a conflict solved the wrong way, a partial revert, then
+      # another commit that hides it from the last-commit check) would ship
+      # main's JS to the 1.4.0 binaries. The runtime guard below cannot see
+      # that when the newest production group is a 1.4 fix: 1.4.0 = 1.4.0.
+      # Before the cut release/1.4 does not exist and this passes. On the cut
+      # day, between creating release/1.4 and merging the 1.5.0 bump, main is
+      # refused here on purpose: the 1.4.0 binaries already belong to the line.
+      - name: Check main is ahead of the 1.4 line (main only)
+        if: inputs.line != 'release/1.4'
+        working-directory: app
+        run: |
+          set -euo pipefail
+          if ! git rev-parse -q --verify refs/remotes/origin/release/1.4 >/dev/null; then
+            echo "No release/1.4 line: nothing to compare."
+            exit 0
+          fi
+          MAIN_V=$(node -e "console.log(require('./app.json').expo.version||'')")
+          LINE_V=$(git show refs/remotes/origin/release/1.4:app/app.json | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{console.log((JSON.parse(s).expo||{}).version||'')})")
+          if [ -z "$MAIN_V" ] || [ -z "$LINE_V" ]; then
+            echo "::error::Could not read app.json version on main ('$MAIN_V') or release/1.4 ('$LINE_V'). Refusing to publish blind."
+            exit 1
+          fi
+          NEWEST=$(printf '%s\n' "$MAIN_V" "$LINE_V" | sort -V | tail -1)
+          if [ "$MAIN_V" = "$LINE_V" ] || [ "$NEWEST" != "$MAIN_V" ]; then
+            echo "::error::main is on app.json $MAIN_V and release/1.4 on $LINE_V. main must be ahead: the binaries on $LINE_V take fixes from release/1.4 only. Was app.json reverted on main? On the cut day, merge the version bump before promoting main again."
+            exit 1
+          fi
+          echo "main on app.json $MAIN_V, ahead of release/1.4 on $LINE_V."
+
       # The file check above only sees the LAST commit, so a native change
       # merged a few commits back slips past it. This one checks the thing that
       # actually decides whether an update is reachable: the runtimeVersion.
@@ -195,20 +242,22 @@ jobs:
       # has it". When the runtimes differ, the guard asks EAS whether
       # production has EVER served this runtime: yes = a binary on it exists
       # and receives the update. On main that second question only runs where
-      # the old rule failed, and it can only pass once main's runtime already
-      # went out through `newRuntimeOk` (1.5.0 live, first promote done).
-      # Until then main fails exactly as before.
+      # the old rule failed AND main's runtime is NEWER than the newest group
+      # (main always carries the newest runtime; one behind it means app.json
+      # went backwards and main's JS would reach older binaries). It can only
+      # pass once main's runtime already went out through `newRuntimeOk`
+      # (1.5.0 live, first promote done). Until then main fails as before.
       - name: Reject a runtime the installed binary cannot receive
         working-directory: app
         env:
           NEW_RUNTIME_OK: ${{ inputs.newRuntimeOk }}
-          PROMOTE_REF: ${{ inputs.ref }}
+          PROMOTE_LINE: ${{ inputs.line }}
         run: |
           set -euo pipefail
           LOCAL_RUNTIME=$(node -e "const v=require('./app.json').expo; const p=v.runtimeVersion; console.log(typeof p==='string'?p:(p&&p.policy==='appVersion'?v.version:''))")
           if [ -z "$LOCAL_RUNTIME" ]; then
-            if [ "$PROMOTE_REF" != "main" ]; then
-              echo "::error::Could not resolve a runtimeVersion from app.json on $PROMOTE_REF. Refusing to publish blind."
+            if [ "$PROMOTE_LINE" != "main" ]; then
+              echo "::error::Could not resolve a runtimeVersion from app.json on $PROMOTE_LINE. Refusing to publish blind."
               exit 1
             fi
             echo "::warning::Could not resolve a runtimeVersion from app.json (non-appVersion policy?). Skipping this guard."
@@ -227,10 +276,17 @@ jobs:
           fi
           LIVE_RUNTIME=$(printf '%s' "$LIST_JSON" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const j=JSON.parse(s);const g=(j.currentPage||j)[0]||{};console.log(g.runtimeVersion||((g.updates||[{}])[0]||{}).runtimeVersion||'')})")
           echo "app.json runtime: $LOCAL_RUNTIME | production is serving: $LIVE_RUNTIME"
-          if [ "$PROMOTE_REF" = "main" ]; then
+          if [ "$PROMOTE_LINE" = "main" ]; then
             # The pre-cut rule, unchanged: these three cases pass.
             if [ -z "$LIVE_RUNTIME" ] || [ "$LOCAL_RUNTIME" = "$LIVE_RUNTIME" ] || [ "$NEW_RUNTIME_OK" = "true" ]; then
               exit 0
+            fi
+            # Only a runtime AHEAD of the newest group may ask the second
+            # question. Behind it = app.json went backwards on main.
+            NEWEST=$(printf '%s\n' "$LIVE_RUNTIME" "$LOCAL_RUNTIME" | sort -V | tail -1)
+            if [ "$NEWEST" != "$LOCAL_RUNTIME" ]; then
+              echo "::error::app.json on main ($LOCAL_RUNTIME) is behind the newest runtime production serves ($LIVE_RUNTIME). main always carries the newest runtime: check app/app.json (a merge or revert gone wrong?). Fixes for an older binary go through its release line."
+              exit 1
             fi
           elif [ -n "$LIVE_RUNTIME" ] && [ "$LOCAL_RUNTIME" = "$LIVE_RUNTIME" ]; then
             exit 0
@@ -245,10 +301,10 @@ jobs:
             echo "production already serves $LOCAL_RUNTIME next to $LIVE_RUNTIME: the binaries on $LOCAL_RUNTIME receive this update."
             exit 0
           fi
-          if [ "$PROMOTE_REF" = "main" ]; then
+          if [ "$PROMOTE_LINE" = "main" ]; then
             echo "::error::runtimeVersion moved ($LIVE_RUNTIME -> $LOCAL_RUNTIME). Installed binaries on $LIVE_RUNTIME would IGNORE this update. Ship 'eas build --profile production' + a Play Store release first, then re-run with newRuntimeOk=true."
           else
-            echo "::error::production never served runtime $LOCAL_RUNTIME, so no installed binary would receive this. release/1.4 only ships to the runtime already in the stores: check app/app.json on $PROMOTE_REF."
+            echo "::error::production never served runtime $LOCAL_RUNTIME, so no installed binary would receive this. release/1.4 only ships to the runtime already in the stores: check app/app.json on $PROMOTE_LINE."
           fi
           exit 1
 
@@ -313,29 +369,29 @@ jobs:
       - name: Dry run summary
         if: inputs.dryRun
         env:
-          PROMOTE_REF: ${{ inputs.ref }}
+          PROMOTE_LINE: ${{ inputs.line }}
         run: |
           {
             echo "### Dry run: nothing was published"
             echo ""
-            echo "- Ref: \`$PROMOTE_REF\` at \`$(git rev-parse --short HEAD)\` $(git log -1 --pretty=%s)"
+            echo "- Line: \`$PROMOTE_LINE\` at \`$(git rev-parse --short HEAD)\` $(git log -1 --pretty=%s)"
             echo "- Every guard passed and the bundle exported with the production EXPO_PUBLIC_* values."
             echo ""
-            echo "To publish, run again with the same ref and dryRun off."
+            echo "To publish, run again with the same line and dryRun off."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Summary
         if: ${{ !inputs.dryRun }}
         env:
-          PROMOTE_REF: ${{ inputs.ref }}
+          PROMOTE_LINE: ${{ inputs.line }}
         run: |
           {
             echo "### Promoted to production"
             echo ""
             echo "- Commit: \`$(git rev-parse --short HEAD)\` $(git log -1 --pretty=%s)"
             echo "- Channel: \`production\` (Play Store app)"
-            if [ "$PROMOTE_REF" != "main" ]; then
-              echo "- Ref: \`$PROMOTE_REF\` (reaches only the binaries on its runtime)"
+            if [ "$PROMOTE_LINE" != "main" ]; then
+              echo "- Line: \`$PROMOTE_LINE\` (reaches only the binaries on its runtime)"
               echo "- Rollback here = republish the previous group OF THE SAME runtime (\`eas update:list --branch production --runtime-version <v>\`)."
             fi
             echo ""
