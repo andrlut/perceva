@@ -428,13 +428,17 @@ const en = {
         empty: 'Start drawing it',
       },
       /** Free module: `screen` (Android) or `sleep` when connected; `connected`
-       *  while connected with nothing to show; `empty` = nothing connected. */
+       *  while connected with nothing to show; `empty` = nothing connected.
+       *  `offIos`/`emptyIos`: an iPhone binary without Screen Time (health
+       *  only, see screenTimeShownHere in lib/connect/screenTimeIOS). */
       conectividades: {
         off: 'Health and screen time · free',
+        offIos: 'Sleep, exercise and steps · free',
         screen: 'Today: {{time}} on screen',
         sleep: 'Sleep: {{time}}',
         connected: 'Connected · tap to see',
         empty: 'Connect health or screen time',
+        emptyIos: 'Connect the Health app',
       },
     },
     /** The floating notice after turning a module on from its card. */
@@ -650,6 +654,8 @@ const en = {
       // → "5 months free"; 18.99/12 = 1.5825 → $1.58.
       annualBadge: '5 months free',
       annualBadgeLive: '{{months}} months free',
+      /** With the free trial on the annual card: the saving, not "months free". */
+      annualBadgeSave: 'Save {{pct}}%',
       annualName: 'Annual',
       annualPrice: '$18.99/year',
       annualEquiv: "that's $1.58/month",
@@ -674,6 +680,8 @@ const en = {
       subscribe: 'Get Perceva Premium',
       soon: 'Coming soon',
     },
+    /** Under the button when there is no free trial (App Review 3.1.2). */
+    autoRenew: 'Renews automatically. Cancel anytime in the store, at least 24 hours before renewal.',
     /** The store's free trial (2026-12-08): shown only when the store has
      *  the offer and this person can take it. {{days}} comes from the
      *  store; {{price}} is the store price of the chosen plan. */
@@ -3378,6 +3386,8 @@ const en = {
       vidaDesc: 'Your dream life in three things, at the top of Desired.',
       conectividades: 'Connections',
       conectividadesDesc: 'Sleep, exercise, steps and screen time, read on your phone. Free.',
+      /** iPhone binary without Screen Time: health only (moduleTextKey). */
+      conectividadesDescIos: 'Sleep, exercise and steps from the Health app, read on your phone. Free.',
       footnote: 'Turning a module off never deletes anything. Turn it back on and everything returns.',
       premiumNote: 'Modules are part of Premium, except Connections, which is free. Tap one to learn more.',
     },
@@ -3450,7 +3460,8 @@ const en = {
       confirmSignOutBody: 'You can log back in with the same email.',
       deleteAccount: 'Delete account',
       confirmDelete: 'Delete account?',
-      confirmDeleteBody: 'This will permanently delete your character, practices, rewards, and history. This cannot be undone.',
+      confirmDeleteBody:
+        "This will permanently delete your character, practices, rewards, and history. This cannot be undone.\n\nIf you subscribe to Premium, deleting your account does not cancel the subscription: cancel it in your phone's app store.",
       deleteNotYet: 'Not yet available',
       deleteNotYetBody: 'Account deletion is wired to the server but the admin endpoint is not active yet. For now, sign out and contact us if you need the account removed.',
       deleteFailTitle: 'Could not delete account',
@@ -4513,6 +4524,8 @@ const en = {
       noAccess: 'Reading is not allowed yet',
       noAccessHint:
         'Perceva is connected, but Health Connect does not let it read sleep, exercise and steps yet.',
+      noAccessHintIos:
+        'Perceva is connected, but the Health app does not let it read sleep, exercise and steps yet.',
       grant: 'Allow',
       sleepTitle: 'Last night',
       sleepWeek: 'Last 7 nights',
@@ -4652,6 +4665,9 @@ const en = {
       screenName: 'Connections',
       purpose:
         "It's where I see my sleep, my workouts, my steps and my screen time, read on my phone, next to my practices.",
+      /** iPhone binary without Screen Time: health only. */
+      purposeIos:
+        "It's where I see my sleep, my workouts and my steps, read on my phone, next to my practices.",
       examples: 'from my practices and my mood',
       screenLabel: 'On the screen',
       sampleApp1: 'Social app',

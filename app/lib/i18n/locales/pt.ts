@@ -419,13 +419,17 @@ const pt: Translations = {
         empty: 'Comece a desenhar',
       },
       /** Módulo grátis: `screen` (Android) ou `sleep` quando conectado;
-       *  `connected` conectado sem número pra mostrar; `empty` = nada conectado. */
+       *  `connected` conectado sem número pra mostrar; `empty` = nada conectado.
+       *  `offIos`/`emptyIos`: iPhone sem o Tempo de Uso no binário (só saúde,
+       *  ver screenTimeShownHere em lib/connect/screenTimeIOS). */
       conectividades: {
         off: 'Saúde e tempo de tela · grátis',
+        offIos: 'Sono, exercício e passos · grátis',
         screen: 'Hoje: {{time}} de tela',
         sleep: 'Sono: {{time}}',
         connected: 'Conectado · toque pra ver',
         empty: 'Conecte saúde ou tempo de tela',
+        emptyIos: 'Conecte o app Saúde',
       },
     },
     /** O aviso flutuante depois de ligar um módulo pelo cartão. */
@@ -641,6 +645,8 @@ const pt: Translations = {
       // 12 − 99,90/14,90 ≈ 5,3 → "5 meses grátis"; 99,90/12 = 8,325 → 8,33.
       annualBadge: '5 meses grátis',
       annualBadgeLive: '{{months}} meses grátis',
+      /** Com o teste grátis no cartão anual: a economia, não "meses grátis". */
+      annualBadgeSave: 'Economize {{pct}}%',
       annualName: 'Anual',
       annualPrice: 'R$ 99,90/ano',
       annualEquiv: 'equivale a R$ 8,33/mês',
@@ -666,6 +672,8 @@ const pt: Translations = {
       subscribe: 'Assinar Perceva Premium',
       soon: 'Em breve',
     },
+    /** Embaixo do botão quando não há teste grátis (App Review 3.1.2). */
+    autoRenew: 'Renova automaticamente. Cancele quando quiser na loja, até 24 horas antes da renovação.',
     /** Teste grátis da loja (2026-12-08): só aparece quando a loja tem a
      *  oferta e a pessoa pode usar. {{days}} vem da loja; {{price}} é o
      *  preço da loja do plano escolhido. */
@@ -3409,6 +3417,8 @@ const pt: Translations = {
       vidaDesc: 'Sua vida dos sonhos em três coisas, no topo da Desejada.',
       conectividades: 'Conectividades',
       conectividadesDesc: 'Sono, exercício, passos e tempo de tela, lidos no seu celular. Grátis.',
+      /** iPhone sem o Tempo de Uso no binário: só a saúde (moduleTextKey). */
+      conectividadesDescIos: 'Sono, exercício e passos do app Saúde, lidos no seu celular. Grátis.',
       footnote: 'Desligar nunca apaga nada. Religou, voltou tudo.',
       premiumNote: 'Os módulos fazem parte do Premium, menos Conectividades, que é grátis. Toque num deles para conhecer.',
     },
@@ -3483,7 +3493,8 @@ const pt: Translations = {
       confirmSignOutBody: 'Você pode entrar de novo com o mesmo email.',
       deleteAccount: 'Excluir conta',
       confirmDelete: 'Excluir conta?',
-      confirmDeleteBody: 'Isto vai excluir permanentemente seu personagem, práticas, recompensas e histórico. Não dá pra desfazer.',
+      confirmDeleteBody:
+        'Isto vai excluir permanentemente seu personagem, práticas, recompensas e histórico. Não dá pra desfazer.\n\nSe você assina o Premium, excluir a conta não cancela a assinatura: cancele na loja do celular.',
       deleteNotYet: 'Ainda não disponível',
       deleteNotYetBody: 'A exclusão de conta está conectada ao servidor mas o endpoint admin ainda não está ativo. Por enquanto, saia da conta e entre em contato se precisar remover.',
       deleteFailTitle: 'Não foi possível excluir a conta',
@@ -4547,6 +4558,8 @@ const pt: Translations = {
       noAccess: 'Falta permitir a leitura',
       noAccessHint:
         'O Perceva está conectado, mas o Health Connect ainda não deixou ler sono, exercício e passos.',
+      noAccessHintIos:
+        'O Perceva está conectado, mas o app Saúde ainda não deixou ler sono, exercício e passos.',
       grant: 'Dar permissão',
       sleepTitle: 'Sono da última noite',
       sleepWeek: 'Últimas 7 noites',
@@ -4686,6 +4699,9 @@ const pt: Translations = {
       screenName: 'Conectividades',
       purpose:
         'É onde eu vejo meu sono, meus exercícios, meus passos e meu tempo de tela, lidos no meu celular, ao lado das minhas práticas.',
+      /** iPhone sem o Tempo de Uso no binário: só a saúde. */
+      purposeIos:
+        'É onde eu vejo meu sono, meus exercícios e meus passos, lidos no meu celular, ao lado das minhas práticas.',
       examples: 'das minhas práticas e do meu humor',
       screenLabel: 'Na tela',
       sampleApp1: 'Rede social',

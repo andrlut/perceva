@@ -18,8 +18,9 @@ import { GuideFit } from '@/components/guide/GuideFit';
 import { GuideLabel, GuideStep } from '@/components/guide/GuideStep';
 import { addDays } from '@/lib/connect/dates';
 import { CONNECT_PLATFORM, useScreenTimeSource, useTodayKey } from '@/lib/connect/hooks';
+import { screenTimeShownHere } from '@/lib/connect/screenTimeIOS';
 import type { HealthExercise, HealthSleep } from '@/lib/connect/types';
-import { screenGuidePrompt } from '@/lib/guide';
+import { buildGuidePrompt, guideItems } from '@/lib/guide';
 import { useT } from '@/lib/i18n';
 import { useModuleEnabled } from '@/lib/modules';
 import { tokens } from '@/theme';
@@ -32,9 +33,12 @@ import { tokens } from '@/theme';
  * One ordered key list feeds the sheet and the AI prompt alike.
  *
  * Platform gate: on the iPhone the screen-time numbers live in Apple's own
- * view, so the 7-day strip is Android-only; and while the iPhone build has
- * no Screen Time, the screen-time steps after "connect" leave the sheet AND
- * the prompt (the card only says it comes in a later version).
+ * view, so the 7-day strip is Android-only. An iPhone binary without the
+ * Screen Time module shows no screen-time card (screenTimeShownHere), so
+ * every screen-time step, "connect" included, leaves the sheet AND the
+ * prompt, and the prompt's purpose names health only. A binary with the
+ * module that is not ready here keeps "connect" alone (its card says it
+ * comes in a later version).
  */
 
 const PREFIX = 'conectividades.help';
@@ -64,6 +68,11 @@ function useConnectGuideKeys(): readonly Key[] {
   const iosReady = screen.availability === 'ready';
   return useMemo(() => {
     if (CONNECT_PLATFORM !== 'ios') return CONNECT_GUIDE_ITEMS;
+    if (!screenTimeShownHere()) {
+      return CONNECT_GUIDE_ITEMS.filter(
+        (k) => k !== 'connectScreen' && !IOS_SCREEN_TIME_STEPS.includes(k),
+      );
+    }
     return CONNECT_GUIDE_ITEMS.filter((k) =>
       iosReady ? k !== 'week' : !IOS_SCREEN_TIME_STEPS.includes(k),
     );
@@ -74,7 +83,17 @@ function useConnectGuideKeys(): readonly Key[] {
 export function useConnectGuidePrompt(): string {
   const { t } = useT();
   const keys = useConnectGuideKeys();
-  return useMemo(() => screenGuidePrompt(t, PREFIX, keys), [t, keys]);
+  return useMemo(
+    () =>
+      buildGuidePrompt(t, {
+        screen: t(`${PREFIX}.screenName`),
+        // health only where this phone shows no screen time
+        purpose: t(screenTimeShownHere() ? `${PREFIX}.purpose` : `${PREFIX}.purposeIos`),
+        examples: t(`${PREFIX}.examples`),
+        items: guideItems(t, PREFIX, keys),
+      }),
+    [t, keys],
+  );
 }
 
 /** A night from 23:40 to 07:05, local time, on a fixed sample date. */

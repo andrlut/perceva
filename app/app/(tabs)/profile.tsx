@@ -5,6 +5,7 @@ import * as Updates from 'expo-updates';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -22,7 +23,7 @@ import { useCharacter } from '@/lib/api/character';
 import { useSession } from '@/lib/auth';
 import { useT } from '@/lib/i18n';
 import { NAV_V2_ENABLED, navBackHref } from '@/lib/nav';
-import { MODULE_REGISTRY, useModules, useSetModule } from '@/lib/modules';
+import { MODULE_REGISTRY, moduleTextKey, useModules, useSetModule } from '@/lib/modules';
 import {
   useLoadedSettings,
   useSettingsStore,
@@ -468,7 +469,7 @@ export default function SettingsScreen() {
               {i > 0 && <Divider />}
               <ToggleRow
                 label={t(`profile.modules.${def.key}`)}
-                description={t(`profile.modules.${def.key}Desc`)}
+                description={t(moduleTextKey(def.key, `profile.modules.${def.key}Desc`))}
                 value={modules[def.key]}
                 onChange={(v) =>
                   isPremium || !def.premium
@@ -541,7 +542,10 @@ export default function SettingsScreen() {
             onChange={(v) => setSetting('weeklySummary', v)}
             disabled={!settings.notificationsEnabled}
           />
-          <NoteText>{t('profile.notifications.footnote')}</NoteText>
+          {/* About Android's battery saver: the iPhone never sees it. */}
+          {Platform.OS === 'android' && (
+            <NoteText>{t('profile.notifications.footnote')}</NoteText>
+          )}
         </Card>
 
         {/* ───── ABOUT ───── */}

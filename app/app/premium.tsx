@@ -91,6 +91,7 @@ export default function PremiumScreen() {
     monthly: trialFor('monthly'),
   };
   const selectedTrial = trials[selectedPlan];
+  const selectedPrice = packageForPlan(offering.data, selectedPlan)?.product.priceString ?? null;
   const queryClient = useQueryClient();
   // The code field sits near the bottom: reserve the keyboard's height in
   // the scroll content and bring the field up when it takes focus. The
@@ -308,13 +309,13 @@ export default function PremiumScreen() {
               )}
               <View style={styles.ctaBlock}>
                 <Cta onPress={handlePurchase} busy={busy === 'purchase'} trial={selectedTrial} />
-                {selectedTrial && (
-                  <TrialTerms
-                    trial={selectedTrial}
-                    plan={selectedPlan}
-                    price={packageForPlan(offering.data, selectedPlan)?.product.priceString ?? null}
-                  />
-                )}
+                {selectedTrial && selectedPrice ? (
+                  <TrialTerms trial={selectedTrial} plan={selectedPlan} price={selectedPrice} />
+                ) : CAN_SELL ? (
+                  // No trial terms under the button: the renewal still has
+                  // to be said there (App Review 3.1.2).
+                  <Text style={styles.trialTerms}>{t('premium.autoRenew')}</Text>
+                ) : null}
               </View>
               <Footer onRestore={handleRestore} restoring={busy === 'restore'} />
             </>
@@ -461,8 +462,18 @@ function PlanPicker({
     annualNum != null && monthlyNum != null && monthlyNum > 0
       ? Math.min(11, Math.max(0, Math.round(12 - annualNum / monthlyNum)))
       : null;
-  const badge =
-    monthsFree != null
+  const savePct =
+    annualNum != null && monthlyNum != null && monthlyNum > 0
+      ? Math.round((1 - annualNum / (monthlyNum * 12)) * 100)
+      : null;
+  const badge = trials.annual
+    ? // The card already says "Teste grátis de N dias": "N meses grátis"
+      // beside it would read as a second free period. Same store prices,
+      // told as a saving; no prices → no badge.
+      savePct != null && savePct > 0
+      ? t('premium.plan.annualBadgeSave', { pct: savePct })
+      : null
+    : monthsFree != null
       ? monthsFree > 0
         ? t('premium.plan.annualBadgeLive', { months: monthsFree })
         : null // anual não economiza nada → selo some em vez de mentir
@@ -728,7 +739,9 @@ function Cta({
 /**
  * The trial's terms, right under the button that starts it (App Review
  * 3.1.2: what is free, for how long, what is charged after, how to avoid
- * it). The price is the store's, for the plan the trial turns into.
+ * it). The price is the store's, for the plan the trial turns into. Without
+ * a trial (or its price) the same spot says the plan renews by itself
+ * (`premium.autoRenew`), so the button never goes without one of the two.
  */
 function TrialTerms({
   trial,

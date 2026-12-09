@@ -13,7 +13,7 @@ import {
   useTodayKey,
 } from '@/lib/connect/hooks';
 import { useT } from '@/lib/i18n';
-import type { ModuleKey } from '@/lib/modules';
+import { moduleTextKey, type ModuleKey } from '@/lib/modules';
 import { useLoadedSettings } from '@/lib/settings';
 
 /** The three "grandes" of Minha Semana (week_item.slot 1..3). */
@@ -132,7 +132,7 @@ export function useModuleLines(modules: Record<ModuleKey, boolean>): {
       conectividades =
         health.connected || screen.connected
           ? t('hub.modules.conectividades.connected')
-          : t('hub.modules.conectividades.empty');
+          : t(moduleTextKey('conectividades', 'hub.modules.conectividades.empty'));
     }
   }
 

@@ -3,6 +3,7 @@ import { Platform } from 'react-native';
 import { getCurrentLocale } from '@/lib/i18n';
 import {
   getScreenTimeModule,
+  screenTimeCompiledIn,
   type PercevaScreenTimeNative,
   type ScreenTimeAuthStatus,
 } from '@/modules/perceva-screen-time';
@@ -27,6 +28,21 @@ import type { AccessResult, ScreenTimeIOSProvider, SourceAvailability } from './
  * 4.10 forbids charging for Screen Time APIs, so this card can't sit behind
  * Premium on iOS; DPLA 3.3.3(P) forbids moving the usage data off the device.
  */
+
+/**
+ * Whether this phone shows screen time anywhere in the app. Android (and the
+ * web) always do. An iPhone does only when its binary carries the real
+ * Screen Time module (PERCEVA_SCREEN_TIME_IOS — the stub reports
+ * isEnabled === false): App Review reads "comes in a later version" as
+ * placeholder content (guideline 2.1), so that iPhone build shows no
+ * screen-time card, drops the screen-time steps from the (i) and names
+ * health only in the module's copy (the `…Ios` twins in i18n). The day a
+ * build has it, everything comes back as it was. Synchronous and cached
+ * (getScreenTimeModule), so a render can branch on it.
+ */
+export function screenTimeShownHere(): boolean {
+  return Platform.OS !== 'ios' || screenTimeCompiledIn();
+}
 
 /** iOS major version from Platform.Version ('17.4' on iOS). */
 function iosMajor(): number {

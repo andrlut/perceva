@@ -15,7 +15,7 @@ import {
   useScreenTimeTotals,
 } from '@/lib/connect/hooks';
 import { screenTimeAndroid } from '@/lib/connect/screenTimeAndroid';
-import { screenTimeIOS } from '@/lib/connect/screenTimeIOS';
+import { screenTimeIOS, screenTimeShownHere } from '@/lib/connect/screenTimeIOS';
 import { useConnectPrefs } from '@/lib/connect/store';
 import { useT } from '@/lib/i18n';
 import { confirmAction } from '@/lib/util/confirm';
@@ -46,9 +46,16 @@ const IOS_REPORT_HEIGHT = 380;
  *
  * iPhone: the numbers never reach JS (Apple's DeviceActivityReport runs
  * sandboxed), so the card hosts Apple's own report view and the picker.
- * Builds without that extension say so plainly.
+ * A binary without the Screen Time module shows no card at all
+ * (screenTimeShownHere — App Review reads a "later version" note as
+ * placeholder content); one that has it walks the states below.
  */
-export function ScreenTimeCard({ on, today }: { on: boolean; today: string }) {
+export function ScreenTimeCard(props: { on: boolean; today: string }) {
+  if (!screenTimeShownHere()) return null;
+  return <ScreenTimeCardBody {...props} />;
+}
+
+function ScreenTimeCardBody({ on, today }: { on: boolean; today: string }) {
   const { t, locale } = useT();
   const router = useRouter();
   const qc = useQueryClient();
@@ -292,8 +299,9 @@ export function ScreenTimeCard({ on, today }: { on: boolean; today: string }) {
     if (!src.availability) {
       return src.availabilityFailed ? <ConnectNote text={t('conectividades.readFailed')} /> : loading;
     }
-    // iPhone: anything but a ready Screen Time build is "coming in a later
-    // version" — the honest answer whatever the reason.
+    // iPhone with the Screen Time module but not ready here (kill switch,
+    // iOS < 16): "coming in a later version". A binary without the module
+    // never gets this far (ScreenTimeCard renders nothing there).
     if (ios && src.availability !== 'ready') return <ConnectNote text={t(`${P}.iosLater`)} />;
     switch (src.availability) {
       case 'disabled':

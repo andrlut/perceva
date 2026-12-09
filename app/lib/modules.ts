@@ -7,6 +7,7 @@ import {
   useCharacter,
   type CharacterWithProfile,
 } from '@/lib/api/character';
+import { screenTimeShownHere } from '@/lib/connect/screenTimeIOS';
 import { supabase } from '@/lib/supabase';
 
 /**
@@ -74,6 +75,17 @@ export const MODULE_REGISTRY: readonly ModuleDef[] = [
   // in Ajustes › Sua IA (owner, 2026-11-25). A second "Conte seu dia" switch
   // in this card read as the same thing and left the door hidden.
 ];
+
+/**
+ * The i18n key of a module text, given its usual key. Conectividades on an
+ * iPhone binary without Screen Time reads the health-only twin (`<key>Ios`:
+ * `profile.modules.conectividadesDescIos`, `hub.modules.conectividades.offIos`,
+ * `…emptyIos`), see screenTimeShownHere. Every other module, and every
+ * other build, reads the key as is.
+ */
+export function moduleTextKey(module: ModuleKey, key: string): string {
+  return module === 'conectividades' && !screenTimeShownHere() ? `${key}Ios` : key;
+}
 
 export const MODULE_DEFAULTS: Record<ModuleKey, boolean> = Object.fromEntries(
   MODULE_REGISTRY.map((def) => [def.key, def.default]),

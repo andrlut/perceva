@@ -166,7 +166,10 @@ export function HealthCard({ on, today }: { on: boolean; today: string }) {
     if (src.access === false) {
       return (
         <>
-          <ConnectNote title={t(`${P}.noAccess`)} text={t(`${P}.noAccessHint`)} />
+          <ConnectNote
+            title={t(`${P}.noAccess`)}
+            text={t(ios ? `${P}.noAccessHintIos` : `${P}.noAccessHint`)}
+          />
           <ConnectButton
             label={t(`${P}.grant`)}
             icon="key-outline"

@@ -44,6 +44,7 @@ import { LETTER_ENABLED, LETTER_YEAR, letterDoors } from '@/lib/letter';
 import {
   MODULE_NEEDS_PREMIUM,
   MODULE_REGISTRY,
+  moduleTextKey,
   useModules,
   useSetModule,
   type ModuleKey,
@@ -344,7 +345,7 @@ function ModulesScreenContent() {
     const icon = MODULE_ICON[key];
     const name = t(`profile.modules.${key}`);
     // One short sentence: what the module does.
-    const what = t(`hub.modules.${key}.off`);
+    const what = t(moduleTextKey(key, `hub.modules.${key}.off`));
 
     // The tier is not known yet: a neutral card, no state claimed. Once the
     // profile cannot load at all, the sentence instead of a bar forever.
