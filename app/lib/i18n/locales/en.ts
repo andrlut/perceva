@@ -674,6 +674,19 @@ const en = {
       subscribe: 'Get Perceva Premium',
       soon: 'Coming soon',
     },
+    /** The store's free trial (2026-12-08): shown only when the store has
+     *  the offer and this person can take it. {{days}} comes from the
+     *  store; {{price}} is the store price of the chosen plan. */
+    trial: {
+      card: '{{days}}-day free trial',
+      cta: 'Start {{days}}-day free trial',
+      terms: {
+        monthly:
+          'Free for {{days}} days, then {{price}}/month. Cancel in the store at least 24 hours before it ends and you pay nothing.',
+        annual:
+          'Free for {{days}} days, then {{price}}/year. Cancel in the store at least 24 hours before it ends and you pay nothing.',
+      },
+    },
     footer: {
       cancel: 'Cancel anytime.',
       terms: 'Terms',

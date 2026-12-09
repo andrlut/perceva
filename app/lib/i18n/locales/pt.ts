@@ -666,6 +666,19 @@ const pt: Translations = {
       subscribe: 'Assinar Perceva Premium',
       soon: 'Em breve',
     },
+    /** Teste grátis da loja (2026-12-08): só aparece quando a loja tem a
+     *  oferta e a pessoa pode usar. {{days}} vem da loja; {{price}} é o
+     *  preço da loja do plano escolhido. */
+    trial: {
+      card: 'Teste grátis de {{days}} dias',
+      cta: 'Começar {{days}} dias grátis',
+      terms: {
+        monthly:
+          'Grátis por {{days}} dias, depois {{price}}/mês. Cancele até 24 horas antes do fim, na loja, e não paga nada.',
+        annual:
+          'Grátis por {{days}} dias, depois {{price}}/ano. Cancele até 24 horas antes do fim, na loja, e não paga nada.',
+      },
+    },
     footer: {
       cancel: 'Cancele quando quiser.',
       terms: 'Termos',
