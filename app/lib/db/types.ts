@@ -452,6 +452,16 @@ export interface Task {
    * is scheduled (lib/notifications/taskReminders.ts).
    */
   reminder_time: string | null;
+  /**
+   * Prática medida: a DAILY TARGET in a quantity ("2 L"). All three null = a
+   * yes/no practice. The day's logs reaching the target complete the practice
+   * on the server (lib/measure.ts, lib/api/measure.ts).
+   */
+  measure_target: number | null;
+  /** A key the app translates (lib/measure MEASURE_UNIT_KEYS) or free text. */
+  measure_unit: string | null;
+  /** What one tap on the card's "+" adds; null = the unit's default. */
+  measure_step: number | null;
   /** Optional Ionicons name overriding the auto-derived primary-sub icon
    *  on the TaskCard tile. Null/undefined falls back to the sub's icon. */
   icon: string | null;

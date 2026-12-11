@@ -10,6 +10,7 @@ import type {
   TaskType,
   TaskWithSubs,
 } from '@/lib/db/types';
+import { asAmount, type MeasureFields } from '@/lib/measure';
 import { isOpenOnDay, legacyTaskTypeFor, parseRecurrence } from '@/lib/recurrence';
 import type { WeekStart } from '@/lib/settings';
 import { clockToSql, parseClock } from './aboutMe';
@@ -51,6 +52,8 @@ export interface TaskFormInput {
   coin_stars: TaskSub['stars'] | null;
   /** The practice's reminder as local "HH:MM", or null for none. */
   reminder_time: string | null;
+  /** Prática medida: the daily target, or null for a yes/no practice. */
+  measure: { target: number; unit: string; step: number | null } | null;
 }
 
 // ─── Row shapes coming from PostgREST ────────────────────────────────────
@@ -78,6 +81,11 @@ interface TaskRow {
   /** Postgres `time` ("HH:MM:SS"). Absent on a server that has not got the
    *  column yet, which reads as "no reminder". */
   reminder_time?: string | null;
+  /** Postgres `numeric`. Absent on a server without the columns yet, which
+   *  reads as a yes/no practice. */
+  measure_target?: number | string | null;
+  measure_unit?: string | null;
+  measure_step?: number | string | null;
   task_sub: TaskSubRow[] | null;
 }
 
@@ -126,6 +134,21 @@ export function asReminderTime(v: string | null | undefined): string | null {
   return clockToSql(parseClock(v));
 }
 
+/** The three measure columns of a row. A target with no unit (or the other
+ *  way round) cannot be stored, and is read as "not measured" all the same. */
+export function measureFromRow(row: {
+  measure_target?: number | string | null;
+  measure_unit?: string | null;
+  measure_step?: number | string | null;
+}): MeasureFields {
+  const target = asAmount(row.measure_target);
+  const unit = row.measure_unit?.trim() || null;
+  if (target == null || unit == null) {
+    return { measure_target: null, measure_unit: null, measure_step: null };
+  }
+  return { measure_target: target, measure_unit: unit, measure_step: asAmount(row.measure_step) };
+}
+
 export function asStars(v: number | null | undefined): TaskSub['stars'] | null {
   if (v == null) return null;
   return Math.max(1, Math.min(5, Math.round(v))) as TaskSub['stars'];
@@ -152,6 +175,7 @@ function mapTaskRow(t: TaskRow): TaskWithSubs {
     updated_at: t.updated_at,
     template_id: t.template_id,
     reminder_time: asReminderTime(t.reminder_time),
+    ...measureFromRow(t),
     icon: t.icon,
     coin_multiplier: asCoinMultiplier(t.coin_multiplier),
     coin_stars: asStars(t.coin_stars),
@@ -228,6 +252,12 @@ export interface HomeBuckets {
    * optimistic completion or skip silences it in the same frame.
    */
   reminderTasks: TaskWithSubs[];
+  /**
+   * Prática medida: today's logged sum per practice id (only practices with
+   * a log today appear). Feeds the card's progress; the practice itself stays
+   * in `today` until the server completes it.
+   */
+  measureToday: Record<string, number>;
 }
 
 
@@ -262,6 +292,28 @@ export function homeBucketsQueryOptions(
     queryKey: [...taskKeys.pending(), weekStart, dayKey] as const,
     queryFn: () => fetchHomeBuckets(),
   };
+}
+
+/**
+ * The day's logged sum per measured practice. Asked only when there IS a
+ * measured practice: on a server that has not got the table yet there cannot
+ * be one, so the query is never sent there.
+ */
+export async function fetchMeasureTotals(
+  hasMeasured: boolean,
+  dateKey: string,
+): Promise<Record<string, number>> {
+  if (!hasMeasured) return {};
+  const { data, error } = await supabase
+    .from('task_measure_log')
+    .select('task_id, amount')
+    .eq('local_date', dateKey);
+  if (error) throw error;
+  const totals: Record<string, number> = {};
+  for (const row of (data ?? []) as { task_id: string; amount: number | string }[]) {
+    totals[row.task_id] = (totals[row.task_id] ?? 0) + Number(row.amount);
+  }
+  return totals;
 }
 
 async function fetchHomeBuckets(): Promise<HomeBuckets> {
@@ -330,6 +382,10 @@ async function fetchHomeBuckets(): Promise<HomeBuckets> {
     today: [],
     todayActivity: { completed: [], skipped: [] },
     reminderTasks: allTasks.filter((t) => t.reminder_time != null),
+    measureToday: await fetchMeasureTotals(
+      allTasks.some((t) => t.measure_target != null),
+      todayKey,
+    ),
   };
 
   // Build today activity drawer data first — relies on allTasks for hydration.
@@ -427,7 +483,7 @@ export function useArchivedTasks() {
  * skips, and `adopted` from the task row, so every mutation below that
  * touches either busts it.
  */
-const PARTNER_STATUS_KEY = ['partners', 'status'] as const;
+export const PARTNER_STATUS_KEY = ['partners', 'status'] as const;
 
 /**
  * Every cache that renders the task TABLE, busted together. Any task
@@ -973,6 +1029,16 @@ export function useTask(id: string | null | undefined) {
   });
 }
 
+/** The form's measure → the three columns (all null for a yes/no practice:
+ *  the table's check constraint wants them to move together). */
+function measureColumns(measure: TaskFormInput['measure']) {
+  return {
+    measure_target: measure?.target ?? null,
+    measure_unit: measure?.unit ?? null,
+    measure_step: measure?.step ?? null,
+  };
+}
+
 export function useCreateTask() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -997,6 +1063,7 @@ export function useCreateTask() {
           // Sent only when set: a practice with no reminder writes exactly
           // what it wrote before the column existed.
           ...(input.reminder_time != null ? { reminder_time: input.reminder_time } : {}),
+          ...(input.measure != null ? measureColumns(input.measure) : {}),
         })
         .select('id')
         .single();
@@ -1026,6 +1093,8 @@ export interface TaskUpdateInput extends TaskFormInput {
   dropTemplateLink?: boolean;
   /** True when the reminder differs from what the practice had on load. */
   reminderChanged?: boolean;
+  /** True when target, unit or step differ from what the practice had. */
+  measureChanged?: boolean;
 }
 
 export function useUpdateTask(taskId: string) {
@@ -1048,6 +1117,10 @@ export function useUpdateTask(taskId: string) {
       // that never touched the reminder leaves the column alone.
       if (input.reminderChanged) {
         patch.reminder_time = input.reminder_time;
+      }
+      // Same rule for the measure: all three columns together, or none.
+      if (input.measureChanged) {
+        Object.assign(patch, measureColumns(input.measure));
       }
       if (input.dropTemplateLink) {
         patch.template_id = null;

@@ -331,7 +331,9 @@ function CompletedRow({
   const stars = item.subs ?? [];
   const coinsOnly = item.coinStars != null;
   const time = timeStamp(item.at);
-  const canExtra = !!onExtra && !item.orphaned;
+  // A measured practice has no "+1": its extra amounts go through the card's
+  // "+" before it completes, and past the target nothing more is paid.
+  const canExtra = !!onExtra && !item.orphaned && item.task.measure_target == null;
   const canUndo = !!onUndo && !!item.completionId;
 
   return (

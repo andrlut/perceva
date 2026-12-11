@@ -1,6 +1,12 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query';
 
-import { asReminderTime, asStars, dimensionForSub } from '@/lib/api/tasks';
+import {
+  asReminderTime,
+  asStars,
+  dimensionForSub,
+  fetchMeasureTotals,
+  measureFromRow,
+} from '@/lib/api/tasks';
 import type { CoinMultiplier, SubId, TaskSub, TaskType, TaskWithSubs } from '@/lib/db/types';
 import { isOpenOnDay, parseRecurrence } from '@/lib/recurrence';
 import type { WeekStart } from '@/lib/settings';
@@ -211,6 +217,9 @@ export function taskFromCompletionSnapshot(c: DayCompletion): TaskWithSubs {
     updated_at: c.completedAt,
     template_id: null,
     reminder_time: null,
+    measure_target: null,
+    measure_unit: null,
+    measure_step: null,
     icon: null,
     coin_multiplier: c.coinMultiplier,
     // No sub rows = a coins-only log; its stars live on the completion.
@@ -251,6 +260,8 @@ export interface DayDetail {
   skipped: TaskWithSubs[];
   totalXp: number;
   totalCoins: number;
+  /** Prática medida: this day's logged sum per practice id. */
+  measureTotals: Record<string, number>;
 }
 
 interface TaskRowFull {
@@ -266,6 +277,9 @@ interface TaskRowFull {
   updated_at: string;
   template_id: string | null;
   reminder_time?: string | null;
+  measure_target?: number | string | null;
+  measure_unit?: string | null;
+  measure_step?: number | string | null;
   icon: string | null;
   coin_multiplier: number | string | null;
   coin_stars: number | null;
@@ -294,6 +308,7 @@ function hydrateTask(raw: TaskRowFull, recurrence: TaskWithSubs['recurrence']): 
     updated_at: raw.updated_at,
     template_id: raw.template_id,
     reminder_time: asReminderTime(raw.reminder_time),
+    ...measureFromRow(raw),
     icon: raw.icon,
     coin_multiplier: asCoinMultiplier(raw.coin_multiplier),
     coin_stars: asStars(raw.coin_stars),
@@ -460,7 +475,21 @@ export function useDayDetail(date: Date, weekStart: WeekStart = 'monday') {
       const totalXp = completions.reduce((s, c) => s + c.xpGranted, 0);
       const totalCoins = completions.reduce((s, c) => s + c.coinsGranted, 0);
 
-      return { dateKey, completions, openTasks, laterTasks, skipped, totalXp, totalCoins };
+      const measureTotals = await fetchMeasureTotals(
+        allRows.some((t) => t.measure_target != null),
+        dateKey,
+      );
+
+      return {
+        dateKey,
+        completions,
+        openTasks,
+        laterTasks,
+        skipped,
+        totalXp,
+        totalCoins,
+        measureTotals,
+      };
     },
   });
 }

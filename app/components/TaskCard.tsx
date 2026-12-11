@@ -19,6 +19,7 @@ import { AppIcon } from '@/components/AppIcon';
 import { CoinIcon } from '@/components/CoinIcon';
 import { useT } from '@/lib/i18n';
 import { isCoinsOnly, type TaskWithSubs } from '@/lib/db/types';
+import { formatMeasureProgress, formatMeasureStep, isMeasured, measureStepOf } from '@/lib/measure';
 import { describeRecurrence } from '@/lib/recurrence';
 import { rewardForTaskSubs } from '@/lib/xp';
 import { tokens } from '@/theme';
@@ -28,6 +29,7 @@ import { SubColoredPips } from '@/components/SubColoredPips';
 import { useMetaLookup } from '@/lib/i18n/meta';
 
 import { CoinMultiplierBadge } from './CoinMultiplierBadge';
+import { ProgressBar } from './ProgressBar';
 import { SubStack } from './SubStack';
 
 interface Props {
@@ -48,6 +50,14 @@ interface Props {
    */
   onSwipeComplete?: () => void;
   isCompleting?: boolean;
+  /**
+   * Prática medida: the day's logged sum. When set (and the practice has a
+   * target), the card shows its progress and the button reads "+".
+   */
+  measureTotal?: number;
+  /** Long-press on the BUTTON only (the body keeps `onLongPress`). A
+   *  measured practice opens its "exact amount" sheet from here. */
+  onCheckLongPress?: () => void;
 }
 
 const SWIPE_COMMIT = 96;
@@ -91,8 +101,14 @@ export function TaskCard({
   onSkip,
   onSwipeComplete,
   isCompleting,
+  measureTotal,
+  onCheckLongPress,
 }: Props) {
-  const { t } = useT();
+  const { t, locale } = useT();
+  // Prática medida: the button adds one step ("+") instead of completing,
+  // and a progress line sits under the meta row. The host decides what the
+  // handlers do (components/practices/useMeasureCards).
+  const measured = isMeasured(task) && measureTotal != null ? task : null;
   // A coins-only practice (no sub) wears the coins' gold instead of a
   // dimension's color, and its meta line is the coin number, not XP.
   const coinsOnly = isCoinsOnly(task);
@@ -322,12 +338,27 @@ export function TaskCard({
                 </Text>
               )}
             </View>
+            {measured && (
+              <View style={styles.measureRow}>
+                <View style={styles.measureBar}>
+                  <ProgressBar
+                    value={measureTotal ?? 0}
+                    max={measured.measure_target}
+                    color={accent}
+                    height={4}
+                  />
+                </View>
+                <Text style={styles.measureText} numberOfLines={1}>
+                  {formatMeasureProgress(measureTotal ?? 0, measured, t, locale)}
+                </Text>
+              </View>
+            )}
           </Pressable>
 
           <Animated.View style={[styles.completeShadow, buttonAnimStyle]}>
             <Pressable
               onPress={onComplete}
-              onLongPress={onLongPress}
+              onLongPress={onCheckLongPress ?? onLongPress}
               delayLongPress={350}
               onPressIn={handlePressIn}
               onPressOut={handlePressOut}
@@ -338,8 +369,26 @@ export function TaskCard({
                 pressed && styles.completeButtonPressed,
               ]}
               accessibilityRole="button"
-              accessibilityLabel={t('tasks.card.completeA11y', { title: task.title })}
-              accessibilityHint={onLongPress ? t('tasks.card.holdHintA11y') : undefined}
+              accessibilityLabel={
+                measured
+                  ? t('measure.card.stepA11y', {
+                      step: formatMeasureStep(
+                        measureStepOf(measured),
+                        measured.measure_unit,
+                        t,
+                        locale,
+                      ),
+                      title: task.title,
+                    })
+                  : t('tasks.card.completeA11y', { title: task.title })
+              }
+              accessibilityHint={
+                measured
+                  ? t('measure.card.holdHintA11y')
+                  : onLongPress
+                    ? t('tasks.card.holdHintA11y')
+                    : undefined
+              }
             >
               <LinearGradient
                 colors={tokens.gradient.taskCheckBtn}
@@ -348,7 +397,7 @@ export function TaskCard({
                 end={{ x: 0, y: 1 }}
                 style={StyleSheet.absoluteFill}
               />
-              <Ionicons name="checkmark" size={20} color="#fff" />
+              <Ionicons name={measured ? 'add' : 'checkmark'} size={20} color="#fff" />
             </Pressable>
           </Animated.View>
         </Animated.View>
@@ -491,6 +540,17 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: tokens.semantic.xp,
     letterSpacing: 0.2,
+  },
+  measureRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  measureBar: { flex: 1 },
+  measureText: {
+    fontFamily: 'Manrope_700Bold',
+    fontSize: 12,
+    color: tokens.text.mid,
   },
   recurrenceNote: {
     fontFamily: 'Manrope_500Medium',

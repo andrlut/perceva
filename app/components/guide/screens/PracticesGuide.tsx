@@ -52,6 +52,7 @@ export const PRACTICES_GUIDE_ITEMS = [
   'swipeLeft',
   'tap',
   'hold',
+  'measure',
   'days',
   'daysClassic',
   'gear',
@@ -158,6 +159,9 @@ export function PracticesGuide() {
       updated_at: '2026-01-01T00:00:00Z',
       template_id: null,
       reminder_time: null,
+      measure_target: null,
+      measure_unit: null,
+      measure_step: null,
       icon: 'leaf-outline',
       coin_multiplier: 1,
       coin_stars: null,
@@ -195,6 +199,25 @@ export function PracticesGuide() {
     StepKey,
     { icon: keyof typeof Ionicons.glyphMap; iconColor?: string; replica?: React.ReactNode }
   > = {
+    // The real card on a measured sample: progress line and the "+" button.
+    measure: {
+      icon: 'speedometer-outline',
+      replica: (
+        <TaskCard
+          task={{
+            ...sample,
+            id: 'guide-measure',
+            title: t(`${HELP}.measureSampleTitle`),
+            icon: 'water-outline',
+            measure_target: 2,
+            measure_unit: 'l',
+            measure_step: 0.25,
+          }}
+          measureTotal={1.25}
+          onComplete={() => {}}
+        />
+      ),
+    },
     days: { icon: 'calendar-number-outline', replica: <DayNavReplica /> },
     daysClassic: { icon: 'calendar-number-outline', replica: <DayNavReplica /> },
     gear: { icon: 'settings-outline' },
