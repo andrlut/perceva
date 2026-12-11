@@ -452,15 +452,10 @@ export default function CalendarScreen() {
 
   // Prática medida: on those cards the button adds a step, and the server
   // completes the practice when the day's sum reaches the target.
-  const measureAt = new Date(selected);
-  measureAt.setHours(12, 0, 0, 0);
   const measure = useMeasureCards({
     dateKey: dayKey,
-    completedAt: isToday ? undefined : measureAt.toISOString(),
-    totals: dayQuery.data?.measureTotals,
-    onAutoComplete: (_task, result) => {
-      const done = result.completion;
-      if (!done) return;
+    tasks: dayQuery.data && [...dayQuery.data.openTasks, ...dayQuery.data.laterTasks],
+    onAutoComplete: (done) => {
       setFloats((prev) => [
         ...prev,
         { id: Date.now(), xp: done.xp_granted, coins: done.coins_granted },
@@ -980,7 +975,7 @@ export default function CalendarScreen() {
                 isMutating={completeTask.isPending || skipTask.isPending}
                 onRetroComplete={handleRetroComplete}
                 onSwipeComplete={setSheetTask}
-                measureCardProps={measure.cardProps}
+                cardMeasure={measure.cardMeasure}
                 onSkip={handleSkip}
                 onUnskip={handleUnskip}
                 onLongPress={setActionTask}

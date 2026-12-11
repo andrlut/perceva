@@ -18,7 +18,7 @@ import { useActiveTasks } from '@/lib/api/tasks';
 import type { DayPanelTarget } from '@/lib/calendar/dayLines';
 import type { CalendarRedemption } from '@/lib/calendar/filters';
 import type { CalendarFront } from '@/lib/calendar/store';
-import type { MeasureCardProps } from '@/components/practices/useMeasureCards';
+import type { CardMeasure } from '@/components/practices/useMeasureCards';
 import type { CoinMultiplier, TaskSub, TaskWithSubs } from '@/lib/db/types';
 import { useT } from '@/lib/i18n';
 import type { WeekStart } from '@/lib/settings';
@@ -70,9 +70,9 @@ interface Props {
     coinStars?: number,
   ) => void;
   onSwipeComplete: (task: TaskWithSubs) => void;
-  /** Prática medida: what a measured practice changes on its card
+  /** Prática medida: the card's `measure` prop for a task
    *  (components/practices/useMeasureCards). */
-  measureCardProps: (task: TaskWithSubs) => MeasureCardProps;
+  cardMeasure: (task: TaskWithSubs) => CardMeasure | undefined;
   onSkip: (task: TaskWithSubs) => void;
   onUnskip: (taskId: string) => void;
   onLongPress: (task: TaskWithSubs) => void;
@@ -120,7 +120,7 @@ export function CalendarDayPanel({
   onUnskip,
   onLongPress,
   onEdit,
-  measureCardProps,
+  cardMeasure,
   onUndo,
   onUndoRedemption,
   onRetroRedeem,
@@ -239,7 +239,7 @@ export function CalendarDayPanel({
                 onSkip={() => onSkip(task)}
                 onLongPress={() => onLongPress(task)}
                 onEdit={() => onEdit(task)}
-                {...measureCardProps(task)}
+                measure={cardMeasure(task)}
               />
             ))
           )}
@@ -256,7 +256,7 @@ export function CalendarDayPanel({
                   onSkip={() => onSkip(task)}
                   onLongPress={() => onLongPress(task)}
                   onEdit={() => onEdit(task)}
-                  {...measureCardProps(task)}
+                  measure={cardMeasure(task)}
                 />
               ))}
             </>

@@ -252,12 +252,6 @@ export interface HomeBuckets {
    * optimistic completion or skip silences it in the same frame.
    */
   reminderTasks: TaskWithSubs[];
-  /**
-   * Prática medida: today's logged sum per practice id (only practices with
-   * a log today appear). Feeds the card's progress; the practice itself stays
-   * in `today` until the server completes it.
-   */
-  measureToday: Record<string, number>;
 }
 
 
@@ -292,28 +286,6 @@ export function homeBucketsQueryOptions(
     queryKey: [...taskKeys.pending(), weekStart, dayKey] as const,
     queryFn: () => fetchHomeBuckets(),
   };
-}
-
-/**
- * The day's logged sum per measured practice. Asked only when there IS a
- * measured practice: on a server that has not got the table yet there cannot
- * be one, so the query is never sent there.
- */
-export async function fetchMeasureTotals(
-  hasMeasured: boolean,
-  dateKey: string,
-): Promise<Record<string, number>> {
-  if (!hasMeasured) return {};
-  const { data, error } = await supabase
-    .from('task_measure_log')
-    .select('task_id, amount')
-    .eq('local_date', dateKey);
-  if (error) throw error;
-  const totals: Record<string, number> = {};
-  for (const row of (data ?? []) as { task_id: string; amount: number | string }[]) {
-    totals[row.task_id] = (totals[row.task_id] ?? 0) + Number(row.amount);
-  }
-  return totals;
 }
 
 async function fetchHomeBuckets(): Promise<HomeBuckets> {
@@ -382,10 +354,6 @@ async function fetchHomeBuckets(): Promise<HomeBuckets> {
     today: [],
     todayActivity: { completed: [], skipped: [] },
     reminderTasks: allTasks.filter((t) => t.reminder_time != null),
-    measureToday: await fetchMeasureTotals(
-      allTasks.some((t) => t.measure_target != null),
-      todayKey,
-    ),
   };
 
   // Build today activity drawer data first — relies on allTasks for hydration.
@@ -483,7 +451,23 @@ export function useArchivedTasks() {
  * skips, and `adopted` from the task row, so every mutation below that
  * touches either busts it.
  */
-export const PARTNER_STATUS_KEY = ['partners', 'status'] as const;
+const PARTNER_STATUS_KEY = ['partners', 'status'] as const;
+
+/**
+ * Everything a completion created or undone can change: the day's lists,
+ * XP and coins, history, quests, the partner card. One list for every writer
+ * of completions (complete_task here, log_task_measure in ./measure).
+ */
+export function invalidateCompletionSurfaces(queryClient: QueryClient) {
+  queryClient.invalidateQueries({ queryKey: taskKeys.pending() });
+  queryClient.invalidateQueries({ queryKey: characterKeys.me() });
+  queryClient.invalidateQueries({ queryKey: historyKeys.all });
+  // The whole quests namespace (active + standalone progress hooks like
+  // useSubStarsProgress) — completing a task can move the star count for
+  // any accumulate_sub_stars quest the sub touches.
+  queryClient.invalidateQueries({ queryKey: questKeys.all });
+  queryClient.invalidateQueries({ queryKey: PARTNER_STATUS_KEY });
+}
 
 /**
  * Every cache that renders the task TABLE, busted together. Any task
@@ -838,16 +822,7 @@ export function useCompleteTask() {
       if (ctx?.prevChar) queryClient.setQueryData(characterKeys.me(), ctx.prevChar);
     },
 
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: taskKeys.pending() });
-      queryClient.invalidateQueries({ queryKey: characterKeys.me() });
-      queryClient.invalidateQueries({ queryKey: historyKeys.all });
-      // Invalidate the whole quests namespace (active + standalone progress
-      // hooks like useSubStarsProgress) — completing a task can move the
-      // star count for any accumulate_sub_stars quest the sub touches.
-      queryClient.invalidateQueries({ queryKey: questKeys.all });
-      queryClient.invalidateQueries({ queryKey: PARTNER_STATUS_KEY });
-    },
+    onSettled: () => invalidateCompletionSurfaces(queryClient),
   });
 }
 

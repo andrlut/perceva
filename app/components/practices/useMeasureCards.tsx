@@ -3,30 +3,30 @@ import { type ReactNode, useState } from 'react';
 import { Alert } from 'react-native';
 
 import { MeasureLogSheet } from '@/components/practices/MeasureLogSheet';
-import { type LogMeasureResult, useLogMeasure } from '@/lib/api/measure';
+import { useLogMeasure, useMeasureTotals } from '@/lib/api/measure';
+import type { CompleteTaskResult } from '@/lib/api/tasks';
 import type { TaskWithSubs } from '@/lib/db/types';
 import { useT } from '@/lib/i18n';
 import { isMeasured, type Measured, measureStepOf } from '@/lib/measure';
 
+/** What a measured practice hands its TaskCard (the card's `measure` prop). */
+export interface CardMeasure {
+  /** The day's logged sum. */
+  total: number;
+  /** The "+" button: one step. */
+  onStep: () => void;
+  /** Holding the "+", or swiping right: the exact-amount sheet. */
+  onOpen: () => void;
+}
+
 interface Options {
   /** The local day the screen is showing. */
   dateKey: string;
-  /** Set when that day is in the past: a moment on it (noon, as the retro
-   *  completions use), for the completion a log may create. */
-  completedAt?: string;
-  /** That day's logged sum per practice id. */
-  totals: Record<string, number> | undefined;
+  /** The practices the screen lists that day (decides whether the day's
+   *  sums are fetched at all). */
+  tasks: readonly TaskWithSubs[] | undefined;
   /** A log reached the target and the server completed the practice. */
-  onAutoComplete?: (task: Measured<TaskWithSubs>, result: LogMeasureResult) => void;
-}
-
-/** What a measured practice changes on its TaskCard. Empty for a yes/no one,
- *  so a host can spread it over its own props unconditionally. */
-export interface MeasureCardProps {
-  measureTotal?: number;
-  onComplete?: () => void;
-  onCheckLongPress?: () => void;
-  onSwipeComplete?: () => void;
+  onAutoComplete: (completion: CompleteTaskResult) => void;
 }
 
 /**
@@ -37,34 +37,29 @@ export interface MeasureCardProps {
  *   - holding it, or swiping right, opens the sheet for an exact amount;
  *   - the practice completes on the server when the sum reaches the target.
  *
- * `cardProps(task)` goes AFTER the host's own TaskCard props; `sheet` is
- * rendered once by the host.
+ * `cardMeasure(task)` is the card's `measure` prop (undefined for a yes/no
+ * practice); `sheet` is rendered once by the host.
  */
-export function useMeasureCards({ dateKey, completedAt, totals, onAutoComplete }: Options): {
-  cardProps: (task: TaskWithSubs) => MeasureCardProps;
+export function useMeasureCards({ dateKey, tasks, onAutoComplete }: Options): {
+  cardMeasure: (task: TaskWithSubs) => CardMeasure | undefined;
   sheet: ReactNode;
-  isPending: boolean;
 } {
   const { t } = useT();
+  const totals = useMeasureTotals(dateKey, tasks?.some(isMeasured) ?? false).data;
   const logMeasure = useLogMeasure();
   const [sheetTask, setSheetTask] = useState<Measured<TaskWithSubs> | null>(null);
 
-  const handleLogged = (task: Measured<TaskWithSubs>, result: LogMeasureResult) => {
-    if (result.completed) onAutoComplete?.(task, result);
-  };
-
-  const addStep = (task: Measured<TaskWithSubs>) => {
-    // One at a time: the progress on screen is what the next tap adds to.
+  const log = (task: Measured<TaskWithSubs>, amount: number, fromSheet = false) => {
+    // One at a time: the progress on screen is what the next log adds to.
     if (logMeasure.isPending) return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    if (!fromSheet) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     logMeasure.mutate(
+      { task, amount, dateKey },
       {
-        task,
-        amount: measureStepOf(task),
-        ...(completedAt ? { localDate: dateKey, completedAt } : {}),
-      },
-      {
-        onSuccess: (result) => handleLogged(task, result),
+        onSuccess: (result) => {
+          if (fromSheet) setSheetTask(null);
+          if (result.completion) onAutoComplete(result.completion);
+        },
         onError: (err) =>
           Alert.alert(
             t('measure.errors.log'),
@@ -74,27 +69,25 @@ export function useMeasureCards({ dateKey, completedAt, totals, onAutoComplete }
     );
   };
 
-  const cardProps = (task: TaskWithSubs): MeasureCardProps => {
-    if (!isMeasured(task)) return {};
-    const open = () => setSheetTask(task);
-    return {
-      measureTotal: totals?.[task.id] ?? 0,
-      onComplete: () => addStep(task),
-      onCheckLongPress: open,
-      onSwipeComplete: open,
-    };
-  };
+  const cardMeasure = (task: TaskWithSubs): CardMeasure | undefined =>
+    isMeasured(task)
+      ? {
+          total: totals?.[task.id] ?? 0,
+          onStep: () => log(task, measureStepOf(task)),
+          onOpen: () => setSheetTask(task),
+        }
+      : undefined;
 
   const sheet = (
     <MeasureLogSheet
       task={sheetTask}
       dateKey={dateKey}
-      completedAt={completedAt}
       total={sheetTask ? totals?.[sheetTask.id] ?? 0 : 0}
+      logging={logMeasure.isPending}
+      onLog={(amount) => sheetTask && log(sheetTask, amount, true)}
       onClose={() => setSheetTask(null)}
-      onLogged={handleLogged}
     />
   );
 
-  return { cardProps, sheet, isPending: logMeasure.isPending };
+  return { cardMeasure, sheet };
 }

@@ -213,7 +213,7 @@ export function PracticesGuide() {
             measure_unit: 'l',
             measure_step: 0.25,
           }}
-          measureTotal={1.25}
+          measure={{ total: 1.25, onStep: () => {}, onOpen: () => {} }}
           onComplete={() => {}}
         />
       ),

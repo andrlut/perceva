@@ -1,12 +1,6 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query';
 
-import {
-  asReminderTime,
-  asStars,
-  dimensionForSub,
-  fetchMeasureTotals,
-  measureFromRow,
-} from '@/lib/api/tasks';
+import { asReminderTime, asStars, dimensionForSub, measureFromRow } from '@/lib/api/tasks';
 import type { CoinMultiplier, SubId, TaskSub, TaskType, TaskWithSubs } from '@/lib/db/types';
 import { isOpenOnDay, parseRecurrence } from '@/lib/recurrence';
 import type { WeekStart } from '@/lib/settings';
@@ -260,8 +254,6 @@ export interface DayDetail {
   skipped: TaskWithSubs[];
   totalXp: number;
   totalCoins: number;
-  /** Prática medida: this day's logged sum per practice id. */
-  measureTotals: Record<string, number>;
 }
 
 interface TaskRowFull {
@@ -475,21 +467,7 @@ export function useDayDetail(date: Date, weekStart: WeekStart = 'monday') {
       const totalXp = completions.reduce((s, c) => s + c.xpGranted, 0);
       const totalCoins = completions.reduce((s, c) => s + c.coinsGranted, 0);
 
-      const measureTotals = await fetchMeasureTotals(
-        allRows.some((t) => t.measure_target != null),
-        dateKey,
-      );
-
-      return {
-        dateKey,
-        completions,
-        openTasks,
-        laterTasks,
-        skipped,
-        totalXp,
-        totalCoins,
-        measureTotals,
-      };
+      return { dateKey, completions, openTasks, laterTasks, skipped, totalXp, totalCoins };
     },
   });
 }

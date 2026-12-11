@@ -17,6 +17,7 @@ import { SubColoredPips } from '@/components/SubColoredPips';
 import type { DayCompletion } from '@/lib/api/history';
 import type { CoinMultiplier, TaskSub, TaskWithSubs } from '@/lib/db/types';
 import { useT } from '@/lib/i18n';
+import { isMeasured } from '@/lib/measure';
 import { useMetaLookup } from '@/lib/i18n/meta';
 import { formatTimeOfDay } from '@/lib/time';
 import { tokens } from '@/theme';
@@ -333,7 +334,7 @@ function CompletedRow({
   const time = timeStamp(item.at);
   // A measured practice has no "+1": its extra amounts go through the card's
   // "+" before it completes, and past the target nothing more is paid.
-  const canExtra = !!onExtra && !item.orphaned && item.task.measure_target == null;
+  const canExtra = !!onExtra && !item.orphaned && !isMeasured(item.task);
   const canUndo = !!onUndo && !!item.completionId;
 
   return (

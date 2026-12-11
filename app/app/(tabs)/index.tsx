@@ -662,15 +662,10 @@ export default function HomeScreen() {
 
   // Prática medida: on those cards the button adds a step, and the server
   // completes the practice when the day's sum reaches the target.
-  const measureAt = new Date(selectedDate);
-  measureAt.setHours(12, 0, 0, 0);
   const measure = useMeasureCards({
     dateKey: selectedKey,
-    completedAt: isToday ? undefined : measureAt.toISOString(),
-    totals: isToday ? data?.measureToday : dayDetail.data?.measureTotals,
-    onAutoComplete: (_task, result) => {
-      const done = result.completion;
-      if (!done) return;
+    tasks: dayOpen,
+    onAutoComplete: (done) => {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       emitTourEvent(M1_EVENTS.TASK_COMPLETED);
       setFloats((prev) => [
@@ -1102,7 +1097,7 @@ export default function HomeScreen() {
         onEdit={() =>
           router.push({ pathname: '/task-form', params: { id: task.id } })
         }
-        {...measure.cardProps(task)}
+        measure={measure.cardMeasure(task)}
       />
     );
     // A tapped reminder rings its practice (see reminderFocus above).

@@ -24,12 +24,12 @@ export const MEASURE_UNIT_KEYS = [
   'times',
   'brl',
 ] as const;
-export type MeasureUnitKey = (typeof MEASURE_UNIT_KEYS)[number];
+type MeasureUnitKey = (typeof MEASURE_UNIT_KEYS)[number];
 
 /** Same cap as the column's check constraint. */
 export const MEASURE_UNIT_MAX = 12;
 /** Same cap as log_task_measure. */
-export const MEASURE_AMOUNT_MAX = 1_000_000;
+const MEASURE_AMOUNT_MAX = 1_000_000;
 
 export function isMeasureUnitKey(unit: string): unit is MeasureUnitKey {
   return (MEASURE_UNIT_KEYS as readonly string[]).includes(unit);
@@ -68,6 +68,11 @@ export function measureStepOf(task: Measured<MeasureFields>): number {
   return task.measure_step ?? defaultMeasureStep(task.measure_unit);
 }
 
+/** 3 decimals: what the columns hold (numeric(12, 3)). */
+export function roundAmount(value: number): number {
+  return Math.round(value * 1000) / 1000;
+}
+
 /** A numeric column (number, or text on some drivers) → a positive amount. */
 export function asAmount(v: number | string | null | undefined): number | null {
   if (v == null) return null;
@@ -80,7 +85,7 @@ export function asAmount(v: number | string | null | undefined): number | null {
 export function parseAmount(text: string): number | null {
   const cleaned = text.trim().replace(',', '.');
   if (!/^\d+(\.\d*)?$|^\.\d+$/.test(cleaned)) return null;
-  const n = Math.round(Number(cleaned) * 1000) / 1000;
+  const n = roundAmount(Number(cleaned));
   return n > 0 && n <= MEASURE_AMOUNT_MAX ? n : null;
 }
 
@@ -89,7 +94,7 @@ export function parseAmount(text: string): number | null {
  * hand — Hermes' Intl differs between builds (see components/connect/format).
  */
 export function formatAmount(value: number, locale: LanguageCode): string {
-  const s = String(Math.round(value * 1000) / 1000);
+  const s = String(roundAmount(value));
   return locale === 'en' ? s : s.replace('.', ',');
 }
 

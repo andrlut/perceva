@@ -28,6 +28,7 @@ import { DIMENSION_META } from '@/theme/dimensions';
 import { SubColoredPips } from '@/components/SubColoredPips';
 import { useMetaLookup } from '@/lib/i18n/meta';
 
+import type { CardMeasure } from './practices/useMeasureCards';
 import { CoinMultiplierBadge } from './CoinMultiplierBadge';
 import { ProgressBar } from './ProgressBar';
 import { SubStack } from './SubStack';
@@ -51,13 +52,12 @@ interface Props {
   onSwipeComplete?: () => void;
   isCompleting?: boolean;
   /**
-   * Prática medida: the day's logged sum. When set (and the practice has a
-   * target), the card shows its progress and the button reads "+".
+   * Prática medida (components/practices/useMeasureCards). When set, the
+   * card shows the day's progress, the button reads "+" and adds one step
+   * (`onStep`), and holding it or swiping right opens the exact-amount
+   * sheet (`onOpen`) — `onComplete` / `onSwipeComplete` are not used.
    */
-  measureTotal?: number;
-  /** Long-press on the BUTTON only (the body keeps `onLongPress`). A
-   *  measured practice opens its "exact amount" sheet from here. */
-  onCheckLongPress?: () => void;
+  measure?: CardMeasure;
 }
 
 const SWIPE_COMMIT = 96;
@@ -101,14 +101,12 @@ export function TaskCard({
   onSkip,
   onSwipeComplete,
   isCompleting,
-  measureTotal,
-  onCheckLongPress,
+  measure,
 }: Props) {
   const { t, locale } = useT();
   // Prática medida: the button adds one step ("+") instead of completing,
-  // and a progress line sits under the meta row. The host decides what the
-  // handlers do (components/practices/useMeasureCards).
-  const measured = isMeasured(task) && measureTotal != null ? task : null;
+  // and a progress line sits under the meta row.
+  const measured = measure && isMeasured(task) ? { ...measure, task } : null;
   // A coins-only practice (no sub) wears the coins' gold instead of a
   // dimension's color, and its meta line is the coin number, not XP.
   const coinsOnly = isCoinsOnly(task);
@@ -154,7 +152,10 @@ export function TaskCard({
   //    committing).
   //  - otherwise → quick-complete with default subs, same as tap.
   const fireComplete = () => {
-    if (onSwipeComplete) {
+    if (measured) {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+      measured.onOpen();
+    } else if (onSwipeComplete) {
       Haptics.selectionAsync().catch(() => {});
       onSwipeComplete();
     } else {
@@ -258,7 +259,9 @@ export function TaskCard({
       <Animated.View style={[styles.actionZone, styles.actionLeft, completeBgStyle]}>
         <View style={[styles.actionPill, styles.actionPillComplete]}>
           <Ionicons name="checkmark-circle" size={22} color="#fff" />
-          <Text style={styles.actionLabel}>{t('home.swipe.complete')}</Text>
+          <Text style={styles.actionLabel}>
+            {t(measured ? 'measure.sheet.submit' : 'home.swipe.complete')}
+          </Text>
         </View>
       </Animated.View>
 
@@ -342,14 +345,14 @@ export function TaskCard({
               <View style={styles.measureRow}>
                 <View style={styles.measureBar}>
                   <ProgressBar
-                    value={measureTotal ?? 0}
-                    max={measured.measure_target}
+                    value={measured.total}
+                    max={measured.task.measure_target}
                     color={accent}
                     height={4}
                   />
                 </View>
                 <Text style={styles.measureText} numberOfLines={1}>
-                  {formatMeasureProgress(measureTotal ?? 0, measured, t, locale)}
+                  {formatMeasureProgress(measured.total, measured.task, t, locale)}
                 </Text>
               </View>
             )}
@@ -357,8 +360,8 @@ export function TaskCard({
 
           <Animated.View style={[styles.completeShadow, buttonAnimStyle]}>
             <Pressable
-              onPress={onComplete}
-              onLongPress={onCheckLongPress ?? onLongPress}
+              onPress={measured ? measured.onStep : onComplete}
+              onLongPress={measured ? measured.onOpen : onLongPress}
               delayLongPress={350}
               onPressIn={handlePressIn}
               onPressOut={handlePressOut}
@@ -373,8 +376,8 @@ export function TaskCard({
                 measured
                   ? t('measure.card.stepA11y', {
                       step: formatMeasureStep(
-                        measureStepOf(measured),
-                        measured.measure_unit,
+                        measureStepOf(measured.task),
+                        measured.task.measure_unit,
                         t,
                         locale,
                       ),

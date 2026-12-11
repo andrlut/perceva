@@ -1,18 +1,12 @@
-import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { track } from '@/lib/analytics/track';
 import type { TaskWithSubs } from '@/lib/db/types';
 import { supabase } from '@/lib/supabase';
+import { noonOfDateKey } from '@/lib/time';
 
-import { characterKeys } from './character';
-import { dateKeyFromLocal, type DayDetail, historyKeys } from './history';
-import { questKeys } from './quests';
-import {
-  type CompleteTaskResult,
-  type HomeBuckets,
-  PARTNER_STATUS_KEY,
-  taskKeys,
-} from './tasks';
+import { dateKeyFromLocal } from './history';
+import { type CompleteTaskResult, invalidateCompletionSurfaces, taskKeys } from './tasks';
 
 /**
  * Prática medida — the network half (rules: lib/measure.ts; server:
@@ -25,12 +19,40 @@ import {
  * the answer.
  */
 
-export const measureKeys = {
+const measureKeys = {
   all: [...taskKeys.all, 'measure'] as const,
-  logs: (taskId: string, dateKey: string) => [...measureKeys.all, taskId, dateKey] as const,
+  /** The day's logged sum per practice id. */
+  totals: (dateKey: string) => [...measureKeys.all, 'totals', dateKey] as const,
+  logs: (taskId: string, dateKey: string) => [...measureKeys.all, 'logs', taskId, dateKey] as const,
 };
 
-export interface MeasureLog {
+type MeasureTotals = Record<string, number>;
+
+/**
+ * The day's logged sum per measured practice. `enabled` is "there is a
+ * measured practice on screen": on a server that has not got the table yet
+ * there cannot be one, so the query is never sent there.
+ */
+export function useMeasureTotals(dateKey: string, enabled: boolean) {
+  return useQuery({
+    queryKey: measureKeys.totals(dateKey),
+    enabled,
+    queryFn: async (): Promise<MeasureTotals> => {
+      const { data, error } = await supabase
+        .from('task_measure_log')
+        .select('task_id, amount')
+        .eq('local_date', dateKey);
+      if (error) throw error;
+      const totals: MeasureTotals = {};
+      for (const row of (data ?? []) as { task_id: string; amount: number | string }[]) {
+        totals[row.task_id] = (totals[row.task_id] ?? 0) + Number(row.amount);
+      }
+      return totals;
+    },
+  });
+}
+
+interface MeasureLog {
   id: number;
   amount: number;
   logged_at: string;
@@ -57,102 +79,97 @@ export function useMeasureLogs(taskId: string | null, dateKey: string) {
   });
 }
 
-/** A log or its undo can create or refund a completion: everything a
- *  completion touches is refreshed, plus the progress itself. */
-function invalidateMeasureSurfaces(queryClient: QueryClient) {
-  queryClient.invalidateQueries({ queryKey: taskKeys.pending() });
-  queryClient.invalidateQueries({ queryKey: measureKeys.all });
-  queryClient.invalidateQueries({ queryKey: historyKeys.all });
-  queryClient.invalidateQueries({ queryKey: characterKeys.me() });
-  queryClient.invalidateQueries({ queryKey: questKeys.all });
-  queryClient.invalidateQueries({ queryKey: PARTNER_STATUS_KEY });
+/** One practice on one local day — what both writes act on. */
+interface MeasureTarget {
+  taskId: string;
+  dateKey: string;
 }
 
-export interface LogMeasureParams {
-  task: TaskWithSubs;
-  amount: number;
-  /** A past day (retro): its local key, and a moment on it for the
-   *  completion's timestamp should this log complete the practice. */
-  localDate?: string;
-  completedAt?: string;
+/**
+ * After a write: the server's sum replaces the optimistic one, and the day's
+ * log list reloads. Only a completion created or refunded touches the rest of
+ * the app (XP, coins, quests, the day's lists) — a partial log is one number.
+ */
+function useSettleMeasure() {
+  const queryClient = useQueryClient();
+  return {
+    queryClient,
+    settle: ({ taskId, dateKey }: MeasureTarget, total: number, completionChanged: boolean) => {
+      const key = measureKeys.totals(dateKey);
+      if (queryClient.getQueryData(key)) {
+        queryClient.setQueryData<MeasureTotals>(key, (old) => ({ ...old, [taskId]: Number(total) }));
+      } else {
+        // The day's sums had not loaded yet (and onMutate cancelled the read).
+        queryClient.invalidateQueries({ queryKey: key });
+      }
+      queryClient.invalidateQueries({ queryKey: measureKeys.logs(taskId, dateKey) });
+      if (completionChanged) invalidateCompletionSurfaces(queryClient);
+    },
+    // A failed write: whatever was shown ahead of the answer is re-read.
+    reload: () => queryClient.invalidateQueries({ queryKey: measureKeys.all }),
+  };
 }
 
-export interface LogMeasureResult {
-  log_id: number;
+interface LogMeasureResult {
   /** The day's sum after this log. */
   total: number;
-  target: number;
-  /** True when THIS log completed the practice. */
-  completed: boolean;
+  /** Set when THIS log reached the target and completed the practice. */
   completion: CompleteTaskResult | null;
 }
 
 export function useLogMeasure() {
-  const queryClient = useQueryClient();
+  const { queryClient, settle, reload } = useSettleMeasure();
   return useMutation({
-    mutationFn: async (params: LogMeasureParams): Promise<LogMeasureResult> => {
+    mutationFn: async (p: {
+      task: TaskWithSubs;
+      amount: number;
+      dateKey: string;
+    }): Promise<LogMeasureResult> => {
+      // A past day: should this log complete the practice, the completion is
+      // stamped at noon of that day, as every retro completion is.
+      const retro = p.dateKey !== dateKeyFromLocal(new Date());
       const { data, error } = await supabase.rpc('log_task_measure', {
-        p_task_id: params.task.id,
-        p_amount: params.amount,
-        p_local_date: params.localDate ?? dateKeyFromLocal(new Date()),
-        ...(params.completedAt ? { p_completed_at: params.completedAt } : {}),
+        p_task_id: p.task.id,
+        p_amount: p.amount,
+        p_local_date: p.dateKey,
+        ...(retro ? { p_completed_at: noonOfDateKey(p.dateKey).toISOString() } : {}),
       });
       if (error) throw error;
-      const r = data as LogMeasureResult;
-      return { ...r, total: Number(r.total), target: Number(r.target) };
+      return data as LogMeasureResult;
     },
-    onMutate: async (params) => {
-      // The sum is read from two places — Hoje's buckets (today) and the
-      // History day entry (any day, and today on the calendar and on Todas
-      // as práticas). Both move now; the refetch on settle corrects them.
-      const dateKey = params.localDate ?? dateKeyFromLocal(new Date());
-      const dayKey = [...historyKeys.all, 'day', dateKey];
-      const bump = (totals: Record<string, number> | undefined) => ({
-        ...totals,
-        [params.task.id]: (totals?.[params.task.id] ?? 0) + params.amount,
-      });
-      await Promise.all([
-        queryClient.cancelQueries({ queryKey: taskKeys.pending() }),
-        queryClient.cancelQueries({ queryKey: dayKey }),
-      ]);
-      if (!params.localDate) {
-        queryClient.setQueriesData<HomeBuckets>({ queryKey: taskKeys.pending() }, (old) =>
-          old ? { ...old, measureToday: bump(old.measureToday) } : old,
-        );
-      }
-      queryClient.setQueriesData<DayDetail>({ queryKey: dayKey }, (old) =>
-        old ? { ...old, measureTotals: bump(old.measureTotals) } : old,
+    onMutate: async ({ task, amount, dateKey }) => {
+      const key = measureKeys.totals(dateKey);
+      // A read that started before the write must not land on top of the bump.
+      await queryClient.cancelQueries({ queryKey: key });
+      // Nothing loaded yet = nothing to bump (a partial map would read as
+      // "the other practices have no logs").
+      queryClient.setQueryData<MeasureTotals>(key, (old) =>
+        old ? { ...old, [task.id]: (old[task.id] ?? 0) + amount } : old,
       );
     },
-    onSuccess: (result) => {
+    onSuccess: (result, { task, dateKey }) => {
+      settle({ taskId: task.id, dateKey }, result.total, result.completion != null);
       // Counts only: never the amount, the unit or the practice.
       track('measure_log');
-      if (result.completed) track('measure_auto_complete');
+      if (result.completion) track('measure_auto_complete');
     },
-    // No rollback snapshot: success or failure, the refetch below restores
-    // the server's sum.
-    onSettled: () => invalidateMeasureSurfaces(queryClient),
+    onError: reload,
   });
 }
 
-export interface DeleteMeasureLogResult {
-  total: number;
-  target: number | null;
-  /** True when removing this log dropped the sum below the target and the
-   *  automatic completion was refunded. */
-  completion_undone: boolean;
-}
-
 export function useDeleteMeasureLog() {
-  const queryClient = useQueryClient();
+  const { settle, reload } = useSettleMeasure();
   return useMutation({
-    mutationFn: async (logId: number): Promise<DeleteMeasureLogResult> => {
+    mutationFn: async (p: MeasureTarget & { logId: number }) => {
       const { data, error } = await supabase.rpc('delete_task_measure_log', {
-        p_log_id: logId,
+        p_log_id: p.logId,
       });
       if (error) throw error;
-      return data as DeleteMeasureLogResult;
+      // completion_undone: removing the log dropped the sum below the target
+      // and the automatic completion was refunded.
+      return data as { total: number; completion_undone: boolean };
     },
-    onSettled: () => invalidateMeasureSurfaces(queryClient),
+    onSuccess: (result, target) => settle(target, result.total, result.completion_undone),
+    onError: reload,
   });
 }

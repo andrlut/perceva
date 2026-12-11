@@ -15,12 +15,7 @@ import {
 import { ProgressBar } from '@/components/ProgressBar';
 import { SheetKeyboardView } from '@/components/SheetKeyboardView';
 import { useSheetBottomInset } from '@/components/useSheetBottomInset';
-import {
-  type LogMeasureResult,
-  useDeleteMeasureLog,
-  useLogMeasure,
-  useMeasureLogs,
-} from '@/lib/api/measure';
+import { useDeleteMeasureLog, useMeasureLogs } from '@/lib/api/measure';
 import type { TaskWithSubs } from '@/lib/db/types';
 import { useT } from '@/lib/i18n';
 import {
@@ -31,6 +26,7 @@ import {
   measureStepOf,
   measureUnitLabel,
   parseAmount,
+  roundAmount,
 } from '@/lib/measure';
 import { formatTimeOfDay } from '@/lib/time';
 import { useKeyboardOverlap } from '@/lib/use-keyboard-height';
@@ -41,13 +37,13 @@ interface Props {
   task: Measured<TaskWithSubs> | null;
   /** The local day the amounts go to. */
   dateKey: string;
-  /** Set for a past day: a moment on it (see LogMeasureParams). */
-  completedAt?: string;
-  /** The day's sum so far, from the host's own data. */
+  /** The day's sum so far. */
   total: number;
+  /** A log is on its way (the owner's mutation: useMeasureCards). */
+  logging: boolean;
+  /** Log this amount; the owner closes the sheet when it goes through. */
+  onLog: (amount: number) => void;
   onClose: () => void;
-  /** After a log went through (the host shows the reward when it completed). */
-  onLogged?: (task: Measured<TaskWithSubs>, result: LogMeasureResult) => void;
 }
 
 /**
@@ -58,11 +54,10 @@ interface Props {
  * Nothing here completes the practice: the server does, when the sum reaches
  * the target (lib/api/measure.ts).
  */
-export function MeasureLogSheet({ task, dateKey, completedAt, total, onClose, onLogged }: Props) {
+export function MeasureLogSheet({ task, dateKey, total, logging, onLog, onClose }: Props) {
   const { t, locale } = useT();
   const [text, setText] = useState('');
   const logs = useMeasureLogs(task?.id ?? null, dateKey);
-  const logMeasure = useLogMeasure();
   const deleteLog = useDeleteMeasureLog();
   const bottomInset = useSheetBottomInset();
   const keyboardUp = useKeyboardOverlap() > 0;
@@ -77,31 +72,12 @@ export function MeasureLogSheet({ task, dateKey, completedAt, total, onClose, on
 
   const amount = parseAmount(text);
   const step = measureStepOf(task);
-  const remaining = Math.round((task.measure_target - total) * 1000) / 1000;
+  const remaining = roundAmount(task.measure_target - total);
   const unit = measureUnitLabel(task.measure_unit, t);
-  const busy = logMeasure.isPending || deleteLog.isPending;
-
-  const fail = (titleKey: string, err: unknown) => {
-    const message = err instanceof Error ? err.message : t('common.unknownError');
-    Alert.alert(t(titleKey), message);
-  };
+  const busy = logging || deleteLog.isPending;
 
   const submit = (value: number | null) => {
-    if (value == null || busy) return;
-    logMeasure.mutate(
-      {
-        task,
-        amount: value,
-        ...(completedAt ? { localDate: dateKey, completedAt } : {}),
-      },
-      {
-        onSuccess: (result) => {
-          onLogged?.(task, result);
-          onClose();
-        },
-        onError: (err) => fail('measure.errors.log', err),
-      },
-    );
+    if (value != null && !busy) onLog(value);
   };
 
   // The quick amounts: the usual step, and what is left to reach the target
@@ -173,9 +149,16 @@ export function MeasureLogSheet({ task, dateKey, completedAt, total, onClose, on
                     </Text>
                     <Pressable
                       onPress={() =>
-                        deleteLog.mutate(log.id, {
-                          onError: (err) => fail('measure.errors.undo', err),
-                        })
+                        deleteLog.mutate(
+                          { logId: log.id, taskId: task.id, dateKey },
+                          {
+                            onError: (err) =>
+                              Alert.alert(
+                                t('measure.errors.undo'),
+                                err instanceof Error ? err.message : t('common.unknownError'),
+                              ),
+                          },
+                        )
                       }
                       disabled={busy}
                       hitSlop={10}
@@ -210,7 +193,7 @@ export function MeasureLogSheet({ task, dateKey, completedAt, total, onClose, on
               accessibilityRole="button"
               accessibilityState={{ disabled: amount == null || busy }}
             >
-              {logMeasure.isPending ? (
+              {logging ? (
                 <ActivityIndicator color="#fff" size="small" />
               ) : (
                 <Text style={styles.primaryText}>{t('measure.sheet.submit')}</Text>

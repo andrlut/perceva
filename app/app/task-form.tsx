@@ -44,6 +44,7 @@ import type { CoinMultiplier, Recurrence, TaskSub } from '@/lib/db/types';
 import {
   defaultMeasureStep,
   formatAmount,
+  isMeasured,
   isMeasureUnitKey,
   MEASURE_UNIT_KEYS,
   MEASURE_UNIT_MAX,
@@ -147,17 +148,14 @@ export default function TaskFormScreen() {
       setIcon(existing.data.icon ?? null);
       setCoinMultiplier(existing.data.coin_multiplier);
       setReminderTime(existing.data.reminder_time);
-      const target = existing.data.measure_target;
-      const savedUnit = existing.data.measure_unit;
-      setMeasured(target != null && savedUnit != null);
-      if (target != null && savedUnit != null) {
-        setTargetText(formatAmount(target, locale));
-        setUnit(savedUnit);
-        setCustomUnit(!isMeasureUnitKey(savedUnit));
+      const saved = existing.data;
+      setMeasured(isMeasured(saved));
+      if (isMeasured(saved)) {
+        setTargetText(formatAmount(saved.measure_target, locale));
+        setUnit(saved.measure_unit);
+        setCustomUnit(!isMeasureUnitKey(saved.measure_unit));
         setStepText(
-          existing.data.measure_step != null
-            ? formatAmount(existing.data.measure_step, locale)
-            : '',
+          saved.measure_step != null ? formatAmount(saved.measure_step, locale) : '',
         );
       }
       setCoinStars(
@@ -231,27 +229,24 @@ export default function TaskFormScreen() {
   );
   const coinsOnly = subs.length === 0 && coinStars != null;
 
-  // The measure as it would be saved: null for a yes/no practice. A measured
-  // one needs a target and a unit; the step is optional (blank = the unit's
-  // default, which the placeholder shows).
+  // What the three fields say, or null while they do not make a measure: a
+  // target and a unit are needed; the step is optional (blank = the unit's
+  // default, which the placeholder shows) but must be a number when typed.
   const unitForSave = unit.trim();
-  const targetForSave = parseAmount(targetText);
-  const stepForSave = stepText.trim() === '' ? null : parseAmount(stepText);
-  const measureValid =
-    targetForSave != null &&
-    unitForSave.length > 0 &&
-    (stepText.trim() === '' || stepForSave != null);
-  const measureForSave = useMemo(
-    () =>
-      measured && targetForSave != null && unitForSave.length > 0
-        ? { target: targetForSave, unit: unitForSave, step: stepForSave }
-        : null,
-    [measured, targetForSave, unitForSave, stepForSave],
-  );
+  const measureDraft = useMemo(() => {
+    const target = parseAmount(targetText);
+    const step = stepText.trim() === '' ? null : parseAmount(stepText);
+    const stepOk = stepText.trim() === '' || step != null;
+    return target != null && unitForSave.length > 0 && stepOk
+      ? { target, unit: unitForSave, step }
+      : null;
+  }, [targetText, stepText, unitForSave]);
+  // As it would be saved: null for a yes/no practice.
+  const measureForSave = measured ? measureDraft : null;
   const measureChanged =
-    (measureForSave?.target ?? null) !== (isEdit ? existing.data?.measure_target ?? null : null) ||
-    (measureForSave?.unit ?? null) !== (isEdit ? existing.data?.measure_unit ?? null : null) ||
-    (measureForSave?.step ?? null) !== (isEdit ? existing.data?.measure_step ?? null : null);
+    (measureForSave?.target ?? null) !== (existing.data?.measure_target ?? null) ||
+    (measureForSave?.unit ?? null) !== (existing.data?.measure_unit ?? null) ||
+    (measureForSave?.step ?? null) !== (existing.data?.measure_step ?? null);
 
   const reminderAllowed = canHaveReminder(recurrence);
   const reminderForSave = reminderAllowed ? reminderTime : null;
@@ -335,7 +330,7 @@ export default function TaskFormScreen() {
       Alert.alert(t('taskForm.subRequired'), t('taskForm.subRequiredBody'));
       return;
     }
-    if (measured && !measureValid) {
+    if (measured && !measureDraft) {
       Alert.alert(t('measure.form.invalidTitle'), t('measure.form.invalidBody'));
       return;
     }

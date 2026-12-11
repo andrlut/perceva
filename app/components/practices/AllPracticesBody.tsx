@@ -260,15 +260,10 @@ export function AllPracticesBody({ selectedDate }: { selectedDate: Date }) {
 
   // Prática medida: on those cards the button adds a step, and the server
   // completes the practice when the day's sum reaches the target.
-  const measureAt = new Date(selectedDate);
-  measureAt.setHours(12, 0, 0, 0);
   const measure = useMeasureCards({
     dateKey: selectedKey,
-    completedAt: isToday ? undefined : measureAt.toISOString(),
-    totals: dayDetail.data?.measureTotals,
-    onAutoComplete: (_task, result) => {
-      const done = result.completion;
-      if (!done) return;
+    tasks: tasks.data,
+    onAutoComplete: (done) => {
       setFloats((prev) => [
         ...prev,
         { id: Date.now(), xp: done.xp_granted, coins: done.coins_granted },
@@ -284,7 +279,7 @@ export function AllPracticesBody({ selectedDate }: { selectedDate: Date }) {
       onLongPress={() => setSheetTask(task)}
       onSwipeComplete={() => setSheetTask(task)}
       onEdit={() => router.push({ pathname: '/task-form', params: { id: task.id } })}
-      {...measure.cardProps(task)}
+      measure={measure.cardMeasure(task)}
     />
   );
 

@@ -45,6 +45,8 @@
 --     depois (pede chave de unidade traduzida, *_pt/*_en).
 --   isOpenOnDay não muda: prática medida fica "aberta" até a conclusão
 --     automática. O conector (MCP) expor o progresso é leva separada.
+--   LIMITES: valor por registro entre 0,001 e 1.000.000; até 200 registros
+--     por prática por dia.
 --   mudar a meta no meio do dia não recalcula nada: a regra é avaliada a
 --     cada registro (log ou delete).
 --   desfazer a conclusão automática pela gaveta de feitas (delete_task_
@@ -144,11 +146,14 @@ declare
   v_total numeric;
   v_completion json := null;
   v_completed boolean := false;
+  -- O que a coluna guarda: 3 casas. Arredonda ANTES de validar, pra que
+  -- 0,0004 seja recusado aqui e não pelo check da tabela.
+  v_amount numeric := round(p_amount, 3);
 begin
   if v_uid is null then
     raise exception 'Not authenticated';
   end if;
-  if p_amount is null or p_amount <= 0 or p_amount > 1000000 then
+  if v_amount is null or v_amount <= 0 or v_amount > 1000000 then
     raise exception 'Invalid amount';
   end if;
   if p_local_date is null then
@@ -172,8 +177,17 @@ begin
     raise exception 'Task is not a measured practice';
   end if;
 
+  -- Teto de registros por prática por dia: ninguém toca no "+" 200 vezes, e
+  -- um laço de chamadas não enche a tabela.
+  if (
+    select count(*) from public.task_measure_log
+    where task_id = p_task_id and local_date = p_local_date
+  ) >= 200 then
+    raise exception 'Too many logs for this day';
+  end if;
+
   insert into public.task_measure_log (task_id, character_id, local_date, amount)
-  values (p_task_id, v_uid, p_local_date, p_amount)
+  values (p_task_id, v_uid, p_local_date, v_amount)
   returning id into v_log_id;
 
   select coalesce(sum(amount), 0) into v_total
@@ -185,8 +199,11 @@ begin
   -- transação. auth.uid() é o mesmo lá dentro.
   if v_total >= v_task.measure_target
      and not exists (
+       -- character_id entra pra usar task_completion_character_local_date_idx.
        select 1 from public.task_completion
-       where task_id = p_task_id and completed_local_date = p_local_date
+       where character_id = v_uid
+         and completed_local_date = p_local_date
+         and task_id = p_task_id
      )
   then
     v_completion := public.complete_task(
