@@ -4,6 +4,7 @@
     "NSSpeechRecognitionUsageDescription": "O Perceva usa o reconhecimento de fala do celular pra transformar em texto o que você conta sobre o seu dia.",
     "NSHealthShareUsageDescription": "O Perceva lê o seu sono, os seus treinos e os seus passos no app Saúde pra mostrar ao lado das suas práticas.",
     "NSHealthUpdateUsageDescription": "O Perceva não grava nada no app Saúde: ele só lê o sono, os treinos e os passos que você autorizar.",
-    "NSPhotoLibraryAddUsageDescription": "O Perceva grava nas suas Fotos só a imagem que você pedir pra salvar, como o cartão da sua carta. Ele não lê as suas fotos."
+    "NSPhotoLibraryAddUsageDescription": "O Perceva grava nas suas Fotos só a imagem que você pedir pra salvar, como o cartão da sua carta. Ele não lê as suas fotos.",
+    "NSPhotoLibraryUsageDescription": "O Perceva só usa as suas Fotos pra salvar a imagem que você pedir, como o cartão da sua carta. Ele não lê as suas fotos."
   }
 }
