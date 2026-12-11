@@ -124,6 +124,52 @@ const en = {
     archiveFailed: 'Archive failed',
   },
 
+  // Measured practice (lib/measure.ts): a daily target in a quantity.
+  measure: {
+    units: {
+      min: 'min',
+      h: 'h',
+      pages: 'pages',
+      cups: 'cups',
+      l: 'L',
+      ml: 'ml',
+      km: 'km',
+      steps: 'steps',
+      times: 'times',
+      brl: 'BRL',
+    },
+    card: {
+      stepA11y: 'Log {{step}} on {{title}}',
+      holdHintA11y: 'Hold to log another amount.',
+    },
+    sheet: {
+      eyebrow: 'Log',
+      amountA11y: 'Amount in {{unit}}',
+      logsLabel: "Today's logs",
+      undoA11y: 'Delete this log',
+      undoNote: 'Deleting a log that takes the sum below the target undoes the completion and returns what it paid.',
+      submit: 'Log',
+    },
+    form: {
+      label: 'How to mark it',
+      typeCheck: 'Mark as done',
+      typeMeasure: 'Measure an amount',
+      target: 'Target per day',
+      unit: 'Unit',
+      unitOther: 'Other',
+      unitOtherPlaceholder: 'e.g. sets',
+      step: 'What the + adds (optional)',
+      stepHint: "One tap on the card's + adds this amount. For another amount, hold the +.",
+      info: "Mark as done: one tap completes the practice for the day.\n\nMeasure an amount: the practice has a target per day (2 L of water, 20 pages, 10 minutes). You log it bit by bit, and when the day's sum reaches the target the practice completes by itself.\n\nA partial log gives no XP or coins. On reaching the target, the practice pays the same as it would when marked by hand, once a day. Going past the target is recorded, but pays nothing more.",
+      invalidTitle: 'The target is missing',
+      invalidBody: 'Fill in the target per day with a number above zero and pick the unit.',
+    },
+    errors: {
+      log: "Couldn't log it",
+      undo: "Couldn't delete the log",
+    },
+  },
+
   recurrencePicker: {
     increaseA11y: 'Increase',
     decreaseA11y: 'Decrease',
@@ -2138,6 +2184,7 @@ const en = {
       adjustCoins: 'Coins',
       coinLevels: { none: 'None', half: 'Half', same: 'Same', double: 'Double' },
       sampleTitle: 'Meditate 10 minutes',
+      measureSampleTitle: 'Drink water',
       demoDone: 'Done: +{{xp}} XP and +{{coins}} coins. It would leave the list and go to "Done today".',
       demoSkipped: 'Skipped: it would leave the list with no XP and go to "Skipped".',
       demoEdit: 'This would open the practice editor.',
@@ -2166,6 +2213,11 @@ const en = {
           title: 'Hold the practice',
           body: 'Goes straight to the editor.',
           ai: 'The editor has the title, the sub-areas with their stars and the frequency.',
+        },
+        measure: {
+          title: 'Practice with a target amount',
+          body: "Shows how much is left for the day's target. The + adds one step; hold the + to log another amount.",
+          ai: "It is a practice created with Measure an amount (a target per day in liters, pages, minutes and so on). The button becomes a + and adds the chosen step; holding the + or swiping right opens the sheet to log an exact amount and to delete the day's logs. When the day's sum reaches the target, the practice completes by itself and pays XP and coins once. A partial log pays nothing; going past the target is recorded and pays nothing more. Deleting a log that takes the sum below the target undoes the completion.",
         },
         days: {
           title: 'Change the day',

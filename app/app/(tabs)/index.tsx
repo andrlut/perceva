@@ -18,6 +18,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useBottomNavClearance } from '@/components/BottomNavBar';
 import { CompleteTaskSheet } from '@/components/CompleteTaskSheet';
+import { useMeasureCards } from '@/components/practices/useMeasureCards';
 import { DayClearedCelebration } from '@/components/DayClearedCelebration';
 import { DaySeal } from '@/components/DaySeal';
 import { LaterPracticesLabel } from '@/components/LaterPracticesLabel';
@@ -659,6 +660,21 @@ export default function HomeScreen() {
   // What the render consumes, resolved by which day is selected.
   const dayOpen = isToday ? lists.today : pastOpen;
 
+  // Prática medida: on those cards the button adds a step, and the server
+  // completes the practice when the day's sum reaches the target.
+  const measure = useMeasureCards({
+    dateKey: selectedKey,
+    tasks: dayOpen,
+    onAutoComplete: (done) => {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      emitTourEvent(M1_EVENTS.TASK_COMPLETED);
+      setFloats((prev) => [
+        ...prev,
+        { id: Date.now(), xp: done.xp_granted, coins: done.coins_granted },
+      ]);
+    },
+  });
+
   // ── Lembrete por prática: a tapped reminder asks for ONE practice ──────
   // The tap handler brings this tab to the front and hands over the
   // practice's id (useReminderHighlight). Here: back to today's open list,
@@ -1081,6 +1097,7 @@ export default function HomeScreen() {
         onEdit={() =>
           router.push({ pathname: '/task-form', params: { id: task.id } })
         }
+        measure={measure.cardMeasure(task)}
       />
     );
     // A tapped reminder rings its practice (see reminderFocus above).
@@ -1439,6 +1456,8 @@ export default function HomeScreen() {
           onDone={() => setFloats((prev) => prev.filter((x) => x.id !== f.id))}
         />
       ))}
+
+      {measure.sheet}
 
       <CompleteTaskSheet
         visible={sheetTask !== null}

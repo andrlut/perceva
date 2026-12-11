@@ -41,6 +41,16 @@ import {
 } from '@/lib/api/tasks';
 import { CoinMultiplierPicker } from '@/components/CoinMultiplierPicker';
 import type { CoinMultiplier, Recurrence, TaskSub } from '@/lib/db/types';
+import {
+  defaultMeasureStep,
+  formatAmount,
+  isMeasured,
+  isMeasureUnitKey,
+  MEASURE_UNIT_KEYS,
+  MEASURE_UNIT_MAX,
+  measureUnitLabel,
+  parseAmount,
+} from '@/lib/measure';
 import { legacyTaskTypeFor } from '@/lib/recurrence';
 import { useLoadedSettings } from '@/lib/settings';
 import { formatClock } from '@/lib/time';
@@ -106,6 +116,15 @@ export default function TaskFormScreen() {
   // brings the chosen time back with them; only `reminderForSave` is saved.
   const [reminderTime, setReminderTime] = useState<string | null>(null);
   const [reminderSheet, setReminderSheet] = useState(false);
+  // Prática medida: "Marcar feito" (yes/no) or "Medir quantidade". The three
+  // fields are kept as typed while the type is yes/no, so switching back
+  // brings them back; only `measureForSave` is saved.
+  const [measured, setMeasured] = useState(false);
+  const [targetText, setTargetText] = useState('');
+  const [unit, setUnit] = useState<string>('min');
+  /** "Outra": the unit is the person's own text, not one of the chips. */
+  const [customUnit, setCustomUnit] = useState(false);
+  const [stepText, setStepText] = useState('');
   // null = not asked in this visit. Asked when a reminder is switched on.
   const [osPermission, setOsPermission] = useState<boolean | null>(null);
   const settings = useLoadedSettings();
@@ -129,10 +148,23 @@ export default function TaskFormScreen() {
       setIcon(existing.data.icon ?? null);
       setCoinMultiplier(existing.data.coin_multiplier);
       setReminderTime(existing.data.reminder_time);
+      const saved = existing.data;
+      setMeasured(isMeasured(saved));
+      if (isMeasured(saved)) {
+        setTargetText(formatAmount(saved.measure_target, locale));
+        setUnit(saved.measure_unit);
+        setCustomUnit(!isMeasureUnitKey(saved.measure_unit));
+        setStepText(
+          saved.measure_step != null ? formatAmount(saved.measure_step, locale) : '',
+        );
+      }
       setCoinStars(
         existing.data.subs.length === 0 ? existing.data.coin_stars ?? 1 : null,
       );
     }
+    // `locale` only shapes how the saved numbers are first shown; a language
+    // switch must not re-hydrate the form over the person's edits.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [existing.data]);
 
   // Prefill from template when entering via "Customize" on the adopt sheet.
@@ -197,6 +229,25 @@ export default function TaskFormScreen() {
   );
   const coinsOnly = subs.length === 0 && coinStars != null;
 
+  // What the three fields say, or null while they do not make a measure: a
+  // target and a unit are needed; the step is optional (blank = the unit's
+  // default, which the placeholder shows) but must be a number when typed.
+  const unitForSave = unit.trim();
+  const measureDraft = useMemo(() => {
+    const target = parseAmount(targetText);
+    const step = stepText.trim() === '' ? null : parseAmount(stepText);
+    const stepOk = stepText.trim() === '' || step != null;
+    return target != null && unitForSave.length > 0 && stepOk
+      ? { target, unit: unitForSave, step }
+      : null;
+  }, [targetText, stepText, unitForSave]);
+  // As it would be saved: null for a yes/no practice.
+  const measureForSave = measured ? measureDraft : null;
+  const measureChanged =
+    (measureForSave?.target ?? null) !== (existing.data?.measure_target ?? null) ||
+    (measureForSave?.unit ?? null) !== (existing.data?.measure_unit ?? null) ||
+    (measureForSave?.step ?? null) !== (existing.data?.measure_step ?? null);
+
   const reminderAllowed = canHaveReminder(recurrence);
   const reminderForSave = reminderAllowed ? reminderTime : null;
   const reminderClock = parseClock(reminderForSave);
@@ -229,6 +280,7 @@ export default function TaskFormScreen() {
       coin_multiplier: coinMultiplier,
       coin_stars: coinsOnly ? coinStars : null,
       reminder_time: reminderForSave,
+      measure: measureForSave,
     };
   }, [
     title,
@@ -242,6 +294,7 @@ export default function TaskFormScreen() {
     coinsOnly,
     coinStars,
     reminderForSave,
+    measureForSave,
   ]);
 
   /** True when editing a template-adopted task AND the user has changed
@@ -277,6 +330,10 @@ export default function TaskFormScreen() {
       Alert.alert(t('taskForm.subRequired'), t('taskForm.subRequiredBody'));
       return;
     }
+    if (measured && !measureDraft) {
+      Alert.alert(t('measure.form.invalidTitle'), t('measure.form.invalidBody'));
+      return;
+    }
     try {
       if (isEdit && params.id) {
         await updateTask.mutateAsync({
@@ -286,6 +343,7 @@ export default function TaskFormScreen() {
           // going forward.
           dropTemplateLink: breaksTemplateLink,
           reminderChanged,
+          measureChanged,
         });
       } else {
         await createTask.mutateAsync(formInput);
@@ -574,6 +632,109 @@ export default function TaskFormScreen() {
               targetCount={targetCount}
               onChangeTargetCount={setTargetCount}
             />
+          </View>
+
+          <View style={styles.field}>
+            <SectionLabel
+              icon="speedometer-outline"
+              label={t('measure.form.label')}
+              onInfo={() =>
+                setInfo({ title: t('measure.form.label'), body: t('measure.form.info') })
+              }
+            />
+            <View style={styles.measureTypes}>
+              {([false, true] as const).map((value) => (
+                <Pressable
+                  key={String(value)}
+                  onPress={() => setMeasured(value)}
+                  style={[styles.measureChip, styles.measureType, measured === value && styles.measureChipOn]}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: measured === value }}
+                >
+                  <Text
+                    style={[styles.measureChipText, measured === value && styles.measureChipTextOn]}
+                  >
+                    {t(value ? 'measure.form.typeMeasure' : 'measure.form.typeCheck')}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+            {measured && (
+              <>
+                <Text style={styles.reminderLabel}>{t('measure.form.target')}</Text>
+                <TextInput
+                  value={targetText}
+                  onChangeText={setTargetText}
+                  keyboardType="decimal-pad"
+                  inputMode="decimal"
+                  placeholder="2"
+                  placeholderTextColor={tokens.text.faint}
+                  style={styles.input}
+                  maxLength={10}
+                  accessibilityLabel={t('measure.form.target')}
+                />
+                <Text style={styles.reminderLabel}>{t('measure.form.unit')}</Text>
+                <View style={styles.measureUnits}>
+                  {MEASURE_UNIT_KEYS.map((key) => {
+                    const on = !customUnit && unit === key;
+                    return (
+                      <Pressable
+                        key={key}
+                        onPress={() => {
+                          setCustomUnit(false);
+                          setUnit(key);
+                        }}
+                        style={[styles.measureChip, on && styles.measureChipOn]}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected: on }}
+                      >
+                        <Text style={[styles.measureChipText, on && styles.measureChipTextOn]}>
+                          {measureUnitLabel(key, t)}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                  <Pressable
+                    onPress={() => {
+                      if (!customUnit) setUnit('');
+                      setCustomUnit(true);
+                    }}
+                    style={[styles.measureChip, customUnit && styles.measureChipOn]}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: customUnit }}
+                  >
+                    <Text style={[styles.measureChipText, customUnit && styles.measureChipTextOn]}>
+                      {t('measure.form.unitOther')}
+                    </Text>
+                  </Pressable>
+                </View>
+                {customUnit && (
+                  <TextInput
+                    value={unit}
+                    onChangeText={setUnit}
+                    placeholder={t('measure.form.unitOtherPlaceholder')}
+                    placeholderTextColor={tokens.text.faint}
+                    style={styles.input}
+                    maxLength={MEASURE_UNIT_MAX}
+                    autoCapitalize="none"
+                    accessibilityLabel={t('measure.form.unitOther')}
+                  />
+                )}
+                <Text style={styles.reminderLabel}>{t('measure.form.step')}</Text>
+                <TextInput
+                  value={stepText}
+                  onChangeText={setStepText}
+                  keyboardType="decimal-pad"
+                  inputMode="decimal"
+                  placeholder={formatAmount(defaultMeasureStep(unitForSave), locale)}
+                  placeholderTextColor={tokens.text.faint}
+                  style={styles.input}
+                  maxLength={10}
+                  accessibilityLabel={t('measure.form.step')}
+                />
+                <Text style={styles.reminderHint}>{t('measure.form.stepHint')}</Text>
+              </>
+            )}
           </View>
 
           <View style={styles.field}>
@@ -896,6 +1057,34 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: tokens.brand.violet2,
   },
+  measureTypes: {
+    flexDirection: 'row',
+    gap: tokens.space[2],
+  },
+  measureType: { flex: 1, alignItems: 'center' },
+  measureUnits: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: tokens.space[2],
+  },
+  measureChip: {
+    paddingHorizontal: tokens.space[3],
+    paddingVertical: tokens.space[2],
+    borderRadius: tokens.radius.md,
+    borderWidth: 1,
+    borderColor: tokens.border.base,
+    backgroundColor: tokens.bg.surface,
+  },
+  measureChipOn: {
+    borderColor: tokens.brand.violet2,
+    backgroundColor: 'rgba(123, 92, 255, 0.16)',
+  },
+  measureChipText: {
+    fontFamily: 'Manrope_700Bold',
+    fontSize: 13,
+    color: tokens.text.mid,
+  },
+  measureChipTextOn: { color: tokens.text.hi },
   reminderRow: {
     flexDirection: 'row',
     alignItems: 'center',

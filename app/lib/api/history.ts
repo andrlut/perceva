@@ -1,6 +1,6 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query';
 
-import { asReminderTime, asStars, dimensionForSub } from '@/lib/api/tasks';
+import { asReminderTime, asStars, dimensionForSub, measureFromRow } from '@/lib/api/tasks';
 import type { CoinMultiplier, SubId, TaskSub, TaskType, TaskWithSubs } from '@/lib/db/types';
 import { isOpenOnDay, parseRecurrence } from '@/lib/recurrence';
 import type { WeekStart } from '@/lib/settings';
@@ -211,6 +211,9 @@ export function taskFromCompletionSnapshot(c: DayCompletion): TaskWithSubs {
     updated_at: c.completedAt,
     template_id: null,
     reminder_time: null,
+    measure_target: null,
+    measure_unit: null,
+    measure_step: null,
     icon: null,
     coin_multiplier: c.coinMultiplier,
     // No sub rows = a coins-only log; its stars live on the completion.
@@ -266,6 +269,9 @@ interface TaskRowFull {
   updated_at: string;
   template_id: string | null;
   reminder_time?: string | null;
+  measure_target?: number | string | null;
+  measure_unit?: string | null;
+  measure_step?: number | string | null;
   icon: string | null;
   coin_multiplier: number | string | null;
   coin_stars: number | null;
@@ -294,6 +300,7 @@ function hydrateTask(raw: TaskRowFull, recurrence: TaskWithSubs['recurrence']): 
     updated_at: raw.updated_at,
     template_id: raw.template_id,
     reminder_time: asReminderTime(raw.reminder_time),
+    ...measureFromRow(raw),
     icon: raw.icon,
     coin_multiplier: asCoinMultiplier(raw.coin_multiplier),
     coin_stars: asStars(raw.coin_stars),

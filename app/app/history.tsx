@@ -28,6 +28,7 @@ import { CalendarGrid } from '@/components/calendar/CalendarGrid';
 import { CalendarListView } from '@/components/calendar/CalendarListView';
 import { CalendarSummary } from '@/components/calendar/CalendarSummary';
 import { CompleteTaskSheet } from '@/components/CompleteTaskSheet';
+import { useMeasureCards } from '@/components/practices/useMeasureCards';
 import { FabStack, fabStackClearance, type FabSize } from '@/components/FabStack';
 import { RedeemPickerSheet } from '@/components/RedeemPickerSheet';
 import { ScreenBackground } from '@/components/ScreenBackground';
@@ -448,6 +449,19 @@ export default function CalendarScreen() {
 
   const dayKey = dateKeyFromLocal(selected);
   const isToday = dayKey === dateKeyFromLocal(new Date());
+
+  // Prática medida: on those cards the button adds a step, and the server
+  // completes the practice when the day's sum reaches the target.
+  const measure = useMeasureCards({
+    dateKey: dayKey,
+    tasks: dayQuery.data && [...dayQuery.data.openTasks, ...dayQuery.data.laterTasks],
+    onAutoComplete: (done) => {
+      setFloats((prev) => [
+        ...prev,
+        { id: Date.now(), xp: done.xp_granted, coins: done.coins_granted },
+      ]);
+    },
+  });
 
   const fireRetroCompletion = (
     task: TaskWithSubs,
@@ -961,6 +975,7 @@ export default function CalendarScreen() {
                 isMutating={completeTask.isPending || skipTask.isPending}
                 onRetroComplete={handleRetroComplete}
                 onSwipeComplete={setSheetTask}
+                cardMeasure={measure.cardMeasure}
                 onSkip={handleSkip}
                 onUnskip={handleUnskip}
                 onLongPress={setActionTask}
@@ -1048,6 +1063,8 @@ export default function CalendarScreen() {
         rewards={rewards}
         scopeLabel={scopeLabel}
       />
+
+      {measure.sheet}
 
       <CompleteTaskSheet
         visible={sheetTask !== null}
