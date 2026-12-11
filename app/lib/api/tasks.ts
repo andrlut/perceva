@@ -48,6 +48,8 @@ export interface TaskFormInput {
   coin_multiplier: CoinMultiplier;
   /** Stars of a coins-only practice (`subs` empty); null otherwise. */
   coin_stars: TaskSub['stars'] | null;
+  /** The practice's reminder as local "HH:MM", or null for none. */
+  reminder_time: string | null;
 }
 
 // ─── Row shapes coming from PostgREST ────────────────────────────────────
@@ -72,6 +74,9 @@ interface TaskRow {
   icon: string | null;
   coin_multiplier: number | string | null;
   coin_stars: number | null;
+  /** Postgres `time` ("HH:MM:SS"). Absent on a server that has not got the
+   *  column yet, which reads as "no reminder". */
+  reminder_time?: string | null;
   task_sub: TaskSubRow[] | null;
 }
 
@@ -114,6 +119,15 @@ function pickPrimary(subs: TaskSub[]): SubId {
 }
 
 /** coin_stars from the row, clamped to 1..5; null stays null. */
+/** Postgres `time` ("21:00:00") → the "HH:MM" the app works with. Anything
+ *  that is not a valid time of day reads as no reminder. */
+export function asReminderTime(v: string | null | undefined): string | null {
+  if (typeof v !== 'string') return null;
+  const m = /^(\d{2}):(\d{2})/.exec(v);
+  if (!m) return null;
+  return Number(m[1]) < 24 && Number(m[2]) < 60 ? `${m[1]}:${m[2]}` : null;
+}
+
 export function asStars(v: number | null | undefined): TaskSub['stars'] | null {
   if (v == null) return null;
   return Math.max(1, Math.min(5, Math.round(v))) as TaskSub['stars'];
@@ -139,6 +153,7 @@ function mapTaskRow(t: TaskRow): TaskWithSubs {
     created_at: t.created_at,
     updated_at: t.updated_at,
     template_id: t.template_id,
+    reminder_time: asReminderTime(t.reminder_time),
     icon: t.icon,
     coin_multiplier: asCoinMultiplier(t.coin_multiplier),
     coin_stars: asStars(t.coin_stars),
@@ -208,6 +223,13 @@ export interface HomeBuckets {
   today: TaskWithSubs[];
   /** Roll-up of "what happened today" — feeds the drawer at the bottom. */
   todayActivity: TodayActivity;
+  /**
+   * Every non-archived practice that has a reminder, scheduled today or not:
+   * what the notification layer arms from (lib/notifications/taskReminders).
+   * Whether TODAY's reminder still applies is read off `today` above, so an
+   * optimistic completion or skip silences it in the same frame.
+   */
+  reminderTasks: TaskWithSubs[];
 }
 
 
@@ -226,6 +248,18 @@ function localDateKey(d: Date): string {
 /** Local YYYY-MM-DD for the device's "today". */
 function todayLocalDateKey(): string {
   return localDateKey(new Date());
+}
+
+/**
+ * The buckets query, as options: Home reads it through `useHomeBuckets`, and
+ * the notification setup (which runs above the QueryClientProvider) observes
+ * the SAME cache entry with an explicit client. One fetch feeds both.
+ */
+export function homeBucketsQueryOptions(weekStart: WeekStart = 'monday') {
+  return {
+    queryKey: [...taskKeys.pending(), weekStart, todayLocalDateKey()] as const,
+    queryFn: () => fetchHomeBuckets(),
+  };
 }
 
 async function fetchHomeBuckets(): Promise<HomeBuckets> {
@@ -293,6 +327,7 @@ async function fetchHomeBuckets(): Promise<HomeBuckets> {
   const buckets: HomeBuckets = {
     today: [],
     todayActivity: { completed: [], skipped: [] },
+    reminderTasks: allTasks.filter((t) => t.reminder_time != null),
   };
 
   // Build today activity drawer data first — relies on allTasks for hydration.
@@ -343,10 +378,7 @@ export function useHomeBuckets(weekStart: WeekStart = 'monday') {
   // per-day, not per-period) but stays in the key so existing cache entries
   // don't collide. The local-day segment is what matters now: without it the
   // cache would still answer "today" with yesterday's list after midnight.
-  return useQuery({
-    queryKey: [...taskKeys.pending(), weekStart, todayLocalDateKey()],
-    queryFn: () => fetchHomeBuckets(),
-  });
+  return useQuery(homeBucketsQueryOptions(weekStart));
 }
 
 /** All non-archived tasks for the current user, ordered by creation. */
@@ -707,8 +739,8 @@ export function useCompleteTask() {
           (old) =>
             old
               ? {
+                  ...old,
                   today: removeFrom(old.today),
-                  todayActivity: old.todayActivity,
                 }
               : old,
         );
@@ -960,6 +992,9 @@ export function useCreateTask() {
           icon: input.icon,
           coin_multiplier: input.coin_multiplier,
           coin_stars: input.coin_stars,
+          // Sent only when set: a practice with no reminder writes exactly
+          // what it wrote before the column existed.
+          ...(input.reminder_time != null ? { reminder_time: input.reminder_time } : {}),
         })
         .select('id')
         .single();
@@ -987,6 +1022,8 @@ export function useCreateTask() {
  *  limits land, counts the custom slot toward the limit). */
 export interface TaskUpdateInput extends TaskFormInput {
   dropTemplateLink?: boolean;
+  /** True when the reminder differs from what the practice had on load. */
+  reminderChanged?: boolean;
 }
 
 export function useUpdateTask(taskId: string) {
@@ -1005,6 +1042,11 @@ export function useUpdateTask(taskId: string) {
         // once the practice carries its coin stars.
         coin_stars: input.coin_stars,
       };
+      // Written only when the form changed it (see TaskUpdateInput): an edit
+      // that never touched the reminder leaves the column alone.
+      if (input.reminderChanged) {
+        patch.reminder_time = input.reminder_time;
+      }
       if (input.dropTemplateLink) {
         patch.template_id = null;
       }

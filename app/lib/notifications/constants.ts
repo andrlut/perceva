@@ -157,3 +157,36 @@ export const LETTER_MESSAGES: Record<
 export function pickRandom<T>(arr: readonly T[]): T {
   return arr[Math.floor(Math.random() * arr.length)]!;
 }
+
+/**
+ * Lembrete por prática (docs/lembrete-widget-medida-spec.md §1): one DATED
+ * notification per (practice, day), never a repeating trigger — a repeating
+ * one cannot skip the day the practice was already done. The id carries the
+ * practice and the local day: `perceva-task-<taskId>-<YYYY-MM-DD>`.
+ */
+export const TASK_REMINDER_PREFIX = 'perceva-task-';
+
+/** Tapping a practice reminder opens Práticas › Hoje (the tap handler in
+ *  useNotificationsSetup routes it by the id prefix; this is what an older
+ *  bundle, which only knows `data.route`, falls back to). */
+export const TASK_REMINDER_ROUTE = '/(tabs)';
+
+/** How many days ahead reminders are armed. Whoever stays away longer than
+ *  this stops getting them until the next open — on purpose: a gentle
+ *  invitation does not keep calling someone who left. */
+export const TASK_REMINDER_DAYS_AHEAD = 7;
+
+/**
+ * iOS keeps at most 64 pending local notifications per app and silently
+ * drops the rest. Practice reminders take what is left after everything
+ * else, minus a safety margin; Android is held to the same rule so there is
+ * one behaviour to reason about.
+ */
+export const OS_PENDING_NOTIFICATION_LIMIT = 64;
+export const TASK_REMINDER_SAFETY_MARGIN = 10;
+
+/** Short and neutral: the title is the practice's own name. */
+export const TASK_REMINDER_BODY: Record<NotificationLocale, string> = {
+  'pt-BR': 'Quando der, ela está te esperando em Hoje.',
+  'en-US': "Whenever you're ready, it's waiting in Today.",
+};

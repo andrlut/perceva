@@ -4,16 +4,24 @@
  * sub-modules. Keeps the implementation refactor-safe.
  */
 
+import { hasNotificationPermission } from './permissions';
 import { registerAppOpen } from './session';
 import {
   cancelAllNotifications,
+  cancelFixedNotifications,
   scheduleCheckpoint,
   scheduleDailyBrief,
   scheduleLetterReturns,
   scheduleNightlyCheckin,
   scheduleWeeklySummary,
+  syncTaskReminders,
 } from './scheduler';
 import type { NotificationLocale } from './constants';
+import {
+  localDayKey,
+  planTaskReminders,
+  type TaskReminderSource,
+} from './taskReminders';
 
 export {
   hasNotificationPermission,
@@ -32,6 +40,7 @@ export {
   scheduleWeeklySummary,
 } from './scheduler';
 export { NOTIFICATION_IDS, type NotificationLocale } from './constants';
+export { canHaveReminder, parseReminderTime } from './taskReminders';
 
 /** Per-type notification toggles + times from Settings (the master switch is
  *  handled separately). Each maps to a real scheduled notification. */
@@ -72,15 +81,82 @@ export interface NotificationToggles {
  */
 let setupChain: Promise<void> = Promise.resolve();
 
+/**
+ * What the app knows about practice reminders right now.
+ *
+ * `known: false` = the practice list has not come from the server (no
+ * network at open, session still loading). Then NOTHING is touched: the
+ * reminders armed on the last good open keep ringing. "I don't know" must
+ * never be read as "there are none".
+ */
+export type TaskReminderInput =
+  | { known: false }
+  | {
+      known: true;
+      /** Every practice with a reminder (empty = none, e.g. signed out). */
+      sources: readonly TaskReminderSource[];
+      /** The local day `openTodayIds` was built for. */
+      openDayKey: string;
+      /** Practices still open on that day: done/skipped ones do not ring. */
+      openTodayIds: readonly string[];
+    };
+
+let taskReminderInput: TaskReminderInput = { known: false };
+let taskReminderLocale: NotificationLocale = 'pt-BR';
+
+/** Runs INSIDE the chain only. Plans from the clock at run time, so the
+ *  7-day window moves forward on every run. */
+async function applyTaskReminders(): Promise<void> {
+  const input = taskReminderInput;
+  if (!input.known) return;
+  // Clearing needs no permission; arming without it is pointless.
+  if (input.sources.length > 0 && !(await hasNotificationPermission())) return;
+  const now = new Date();
+  const openToday =
+    input.openDayKey === localDayKey(now) ? new Set(input.openTodayIds) : null;
+  await syncTaskReminders(
+    planTaskReminders(input.sources, openToday, now),
+    taskReminderLocale,
+  );
+}
+
+function enqueue(step: () => Promise<void>): Promise<void> {
+  const run = setupChain.then(step);
+  // Never let one failed run poison the chain for every later one.
+  setupChain = run.catch(() => {});
+  return run;
+}
+
+/**
+ * Tell the notification system what the practice reminders should be, and
+ * bring the pending ones in line. Queued on the same chain as the setup, so
+ * the two can never interleave.
+ */
+export function setTaskReminders(
+  input: TaskReminderInput,
+  locale: NotificationLocale,
+): Promise<void> {
+  taskReminderInput = input;
+  taskReminderLocale = locale;
+  return enqueue(applyTaskReminders);
+}
+
+/** Re-plan from what is already known (the app came back to the front: the
+ *  window moves forward even when no practice changed). */
+export function refreshTaskReminders(): Promise<void> {
+  return enqueue(applyTaskReminders);
+}
+
 export function setupNotifications(
   locale: NotificationLocale,
   toggles: NotificationToggles,
 ): Promise<void> {
-  const run = setupChain.then(async () => {
+  return enqueue(async () => {
     // Clean slate so flipping a sub-toggle OFF actually removes its
     // notification. Kept in the same critical section as the schedules
     // below: aborting between them would leave NOTHING scheduled.
-    await cancelAllNotifications();
+    // Practice reminders are left out of it: see cancelFixedNotifications.
+    await cancelFixedNotifications();
 
     if (toggles.dailyReminder) {
       await scheduleDailyBrief(toggles.brief.hour, toggles.brief.minute, locale);
@@ -99,10 +175,11 @@ export function setupNotifications(
     }
 
     await registerAppOpen();
+
+    // Last, and in the same critical section: the fixed ones above are now
+    // counted in the room the practice reminders have.
+    await applyTaskReminders();
   });
-  // Never let one failed run poison the chain for every later one.
-  setupChain = run.catch(() => {});
-  return run;
 }
 
 /** Toggle handler for the Settings master switch. */

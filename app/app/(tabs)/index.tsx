@@ -34,6 +34,7 @@ import { QuestChipsStrip } from '@/components/QuestChipsStrip';
 import { StoreUpdateCard } from '@/components/StoreUpdateCard';
 import { TaskActionSheet } from '@/components/TaskActionSheet';
 import { TaskCard } from '@/components/TaskCard';
+import { useReminderFocusStore } from '@/lib/notifications/reminderFocus';
 import { WeekStrip } from '@/components/WeekStrip';
 import { BucketTabsV2 } from '@/components/BucketTabsV2';
 import { FabStack, fabStackClearance } from '@/components/FabStack';
@@ -657,6 +658,62 @@ export default function HomeScreen() {
 
   // What the render consumes, resolved by which day is selected.
   const dayOpen = isToday ? lists.today : pastOpen;
+
+  // ── Lembrete por prática: a tapped reminder asks for ONE practice ──────
+  // The tap handler (useNotificationsSetup) leaves the practice's id in a
+  // store and brings this tab to the front. Here: back to today's open list,
+  // scroll to the practice, and ring it for a few seconds. It never opens
+  // the complete sheet — the reminder is an invitation, the tap on the
+  // check stays the person's own.
+  const reminderFocusId = useReminderFocusStore((s) => s.taskId);
+  const reminderFocusNonce = useReminderFocusStore((s) => s.nonce);
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+  const highlightRef = useRef<View>(null);
+  useEffect(() => {
+    if (!reminderFocusId || !isFocused) return;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    setSelectedDate(today);
+    setView('today');
+    setHighlightId(reminderFocusId);
+    useReminderFocusStore.getState().clear();
+  }, [reminderFocusId, reminderFocusNonce, isFocused]);
+  // The practice may be gone from the open list (done on another device, or
+  // while the notification sat in the tray): then there is nothing to ring,
+  // and the highlight just expires.
+  const highlightShown =
+    highlightId != null && isToday && view === 'today' && dayOpen.some((x) => x.id === highlightId);
+  useEffect(() => {
+    if (!highlightId) return;
+    const expire = setTimeout(() => setHighlightId(null), 8000);
+    return () => clearTimeout(expire);
+  }, [highlightId]);
+  useEffect(() => {
+    if (!highlightShown) return;
+    let cancelled = false;
+    // After layout: the card was just wrapped by the highlight view.
+    const timer = setTimeout(() => {
+      const node = highlightRef.current;
+      const top = contentTopRef.current;
+      if (!node || !top) return;
+      top.measureInWindow((_tx, topY) => {
+        node.measureInWindow((_nx, nodeY, _nw, nodeH) => {
+          if (cancelled || nodeH <= 0) return;
+          const range = Math.max(0, contentHRef.current - viewportHRef.current);
+          const next = Math.min(
+            range,
+            Math.max(0, nodeY - topY - viewportHRef.current / 3),
+          );
+          scrollRef.current?.scrollTo({ y: next, animated: true });
+          scrollYRef.current = next;
+        });
+      });
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [highlightShown, highlightId]);
   const daySkippedItems = isToday ? skippedTodayItems : pastSkippedItems;
 
   // Reset the retro optimistic-hide set when the selected day changes — a
@@ -1030,7 +1087,7 @@ export default function HomeScreen() {
 
   // First rendered card (the first Hoje item) carries the M1 tour anchor.
   const renderTaskCard = (task: TaskWithSubs, isTourAnchor: boolean) => {
-    const card = (
+    const plainCard = (
       <TaskCard
         task={task}
         onComplete={() => handleQuickComplete(task)}
@@ -1042,6 +1099,15 @@ export default function HomeScreen() {
         }
       />
     );
+    // A tapped reminder rings its practice (see reminderFocus above).
+    const card =
+      task.id === highlightId ? (
+        <View ref={highlightRef} collapsable={false} style={styles.reminderHighlight}>
+          {plainCard}
+        </View>
+      ) : (
+        plainCard
+      );
     // M1's card steps spotlight the first card — wrapping only the anchor
     // keeps the gap flow identical for the rest. Tour is today-only. The
     // outer View is the scroll anchor the M1 auto-scroll measures.
@@ -1449,6 +1515,14 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
+  // Drawn outside the card's box (negative margin = the border's width), so
+  // ringing a practice does not nudge the list by two pixels.
+  reminderHighlight: {
+    margin: -2,
+    borderWidth: 2,
+    borderColor: tokens.brand.violet2,
+    borderRadius: tokens.radius.md + 2,
+  },
   safe: { flex: 1, backgroundColor: tokens.bg.deep },
   scroll: { flex: 1 },
   scrollContent: {},
