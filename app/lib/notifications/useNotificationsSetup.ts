@@ -10,12 +10,15 @@ import { useLoadedSettings, useSettingsStore } from '@/lib/settings';
 import type { NotificationLocale } from './constants';
 import {
   configureNotificationHandler,
+  refreshTaskReminders,
   registerAppOpen,
   scheduleCheckpoint,
   setupNotifications,
   cancelAllNotifications,
 } from './index';
 import { requestNotificationPermissions } from './permissions';
+import { openTaskReminder } from './reminderFocus';
+import { isTaskReminderData } from './taskReminders';
 import { useLetterReturns } from './useLetterReturns';
 
 /**
@@ -41,6 +44,10 @@ let coldStartResponseConsumed = false;
  *   3. Watches AppState — every time the app comes back to foreground,
  *      re-stamps today's open and re-arms tomorrow's 12:30 checkpoint
  *      (pushing the "no open today" nudge one more day ahead).
+ *
+ * Practice reminders are kept in line by <TaskRemindersSync />, inside the
+ * provider; here they are only moved forward on foreground (3) and routed
+ * when tapped (4).
  *
  * Call from RootLayout so it lives for the app's lifetime. No-op when
  * settings are still hydrating.
@@ -127,6 +134,9 @@ export function useNotificationsSetup(queryClient: QueryClient) {
       if (settings.notificationsEnabled && settings.dailyReminder) {
         await scheduleCheckpoint(osLocale);
       }
+      // Practice reminders reach 7 days ahead: every return to the app moves
+      // that window forward, even when no practice changed.
+      void refreshTaskReminders().catch(() => {});
     };
     const sub = AppState.addEventListener('change', onChange);
     return () => sub.remove();
@@ -147,6 +157,11 @@ export function useNotificationsSetup(queryClient: QueryClient) {
         | { route?: string }
         | null
         | undefined;
+      // A practice reminder has its own way in (Hoje, pointing at it).
+      if (isTaskReminderData(data)) {
+        openTaskReminder(data);
+        return;
+      }
       const route = data?.route;
       if (typeof route === 'string' && route.length > 0) {
         // Small delay so the initial AuthGate redirect settles before we push.

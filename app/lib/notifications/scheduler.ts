@@ -3,6 +3,12 @@ import * as Notifications from 'expo-notifications';
 import { LETTER_RETURN_HOUR, LETTER_RETURNS } from '@/lib/letter';
 
 import {
+  fitTaskReminders,
+  isTaskReminderData,
+  type PlannedTaskReminder,
+} from './taskReminders';
+
+import {
   CHECKPOINT_HOUR,
   CHECKPOINT_MINUTE,
   LETTER_MESSAGES,
@@ -13,7 +19,10 @@ import {
   NIGHTLY_CHECKIN_ROUTE,
   NOTIFICATION_IDS,
   type NotificationLocale,
+  OS_PENDING_NOTIFICATION_LIMIT,
   pickRandom,
+  TASK_REMINDER_BODY,
+  TASK_REMINDER_ROUTE,
   WEEKLY_SUMMARY_HOUR,
   WEEKLY_SUMMARY_MINUTE,
   WEEKLY_SUMMARY_ROUTE,
@@ -226,6 +235,103 @@ export async function cancelLetterReturns(): Promise<void> {
   for (const ret of LETTER_RETURNS) {
     await cancelById(`${LETTER_NOTIFICATION_PREFIX}${ret.id}`);
   }
+}
+
+// ─── Lembrete por prática ────────────────────────────────────────────────
+
+function isTaskReminder(n: Notifications.NotificationRequest): boolean {
+  return isTaskReminderData(n.content.data);
+}
+
+/** What makes two reminders "the same notification": a renamed practice or
+ *  a new time has the same id and must still be replaced. */
+function reminderSignature(id: string, at: number, title: string, body: string): string {
+  return [id, at, title, body].join('|');
+}
+
+/**
+ * Clean slate for everything EXCEPT practice reminders. The setup used to
+ * cancel all and re-arm; practice reminders cannot go through that, because
+ * re-arming them needs the practice list, and an open with no network does
+ * not have it ("I don't know" is not "there are none"). They are owned by
+ * `syncTaskReminders` alone.
+ */
+export async function cancelFixedNotifications(): Promise<void> {
+  const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+  await Promise.all(
+    scheduled
+      .filter((n) => !isTaskReminder(n))
+      .map((n) => Notifications.cancelScheduledNotificationAsync(n.identifier)),
+  );
+}
+
+/**
+ * Make the pending practice reminders match `plan`, touching only what
+ * differs: a completion cancels ONE notification instead of re-arming forty.
+ * Call it only from the setup chain (lib/notifications/index.ts) — it works
+ * off a snapshot, exactly like `cancelById`.
+ *
+ * The plan is cut to what fits under the OS limit: whatever is not a practice
+ * reminder is counted as it stands right now, so the letter's returns or a
+ * future fixed notification shrink the room by themselves.
+ */
+export async function syncTaskReminders(
+  plan: readonly PlannedTaskReminder[],
+  locale: NotificationLocale,
+): Promise<void> {
+  const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+  const mine = scheduled.filter(isTaskReminder);
+  const hardRoom = OS_PENDING_NOTIFICATION_LIMIT - (scheduled.length - mine.length);
+  const body = TASK_REMINDER_BODY[locale];
+
+  const wanted = new Map<string, PlannedTaskReminder>();
+  for (const p of fitTaskReminders(plan, hardRoom)) {
+    wanted.set(reminderSignature(p.id, p.fireAt.getTime(), p.title, body), p);
+  }
+
+  // Independent native calls inside ONE run of the chain: cancels together,
+  // then arms together. Runs still never interleave with each other.
+  const stale: string[] = [];
+  for (const n of mine) {
+    const data = n.content.data as { id: string; at?: unknown };
+    const sig = reminderSignature(
+      data.id,
+      // A bridge that hands the number back as text must not make every
+      // reminder look changed (and be re-armed on every sync).
+      Number(data.at),
+      n.content.title ?? '',
+      n.content.body ?? '',
+    );
+    // Already pending exactly as wanted: keep it, nothing to arm. `delete`
+    // also makes a second copy of the same reminder (should one ever exist)
+    // fall into the cancel branch.
+    if (wanted.delete(sig)) continue;
+    stale.push(n.identifier);
+  }
+  await Promise.all(
+    stale.map((identifier) => Notifications.cancelScheduledNotificationAsync(identifier)),
+  );
+
+  await Promise.all(
+    [...wanted.values()].map((p) =>
+      Notifications.scheduleNotificationAsync({
+        content: {
+          title: p.title,
+          body,
+          data: {
+            id: p.id,
+            route: TASK_REMINDER_ROUTE,
+            taskId: p.taskId,
+            at: p.fireAt.getTime(),
+          },
+        },
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.DATE,
+          date: p.fireAt,
+        },
+      }),
+    ),
+  );
 }
 
 /** Nuke every Perceva notification (and any other scheduled ones for

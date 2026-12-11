@@ -1,6 +1,6 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query';
 
-import { asStars, dimensionForSub } from '@/lib/api/tasks';
+import { asReminderTime, asStars, dimensionForSub } from '@/lib/api/tasks';
 import type { CoinMultiplier, SubId, TaskSub, TaskType, TaskWithSubs } from '@/lib/db/types';
 import { isOpenOnDay, parseRecurrence } from '@/lib/recurrence';
 import type { WeekStart } from '@/lib/settings';
@@ -210,6 +210,7 @@ export function taskFromCompletionSnapshot(c: DayCompletion): TaskWithSubs {
     created_at: c.completedAt,
     updated_at: c.completedAt,
     template_id: null,
+    reminder_time: null,
     icon: null,
     coin_multiplier: c.coinMultiplier,
     // No sub rows = a coins-only log; its stars live on the completion.
@@ -264,6 +265,7 @@ interface TaskRowFull {
   created_at: string;
   updated_at: string;
   template_id: string | null;
+  reminder_time?: string | null;
   icon: string | null;
   coin_multiplier: number | string | null;
   coin_stars: number | null;
@@ -291,6 +293,7 @@ function hydrateTask(raw: TaskRowFull, recurrence: TaskWithSubs['recurrence']): 
     created_at: raw.created_at,
     updated_at: raw.updated_at,
     template_id: raw.template_id,
+    reminder_time: asReminderTime(raw.reminder_time),
     icon: raw.icon,
     coin_multiplier: asCoinMultiplier(raw.coin_multiplier),
     coin_stars: asStars(raw.coin_stars),

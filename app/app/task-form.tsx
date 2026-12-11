@@ -10,6 +10,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
@@ -23,7 +24,11 @@ import { IconPickerModal } from '@/components/IconPickerModal';
 import { RecurrencePicker } from '@/components/RecurrencePicker';
 import { SectionLabel } from '@/components/SectionLabel';
 import { STAR_SCALE_LINES, SubPicker } from '@/components/SubPicker';
+import { TimePickerSheet } from '@/components/TimePickerSheet';
+import { track } from '@/lib/analytics/track';
 import { useT } from '@/lib/i18n';
+import { clockToSql, parseClock } from '@/lib/api/aboutMe';
+import { canHaveReminder, requestNotificationPermissions } from '@/lib/notifications';
 import { freeLimitEntity, useLimitModalStore } from '@/lib/premium';
 import { SUB_META } from '@/theme/dimensions';
 import {
@@ -37,10 +42,17 @@ import {
 import { CoinMultiplierPicker } from '@/components/CoinMultiplierPicker';
 import type { CoinMultiplier, Recurrence, TaskSub } from '@/lib/db/types';
 import { legacyTaskTypeFor } from '@/lib/recurrence';
+import { useLoadedSettings } from '@/lib/settings';
+import { formatClock } from '@/lib/time';
 import { useKeyboardOverlap } from '@/lib/use-keyboard-height';
 import { confirmAction } from '@/lib/util/confirm';
 import { rewardForTaskSubs } from '@/lib/xp';
 import { tokens } from '@/theme';
+
+/** The reminder picker shows the whole day, starting where days start: a
+ *  night-shift 02:00 is reachable, it just is not the first thing offered. */
+const REMINDER_HOURS = [...Array(24).keys()].map((i) => (i + 5) % 24);
+const REMINDER_DEFAULT_HOUR = 8;
 
 export default function TaskFormScreen() {
   const router = useRouter();
@@ -89,6 +101,14 @@ export default function TaskFormScreen() {
   // Coins-only practice: its stars, chosen in the picker's "Sem área" group
   // instead of any sub. null = the practice has subs (the usual case).
   const [coinStars, setCoinStars] = useState<TaskSub['stars'] | null>(null);
+  // Lembrete por prática: local "HH:MM", or null for none. Kept even while
+  // the recurrence cannot have one (no day picked), so marking the days back
+  // brings the chosen time back with them; only `reminderForSave` is saved.
+  const [reminderTime, setReminderTime] = useState<string | null>(null);
+  const [reminderSheet, setReminderSheet] = useState(false);
+  // null = not asked in this visit. Asked when a reminder is switched on.
+  const [osPermission, setOsPermission] = useState<boolean | null>(null);
+  const settings = useLoadedSettings();
   const [iconPickerVisible, setIconPickerVisible] = useState(false);
   const [prefillApplied, setPrefillApplied] = useState(false);
   // Has the user typed in the description field? See `catalogBlurb`.
@@ -108,6 +128,7 @@ export default function TaskFormScreen() {
       setSubs(existing.data.subs);
       setIcon(existing.data.icon ?? null);
       setCoinMultiplier(existing.data.coin_multiplier);
+      setReminderTime(existing.data.reminder_time);
       setCoinStars(
         existing.data.subs.length === 0 ? existing.data.coin_stars ?? 1 : null,
       );
@@ -176,6 +197,25 @@ export default function TaskFormScreen() {
   );
   const coinsOnly = subs.length === 0 && coinStars != null;
 
+  const reminderAllowed = canHaveReminder(recurrence);
+  const reminderForSave = reminderAllowed ? reminderTime : null;
+  const reminderClock = parseClock(reminderForSave);
+  const reminderChanged =
+    reminderForSave !== (isEdit ? existing.data?.reminder_time ?? null : null);
+
+  const confirmReminder = (hour: number, minute: number) => {
+    setReminderTime(clockToSql({ h: hour, m: minute }));
+    setReminderSheet(false);
+    // The moment the person asks to be reminded is the moment the system
+    // prompt makes sense. A refusal is shown as a note, never as a blocker:
+    // the reminder is still saved.
+    if (Platform.OS !== 'web' && settings.notificationsEnabled) {
+      void requestNotificationPermissions()
+        .then(setOsPermission)
+        .catch(() => {});
+    }
+  };
+
   const formInput = useMemo<TaskFormInput | null>(() => {
     if (!coinsOnly && (subs.length === 0 || totalStars === 0)) return null;
     return {
@@ -188,6 +228,7 @@ export default function TaskFormScreen() {
       icon,
       coin_multiplier: coinMultiplier,
       coin_stars: coinsOnly ? coinStars : null,
+      reminder_time: reminderForSave,
     };
   }, [
     title,
@@ -200,6 +241,7 @@ export default function TaskFormScreen() {
     coinMultiplier,
     coinsOnly,
     coinStars,
+    reminderForSave,
   ]);
 
   /** True when editing a template-adopted task AND the user has changed
@@ -243,9 +285,15 @@ export default function TaskFormScreen() {
           // task, drop the template link so the task is treated as custom
           // going forward.
           dropTemplateLink: breaksTemplateLink,
+          reminderChanged,
         });
       } else {
         await createTask.mutateAsync(formInput);
+      }
+      // Counts only: whether a reminder was switched on or off, never which
+      // practice or at what time.
+      if (reminderChanged) {
+        track('task_reminder_set', { on: reminderForSave != null });
       }
       leaveForm();
     } catch (e) {
@@ -530,6 +578,67 @@ export default function TaskFormScreen() {
 
           <View style={styles.field}>
             <SectionLabel
+              icon="notifications-outline"
+              label={t('taskForm.reminder.label')}
+              onInfo={() =>
+                setInfo({ title: t('taskForm.reminder.label'), body: t('taskForm.info.reminder') })
+              }
+            />
+            <View style={styles.reminderRow}>
+              <View style={styles.reminderText}>
+                <Text
+                  style={[styles.reminderLabel, !reminderAllowed && { color: tokens.text.dim }]}
+                >
+                  {t('taskForm.reminder.toggle')}
+                </Text>
+                <Text style={styles.reminderHint}>
+                  {reminderAllowed
+                    ? t('taskForm.reminder.toggleHint')
+                    : t(
+                        recurrence.type === 'monthly'
+                          ? 'taskForm.reminder.needsDay'
+                          : 'taskForm.reminder.needsDays',
+                      )}
+                </Text>
+              </View>
+              <Switch
+                value={reminderForSave != null}
+                // On → the time is asked first; the switch only turns once a
+                // time was confirmed, so there is never a reminder at an hour
+                // nobody chose.
+                onValueChange={(on) => (on ? setReminderSheet(true) : setReminderTime(null))}
+                disabled={!reminderAllowed}
+                trackColor={{ false: tokens.bg.surface2, true: tokens.brand.violet }}
+                thumbColor={tokens.text.hi}
+                accessibilityLabel={t('taskForm.reminder.toggle')}
+              />
+            </View>
+            {reminderClock && (
+              <Pressable
+                onPress={() => setReminderSheet(true)}
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.iconRow, pressed && { opacity: 0.7 }]}
+              >
+                <Ionicons name="time-outline" size={18} color={tokens.brand.violet2} />
+                <Text style={[styles.reminderLabel, { flex: 1 }]}>
+                  {t('taskForm.reminder.time')}
+                </Text>
+                <Text style={styles.reminderValue}>
+                  {formatClock(reminderClock.h, reminderClock.m, locale)}
+                </Text>
+                <Ionicons name="chevron-forward" size={16} color={tokens.text.dim} />
+              </Pressable>
+            )}
+            {reminderClock && !settings.notificationsEnabled && (
+              <Text style={styles.reminderHint}>{t('taskForm.reminder.masterOff')}</Text>
+            )}
+            {reminderClock && settings.notificationsEnabled && osPermission === false && (
+              <Text style={styles.reminderHint}>{t('taskForm.reminder.blocked')}</Text>
+            )}
+          </View>
+
+          <View style={styles.field}>
+            <SectionLabel
               coin
               label={t('tasks.coinMultiplier.label')}
               onInfo={() =>
@@ -576,6 +685,22 @@ export default function TaskFormScreen() {
         title={info?.title ?? ''}
         body={info?.body ?? ''}
         accent={info?.accent}
+      />
+
+      <TimePickerSheet
+        visible={reminderSheet}
+        eyebrow={t('taskForm.reminder.label')}
+        title={t('taskForm.reminder.sheetTitle')}
+        description={t('taskForm.reminder.sheetHelp')}
+        hour={reminderClock?.h ?? REMINDER_DEFAULT_HOUR}
+        minute={reminderClock?.m ?? 0}
+        minHour={0}
+        maxHour={23}
+        hours={REMINDER_HOURS}
+        // Switching on opens it with a suggestion: Save must work untouched.
+        allowUnchanged={reminderClock == null}
+        onCancel={() => setReminderSheet(false)}
+        onConfirm={confirmReminder}
       />
 
       <IconPickerModal
@@ -770,6 +895,25 @@ const styles = StyleSheet.create({
     fontFamily: 'Manrope_700Bold',
     fontSize: 13,
     color: tokens.brand.violet2,
+  },
+  reminderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.space[3],
+  },
+  reminderText: { flex: 1, gap: 2 },
+  reminderLabel: {
+    ...tokens.type.body,
+    color: tokens.text.hi,
+  },
+  reminderHint: {
+    ...tokens.type.caption,
+    color: tokens.text.mid,
+  },
+  reminderValue: {
+    fontFamily: 'Manrope_800ExtraBold',
+    fontSize: 14,
+    color: tokens.text.hi,
   },
   archiveButton: {
     flexDirection: 'row',

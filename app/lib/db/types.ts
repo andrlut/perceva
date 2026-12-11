@@ -446,6 +446,12 @@ export interface Task {
   updated_at: string;
   /** Set when the task was adopted from a task_template. NULL = custom-made. */
   template_id: string | null;
+  /**
+   * The practice's own reminder, as local "HH:MM" (no timezone), or null for
+   * none. Local notifications are armed from it only on the days the practice
+   * is scheduled (lib/notifications/taskReminders.ts).
+   */
+  reminder_time: string | null;
   /** Optional Ionicons name overriding the auto-derived primary-sub icon
    *  on the TaskCard tile. Null/undefined falls back to the sub's icon. */
   icon: string | null;
