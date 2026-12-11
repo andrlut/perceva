@@ -170,6 +170,19 @@ const en = {
     },
   },
 
+  // The Android home-screen widget "Today" (lib/widget).
+  widget: {
+    today: {
+      progress: '{{done}} of {{total}} done',
+      progressMore: '{{done}} of {{total}} done · +{{more}} in the app',
+      allDone: 'All done for today',
+      nothing: 'Nothing scheduled for today',
+      signedOut: 'Sign in to Perceva to see your practices',
+      unavailable: "Couldn't load. Tap to refresh.",
+      stale: 'Tap to refresh',
+    },
+  },
+
   recurrencePicker: {
     increaseA11y: 'Increase',
     decreaseA11y: 'Decrease',

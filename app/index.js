@@ -12,7 +12,8 @@
  *
  * Keep the import surface of this file minimal: everything imported
  * here evaluates BEFORE the gate, so nothing with StyleSheets may be
- * pulled in (theme modules and lib/settings are style-free leaves).
+ * pulled in (theme modules, lib/settings and lib/widget/gate are style-free
+ * leaves).
  *
  * This replaces the previous useThemeBoot root-layout gate, which ran
  * too late for exactly that reason.
@@ -24,8 +25,14 @@ import { renderRootComponent } from 'expo-router/build/renderRootComponent';
 import { useEffect, useState } from 'react';
 
 import { SETTINGS_STORAGE_KEY } from './lib/settings';
+import { registerTodayWidget } from './lib/widget/gate';
 import { __applyThemeTokens } from './theme';
 import { __setActiveTheme, resolveThemePref } from './theme/activeTheme';
+
+// The Android widget's handler has to exist before anything renders: the
+// system starts this bundle with no screen at all to draw the widget. The
+// gate module imports nothing but react-native; the rest loads on demand.
+registerTodayWidget();
 
 function ThemeGate() {
   const [ready, setReady] = useState(false);

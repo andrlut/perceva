@@ -119,7 +119,14 @@ export type AppEventName =
    * reached the day's target and the server completed the practice.
    */
   | 'measure_log'
-  | 'measure_auto_complete';
+  | 'measure_auto_complete'
+  /**
+   * Widget "Hoje" (Android), sent from the headless task. No props.
+   * `widget_installed`: a widget was added to the home screen.
+   * `widget_complete`: a practice was completed from the widget's circle.
+   */
+  | 'widget_installed'
+  | 'widget_complete';
 
 export type AppEventProps = Record<string, string | number | boolean | null>;
 
