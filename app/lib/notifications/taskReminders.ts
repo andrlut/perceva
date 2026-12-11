@@ -1,7 +1,13 @@
+import { parseClock } from '@/lib/api/aboutMe';
+import { dateKeyFromLocal } from '@/lib/api/history';
 import type { Recurrence } from '@/lib/db/types';
 import { isScheduledOn } from '@/lib/recurrence';
 
-import { TASK_REMINDER_DAYS_AHEAD, TASK_REMINDER_PREFIX } from './constants';
+import {
+  TASK_REMINDER_DAYS_AHEAD,
+  TASK_REMINDER_PREFIX,
+  TASK_REMINDER_SAFETY_MARGIN,
+} from './constants';
 
 /**
  * Lembrete por prática — the PURE half: which notifications should exist.
@@ -38,26 +44,23 @@ export interface PlannedTaskReminder {
   fireAt: Date;
 }
 
-/** Local YYYY-MM-DD (never toISOString: that is the UTC day). */
-export function localDayKey(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-}
-
 export function taskReminderId(taskId: string, day: Date): string {
-  return `${TASK_REMINDER_PREFIX}${taskId}-${localDayKey(day)}`;
+  return `${TASK_REMINDER_PREFIX}${taskId}-${dateKeyFromLocal(day)}`;
 }
 
-/** "HH:MM" → hour and minute, or null when it is not a time of day. */
-export function parseReminderTime(v: string | null | undefined): { hour: number; minute: number } | null {
-  if (typeof v !== 'string') return null;
-  const m = /^(\d{1,2}):(\d{2})/.exec(v);
-  if (!m) return null;
-  const hour = Number(m[1]);
-  const minute = Number(m[2]);
-  return hour < 24 && minute < 60 ? { hour, minute } : null;
+/** The `content.data` a practice reminder carries. */
+export interface TaskReminderData {
+  id: string;
+  taskId?: string;
+  /** Fire time, ms. */
+  at?: number;
+}
+
+/** Is this notification payload a practice reminder? The ONE definition:
+ *  the scheduler and the tap handler both ask here. */
+export function isTaskReminderData(data: unknown): data is TaskReminderData {
+  const id = (data as { id?: unknown } | null | undefined)?.id;
+  return typeof id === 'string' && id.startsWith(TASK_REMINDER_PREFIX);
 }
 
 /**
@@ -89,20 +92,19 @@ export function planTaskReminders(
   sources: readonly TaskReminderSource[],
   openTodayIds: ReadonlySet<string> | null,
   now: Date,
-  daysAhead: number = TASK_REMINDER_DAYS_AHEAD,
 ): PlannedTaskReminder[] {
   const out: PlannedTaskReminder[] = [];
   for (const task of sources) {
-    const time = parseReminderTime(task.reminder_time);
+    const time = parseClock(task.reminder_time);
     if (!time) continue;
-    for (let offset = 0; offset < daysAhead; offset += 1) {
+    for (let offset = 0; offset < TASK_REMINDER_DAYS_AHEAD; offset += 1) {
       // Built from local components, so a DST change never shifts the hour.
       const fireAt = new Date(
         now.getFullYear(),
         now.getMonth(),
         now.getDate() + offset,
-        time.hour,
-        time.minute,
+        time.h,
+        time.m,
         0,
         0,
       );
@@ -121,18 +123,18 @@ export function planTaskReminders(
 }
 
 /**
- * Fit the plan (soonest first) under the OS limit. `room` is what is left
- * after the safety margin, `hardRoom` what is left with no margin at all.
- * A cut simply reaches fewer days ahead, and the next open re-arms from
- * there. The floor is today and tomorrow: those two days may eat into the
- * margin, never past the hard limit.
+ * Fit the plan (soonest first) under the OS limit. `hardRoom` is how many
+ * pending notifications the OS still takes; the plan stops a safety margin
+ * short of it. A cut simply reaches fewer days ahead, and the next open
+ * re-arms from there. The floor is today and tomorrow: those two days may
+ * eat into the margin, never past the hard limit.
  */
 export function fitTaskReminders(
   plan: readonly PlannedTaskReminder[],
-  room: number,
   hardRoom: number,
   now: Date = new Date(),
 ): PlannedTaskReminder[] {
+  const room = hardRoom - TASK_REMINDER_SAFETY_MARGIN;
   const endOfTomorrow = new Date(
     now.getFullYear(),
     now.getMonth(),

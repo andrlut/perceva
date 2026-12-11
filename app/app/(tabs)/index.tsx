@@ -34,7 +34,7 @@ import { QuestChipsStrip } from '@/components/QuestChipsStrip';
 import { StoreUpdateCard } from '@/components/StoreUpdateCard';
 import { TaskActionSheet } from '@/components/TaskActionSheet';
 import { TaskCard } from '@/components/TaskCard';
-import { useReminderFocusStore } from '@/lib/notifications/reminderFocus';
+import { useReminderHighlight } from '@/lib/notifications/reminderFocus';
 import { WeekStrip } from '@/components/WeekStrip';
 import { BucketTabsV2 } from '@/components/BucketTabsV2';
 import { FabStack, fabStackClearance } from '@/components/FabStack';
@@ -660,34 +660,18 @@ export default function HomeScreen() {
   const dayOpen = isToday ? lists.today : pastOpen;
 
   // ── Lembrete por prática: a tapped reminder asks for ONE practice ──────
-  // The tap handler (useNotificationsSetup) leaves the practice's id in a
-  // store and brings this tab to the front. Here: back to today's open list,
+  // The tap handler brings this tab to the front and hands over the
+  // practice's id (useReminderHighlight). Here: back to today's open list,
   // scroll to the practice, and ring it for a few seconds. It never opens
   // the complete sheet — the reminder is an invitation, the tap on the
   // check stays the person's own.
-  const reminderFocusId = useReminderFocusStore((s) => s.taskId);
-  const reminderFocusNonce = useReminderFocusStore((s) => s.nonce);
-  const [highlightId, setHighlightId] = useState<string | null>(null);
-  const highlightRef = useRef<View>(null);
-  useEffect(() => {
-    if (!reminderFocusId || !isFocused) return;
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    setSelectedDate(today);
+  const highlightId = useReminderHighlight(isFocused, () => {
+    goToToday();
     setView('today');
-    setHighlightId(reminderFocusId);
-    useReminderFocusStore.getState().clear();
-  }, [reminderFocusId, reminderFocusNonce, isFocused]);
-  // The practice may be gone from the open list (done on another device, or
-  // while the notification sat in the tray): then there is nothing to ring,
-  // and the highlight just expires.
+  });
+  const highlightRef = useRef<View>(null);
   const highlightShown =
     highlightId != null && isToday && view === 'today' && dayOpen.some((x) => x.id === highlightId);
-  useEffect(() => {
-    if (!highlightId) return;
-    const expire = setTimeout(() => setHighlightId(null), 8000);
-    return () => clearTimeout(expire);
-  }, [highlightId]);
   useEffect(() => {
     if (!highlightShown) return;
     let cancelled = false;

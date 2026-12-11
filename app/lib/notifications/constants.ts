@@ -166,9 +166,8 @@ export function pickRandom<T>(arr: readonly T[]): T {
  */
 export const TASK_REMINDER_PREFIX = 'perceva-task-';
 
-/** Tapping a practice reminder opens Práticas › Hoje (the tap handler in
- *  useNotificationsSetup routes it by the id prefix; this is what an older
- *  bundle, which only knows `data.route`, falls back to). */
+/** Tapping a practice reminder opens Práticas › Hoje (see openTaskReminder).
+ *  It also travels in `data.route`, which is all an older bundle knows. */
 export const TASK_REMINDER_ROUTE = '/(tabs)';
 
 /** How many days ahead reminders are armed. Whoever stays away longer than

@@ -4,25 +4,22 @@ import { router } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { AppState, type AppStateStatus, Platform } from 'react-native';
 
-import { track } from '@/lib/analytics/track';
 import { useT } from '@/lib/i18n';
 import { useLoadedSettings, useSettingsStore } from '@/lib/settings';
 
-import { type NotificationLocale, TASK_REMINDER_PREFIX } from './constants';
+import type { NotificationLocale } from './constants';
 import {
   configureNotificationHandler,
   refreshTaskReminders,
   registerAppOpen,
   scheduleCheckpoint,
-  setTaskReminders,
   setupNotifications,
   cancelAllNotifications,
 } from './index';
 import { requestNotificationPermissions } from './permissions';
-import { useReminderFocusStore } from './reminderFocus';
-import { localDayKey } from './taskReminders';
+import { openTaskReminder } from './reminderFocus';
+import { isTaskReminderData } from './taskReminders';
 import { useLetterReturns } from './useLetterReturns';
-import { useTaskReminders } from './useTaskReminders';
 
 /**
  * `expo-notifications` has no web shim — calling any schedule/cancel
@@ -47,8 +44,10 @@ let coldStartResponseConsumed = false;
  *   3. Watches AppState — every time the app comes back to foreground,
  *      re-stamps today's open and re-arms tomorrow's 12:30 checkpoint
  *      (pushing the "no open today" nudge one more day ahead).
- *   5. Keeps the practice reminders in line with the practices: armed for
- *      the next days, silenced for a practice already done or skipped today.
+ *
+ * Practice reminders are kept in line by <TaskRemindersSync />, inside the
+ * provider; here they are only moved forward on foreground (3) and routed
+ * when tapped (4).
  *
  * Call from RootLayout so it lives for the app's lifetime. No-op when
  * settings are still hydrating.
@@ -64,12 +63,6 @@ export function useNotificationsSetup(queryClient: QueryClient) {
   // "Carta pra 2027": whoever kept a letter gets its returns armed with the
   // rest. Read here so keeping or deleting the letter re-runs the setup.
   const letterReturns = useLetterReturns(queryClient);
-  // Lembrete por prática: what should be armed, or "not known yet".
-  const taskReminders = useTaskReminders(
-    queryClient,
-    settings.weekStart,
-    settingsStatus === 'ready' ? settings.notificationsEnabled : null,
-  );
 
   // Map our app locale ('pt'/'en') to the OS-friendly variants the
   // notification module expects.
@@ -161,26 +154,12 @@ export function useNotificationsSetup(queryClient: QueryClient) {
       resp: Notifications.NotificationResponse | null,
     ) => {
       const data = resp?.notification.request.content.data as
-        | { route?: string; id?: string; taskId?: string; at?: number }
+        | { route?: string }
         | null
         | undefined;
-      if (typeof data?.id === 'string' && data.id.startsWith(TASK_REMINDER_PREFIX)) {
-        // A practice reminder goes to Práticas › Hoje, which may already be
-        // on screen or sit under other screens — so it is not a plain push.
-        // Hoje scrolls to the practice and highlights it (reminderFocus).
-        // Only the fact of the tap is counted: no title, no practice id.
-        track('task_reminder_open');
-        // Only TODAY's reminder points at a practice: one tapped the morning
-        // after (or a launch response replayed by the OS) just opens Hoje.
-        const firedToday =
-          localDayKey(new Date(Number(data.at))) === localDayKey(new Date());
-        if (typeof data.taskId === 'string' && firedToday) {
-          useReminderFocusStore.getState().focus(data.taskId);
-        }
-        setTimeout(() => {
-          if (router.canDismiss()) router.dismissAll();
-          router.navigate('/(tabs)');
-        }, 300);
+      // A practice reminder has its own way in (Hoje, pointing at it).
+      if (isTaskReminderData(data)) {
+        openTaskReminder(data);
         return;
       }
       const route = data?.route;
@@ -202,15 +181,4 @@ export function useNotificationsSetup(queryClient: QueryClient) {
 
     return () => sub.remove();
   }, []);
-
-  // ── 5. Practice reminders follow the practices ─────────────────────────
-  // Its own effect on purpose: completing a practice changes this input and
-  // must cancel ONE reminder, not re-run the whole setup above (which would
-  // re-draw the Daily Brief's message every time). Both go through the same
-  // chain, and the setup ends by applying this same input, so a first run
-  // that had to wait for the permission prompt still arms them.
-  useEffect(() => {
-    if (!NOTIFICATIONS_SUPPORTED) return;
-    void setTaskReminders(taskReminders, osLocale).catch(() => {});
-  }, [taskReminders, osLocale]);
 }

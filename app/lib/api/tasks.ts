@@ -12,6 +12,7 @@ import type {
 } from '@/lib/db/types';
 import { isOpenOnDay, legacyTaskTypeFor, parseRecurrence } from '@/lib/recurrence';
 import type { WeekStart } from '@/lib/settings';
+import { clockToSql, parseClock } from './aboutMe';
 import { supabase } from '@/lib/supabase';
 import { SUB_META } from '@/theme/dimensions';
 import { asCoinMultiplier, rewardForTaskSubs } from '@/lib/xp';
@@ -122,10 +123,7 @@ function pickPrimary(subs: TaskSub[]): SubId {
 /** Postgres `time` ("21:00:00") → the "HH:MM" the app works with. Anything
  *  that is not a valid time of day reads as no reminder. */
 export function asReminderTime(v: string | null | undefined): string | null {
-  if (typeof v !== 'string') return null;
-  const m = /^(\d{2}):(\d{2})/.exec(v);
-  if (!m) return null;
-  return Number(m[1]) < 24 && Number(m[2]) < 60 ? `${m[1]}:${m[2]}` : null;
+  return clockToSql(parseClock(v));
 }
 
 export function asStars(v: number | null | undefined): TaskSub['stars'] | null {
@@ -252,12 +250,16 @@ function todayLocalDateKey(): string {
 
 /**
  * The buckets query, as options: Home reads it through `useHomeBuckets`, and
- * the notification setup (which runs above the QueryClientProvider) observes
- * the SAME cache entry with an explicit client. One fetch feeds both.
+ * the practice reminders (lib/notifications/useTaskReminders) observe the
+ * SAME cache entry. One fetch feeds both. `dayKey` is the local day the
+ * entry is for — a caller that outlives a midnight passes its own.
  */
-export function homeBucketsQueryOptions(weekStart: WeekStart = 'monday') {
+export function homeBucketsQueryOptions(
+  weekStart: WeekStart = 'monday',
+  dayKey: string = todayLocalDateKey(),
+) {
   return {
-    queryKey: [...taskKeys.pending(), weekStart, todayLocalDateKey()] as const,
+    queryKey: [...taskKeys.pending(), weekStart, dayKey] as const,
     queryFn: () => fetchHomeBuckets(),
   };
 }

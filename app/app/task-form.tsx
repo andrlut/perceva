@@ -27,11 +27,8 @@ import { STAR_SCALE_LINES, SubPicker } from '@/components/SubPicker';
 import { TimePickerSheet } from '@/components/TimePickerSheet';
 import { track } from '@/lib/analytics/track';
 import { useT } from '@/lib/i18n';
-import {
-  canHaveReminder,
-  parseReminderTime,
-  requestNotificationPermissions,
-} from '@/lib/notifications';
+import { clockToSql, parseClock } from '@/lib/api/aboutMe';
+import { canHaveReminder, requestNotificationPermissions } from '@/lib/notifications';
 import { freeLimitEntity, useLimitModalStore } from '@/lib/premium';
 import { SUB_META } from '@/theme/dimensions';
 import {
@@ -202,14 +199,12 @@ export default function TaskFormScreen() {
 
   const reminderAllowed = canHaveReminder(recurrence);
   const reminderForSave = reminderAllowed ? reminderTime : null;
-  const reminderClock = parseReminderTime(reminderForSave);
+  const reminderClock = parseClock(reminderForSave);
   const reminderChanged =
     reminderForSave !== (isEdit ? existing.data?.reminder_time ?? null : null);
 
   const confirmReminder = (hour: number, minute: number) => {
-    setReminderTime(
-      `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`,
-    );
+    setReminderTime(clockToSql({ h: hour, m: minute }));
     setReminderSheet(false);
     // The moment the person asks to be reminded is the moment the system
     // prompt makes sense. A refusal is shown as a note, never as a blocker:
@@ -629,7 +624,7 @@ export default function TaskFormScreen() {
                   {t('taskForm.reminder.time')}
                 </Text>
                 <Text style={styles.reminderValue}>
-                  {formatClock(reminderClock.hour, reminderClock.minute, locale)}
+                  {formatClock(reminderClock.h, reminderClock.m, locale)}
                 </Text>
                 <Ionicons name="chevron-forward" size={16} color={tokens.text.dim} />
               </Pressable>
@@ -697,8 +692,8 @@ export default function TaskFormScreen() {
         eyebrow={t('taskForm.reminder.label')}
         title={t('taskForm.reminder.sheetTitle')}
         description={t('taskForm.reminder.sheetHelp')}
-        hour={reminderClock?.hour ?? REMINDER_DEFAULT_HOUR}
-        minute={reminderClock?.minute ?? 0}
+        hour={reminderClock?.h ?? REMINDER_DEFAULT_HOUR}
+        minute={reminderClock?.m ?? 0}
         minHour={0}
         maxHour={23}
         hours={REMINDER_HOURS}

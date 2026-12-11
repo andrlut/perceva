@@ -4,6 +4,8 @@
  * sub-modules. Keeps the implementation refactor-safe.
  */
 
+import { dateKeyFromLocal } from '@/lib/api/history';
+
 import { hasNotificationPermission } from './permissions';
 import { registerAppOpen } from './session';
 import {
@@ -17,11 +19,7 @@ import {
   syncTaskReminders,
 } from './scheduler';
 import type { NotificationLocale } from './constants';
-import {
-  localDayKey,
-  planTaskReminders,
-  type TaskReminderSource,
-} from './taskReminders';
+import { planTaskReminders, type TaskReminderSource } from './taskReminders';
 
 export {
   hasNotificationPermission,
@@ -40,7 +38,7 @@ export {
   scheduleWeeklySummary,
 } from './scheduler';
 export { NOTIFICATION_IDS, type NotificationLocale } from './constants';
-export { canHaveReminder, parseReminderTime } from './taskReminders';
+export { canHaveReminder } from './taskReminders';
 
 /** Per-type notification toggles + times from Settings (the master switch is
  *  handled separately). Each maps to a real scheduled notification. */
@@ -113,7 +111,7 @@ async function applyTaskReminders(): Promise<void> {
   if (input.sources.length > 0 && !(await hasNotificationPermission())) return;
   const now = new Date();
   const openToday =
-    input.openDayKey === localDayKey(now) ? new Set(input.openTodayIds) : null;
+    input.openDayKey === dateKeyFromLocal(now) ? new Set(input.openTodayIds) : null;
   await syncTaskReminders(
     planTaskReminders(input.sources, openToday, now),
     taskReminderLocale,
