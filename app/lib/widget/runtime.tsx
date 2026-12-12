@@ -11,10 +11,21 @@ import {
 import type { AppEventName, AppEventProps } from '@/lib/analytics/track';
 import type { UnlockFeature } from '@/lib/unlock/constants';
 
+import {
+  currentAudio,
+  listenStarted,
+  listenTap,
+  reviewAudio,
+  setAudioListener,
+  stopAudio,
+  type ListenOutcome,
+} from './audio';
 import { TODAY_WIDGET } from './gate';
 import { DARK, LIGHT, type WidgetPalette } from './look';
 import {
   WIDGET_ACTION,
+  WIDGET_TABS,
+  baseUi,
   isWidgetTab,
   type PageData,
   type PageState,
@@ -33,12 +44,17 @@ import {
   undoRedemption,
 } from './pages';
 import {
+  agePage,
   dropAllPages,
   dropPagesOfOthers,
   dropUi,
   isSuspect,
   isUnlocked,
+  listenBlocked,
   markSuspect,
+  noteListenBlocked,
+  noteListenWorked,
+  pageAge,
   readPage,
   readUi,
   resetUi,
@@ -72,6 +88,13 @@ import { WidgetView, type WidgetPage } from './WidgetView';
  * System events (added, resized, the half-hourly update) draw the saved copy
  * first for the same reason, then the fresh read.
  *
+ * Every drawing is expensive on the phone's side (the whole widget becomes
+ * pictures again, row by row, and a list goes back to its top), and until it
+ * is done the next tap's drawing waits behind it. So nothing is drawn or read
+ * that does not have to be: a tab that was read moments ago is shown as it
+ * is (FRESH_MS), the pages not on screen are read ahead of time (prefetch),
+ * and a drawing identical to the last one is skipped everywhere.
+ *
  * What a failed write gives back by hand depends on what is KNOWN:
  *   - the server said no → the change is taken back here (it did not count);
  *   - no answer (timeout, connection lost) → nothing is taken back, since it
@@ -98,9 +121,25 @@ const GATES: Partial<Record<WidgetTab, UnlockFeature[]>> = {
 
 /** A confirm this soon after arming is the second half of a double tap, not
  *  an answer to the question that was just drawn. */
-const ARM_GUARD_MS = 900;
+const ARM_GUARD_MS = 400;
 /** Same idea between redeeming and undoing. */
-const UNDO_GUARD_MS = 2_500;
+const UNDO_GUARD_MS = 1_200;
+/** A tab tapped while its saved copy is this young shows that copy and
+ *  reads nothing. Short for the two pages a tap can change; the app's own
+ *  refresh ages every page it did not just read (see refreshTodayWidget). */
+const FRESH_MS: Record<WidgetTab, number> = {
+  practices: 60_000,
+  rewards: 60_000,
+  profile: 10 * 60_000,
+  learn: 10 * 60_000,
+};
+/** The pages not on screen are read again, quietly, once they are this old. */
+const PREFETCH_AFTER_MS = 20 * 60_000;
+/** What reading ahead may take of an event. */
+const PREFETCH_BUDGET_MS = 8_000;
+/** How long a "listen" tap waits for the sound before it settles for
+ *  "loading" (the player's own events say the rest). */
+const LISTEN_WAIT_MS = 8_000;
 /** How long a read waits for a write that is on its way, and how young the
  *  event must be for a second read. */
 const RETRY_WITHIN_MS = 6_000;
@@ -150,6 +189,47 @@ function endWrite(store: Store): void {
 /** What each widget last drew, to skip identical drawings (a redraw sends a
  *  scrolled list back to the top). */
 const lastDrawn = new Map<number, string>();
+
+/** The page each widget last drew: what a drawing with no event behind it
+ *  (the audio changing on its own) falls back to when the widget's page is
+ *  one that is never saved (signed out, locked, unavailable). */
+const lastPage = new Map<number, WidgetPage>();
+
+/** How many of our widgets are out there, when known (null: ask). With one,
+ *  there are no "others" to redraw after a tap. */
+let widgetCount: number | null = null;
+
+/** Everything a drawing is made of, as one string. Moments in time are left
+ *  out: a second tap that only re-stamps one must not count as a change. */
+function signatureOf(page: WidgetPage, ui: WidgetUi, prefs: WidgetPrefs, info: WidgetInfo, store: Store, now: Date): string {
+  const { armedAt: _armedAt, redeemed, ...rest } = ui;
+  return JSON.stringify([
+    page,
+    rest,
+    redeemed ? { ...redeemed, at: 0 } : null,
+    prefs,
+    info.width,
+    info.height,
+    info.screenInfo?.fontScale,
+    widgetDateKey(now),
+    currentAudio(),
+    listenBlocked(store, now.getTime()),
+  ]);
+}
+
+/** Thrown inside the library's render callback to draw nothing. */
+const NOTHING_NEW = new Error('widget: nothing new to draw');
+
+/** Milliseconds since this JS started running, when the runtime says (a
+ *  small number on the first event = the process was started for it). */
+function jsAge(): number | null {
+  const g = globalThis as { performance?: { now?: () => number }; __BUNDLE_START_TIME__?: number };
+  const start = g.__BUNDLE_START_TIME__;
+  const at = g.performance?.now?.();
+  if (typeof start !== 'number' || typeof at !== 'number') return null;
+  const age = Math.round(at - start);
+  return age >= 0 && age < 30 * 24 * 60 * 60_000 ? age : null;
+}
 
 function track(name: AppEventName, props?: AppEventProps): void {
   try {
@@ -220,6 +300,8 @@ async function freshState(
 ): Promise<PageState<PageData[WidgetTab]>> {
   if (who.kind === 'signedOut') {
     dropAllPages(store);
+    // Nothing of the account stays on the home screen, its audio included.
+    void stopAudio();
     return { kind: 'signedOut' };
   }
   const dateKey = widgetDateKey(now);
@@ -228,7 +310,7 @@ async function freshState(
     return data ? { kind: 'ready', data, stale: stale || isSuspect(store, tab) } : { kind: 'unavailable' };
   };
   if (who.kind === 'unknown') return saved(true);
-  dropPagesOfOthers(store, who.userId);
+  if (dropPagesOfOthers(store, who.userId)) void stopAudio();
 
   const gate = GATES[tab];
   if (gate && !(await isUnlocked(who.userId, gate))) return { kind: 'locked' };
@@ -252,8 +334,12 @@ async function freshState(
       // Back after the time was up: only a read that sat frozen with a
       // paused app does that (see refreshTodayWidget). Too old to keep.
       if (left() <= 0) return saved(true);
-      if (!guarded || (writes === before && inFlight === 0)) {
+      const crossed = writes !== before || inFlight > 0;
+      if (!guarded || !crossed) {
         writePage(store, tab, who.userId, dateKey, data);
+        // Perfil read while a practice was being completed: good to show,
+        // but it may be from before the change, so it is not "just read".
+        if (crossed) agePage(store, tab);
         return { kind: 'ready', data, stale: false };
       }
       unsaved = data;
@@ -270,7 +356,9 @@ async function freshState(
 
 // ----------------------------------------------------------------- drawing
 
-function represent(page: WidgetPage, ui: WidgetUi, prefs: WidgetPrefs, info: WidgetInfo, now: Date) {
+function represent(page: WidgetPage, ui: WidgetUi, prefs: WidgetPrefs, info: WidgetInfo, store: Store, now: Date) {
+  const audio = currentAudio();
+  const listenHere = !listenBlocked(store, now.getTime());
   const view = (palette: WidgetPalette) => (
     <WidgetView
       page={page}
@@ -281,6 +369,9 @@ function represent(page: WidgetPage, ui: WidgetUi, prefs: WidgetPrefs, info: Wid
       height={info.height}
       fontScale={info.screenInfo?.fontScale ?? 1}
       now={now}
+      audio={audio}
+      listenHere={listenHere}
+      grain={ui.grain ?? prefs.hexGrain}
     />
   );
   // The app's own choice when it has one; otherwise both, and the phone
@@ -298,6 +389,22 @@ interface Session {
   /** When the system handed the event over (its 30 s count from about here). */
   startedAt: number;
   render: Render;
+  /** Who is signed in, once this event has asked. */
+  who?: Promise<Who>;
+  /** For the timing sent with a tap: drawings made, and when the first was. */
+  draws: number;
+  firstDrawMs?: number;
+}
+
+/** Who is signed in — asked once per event, and never for longer than the
+ *  event has. */
+function whoOf(s: Session): Promise<Who> {
+  const unknown: Who = { kind: 'unknown' };
+  s.who ??=
+    timeLeft(s) > READ_FLOOR_MS
+      ? withTimeout(whoAmI(), timeLeft(s) - 1_000).catch(() => unknown)
+      : Promise.resolve(unknown);
+  return s.who;
 }
 
 /** What is left of the event's time, in ms. */
@@ -315,19 +422,14 @@ function setUi(s: Session, next: WidgetUi): void {
 
 function draw(s: Session, page: WidgetPage): void {
   const current = ui(s);
-  const signature = JSON.stringify([
-    page,
-    current,
-    s.prefs,
-    s.info.width,
-    s.info.height,
-    s.info.screenInfo?.fontScale,
-    widgetDateKey(s.now),
-  ]);
+  const signature = signatureOf(page, current, s.prefs, s.info, s.store, s.now);
   if (lastDrawn.get(s.info.widgetId) === signature) return;
   try {
-    s.render(represent(page, current, s.prefs, s.info, s.now));
+    s.render(represent(page, current, s.prefs, s.info, s.store, s.now));
     lastDrawn.set(s.info.widgetId, signature);
+    lastPage.set(s.info.widgetId, page);
+    s.draws += 1;
+    s.firstDrawMs ??= Date.now() - s.startedAt;
   } catch {
     // A picture that could not be built must not stop what comes after it
     // (the read, the answer from the server): the next one may well draw.
@@ -344,16 +446,40 @@ function drawSaved(s: Session): boolean {
 
 /** Saved copy first (so something answers at once), then the fresh read.
  *  With nothing saved, the page says it is loading — a tab that was tapped
- *  must show that it was. Out of time, it settles for what is saved. */
-async function show(s: Session): Promise<void> {
+ *  must show that it was. Out of time, it settles for what is saved.
+ *
+ *  `soft` (a tab tap): when the saved copy was read moments ago, it is the
+ *  answer — nothing is read, and nothing is drawn a second time. */
+async function show(s: Session, soft: boolean = false): Promise<void> {
   const tab = ui(s).tab;
-  if (!drawSaved(s)) draw(s, loadingPage(tab));
+  const drew = drawSaved(s);
+  if (!drew) draw(s, loadingPage(tab));
+  if (soft && drew && inFlight === 0 && !isSuspect(s.store, tab) && pageAge(s.store, tab) < FRESH_MS[tab]) return;
   const left = () => timeLeft(s);
-  const unknown: Who = { kind: 'unknown' };
-  const who = left() > READ_FLOOR_MS ? await withTimeout(whoAmI(), left() - 1_000).catch(() => unknown) : unknown;
+  const who = await whoOf(s);
   const page = await freshPage(s.store, tab, who, s.prefs, s.now, left);
   // Another tap may have changed the tab meanwhile: that one draws itself.
   if (ui(s).tab === tab) draw(s, page);
+}
+
+/**
+ * Read the pages that are NOT on screen, when they are missing or old, so
+ * that the tab bar opens them at once from the saved copy. Draws nothing.
+ * Only ever called inside a widget event: the reads wait on timers, which
+ * stand still once the event is over.
+ */
+async function prefetch(s: Session): Promise<void> {
+  const started = Date.now();
+  const left = () => Math.min(timeLeft(s), PREFETCH_BUDGET_MS - (Date.now() - started));
+  const stale = (tab: WidgetTab) =>
+    tab !== ui(s).tab && (savedData(s.store, tab, s.now) == null || pageAge(s.store, tab) > PREFETCH_AFTER_MS);
+  if (!WIDGET_TABS.some(stale) || left() <= READ_FLOOR_MS) return;
+  const who = await whoOf(s);
+  if (who.kind !== 'user') return;
+  // Asked again: the tab may have changed while the account was looked up.
+  await Promise.all(
+    WIDGET_TABS.filter(stale).map((tab) => freshState(s.store, tab, who, s.prefs, s.now, left).catch(() => null)),
+  );
 }
 
 /** After a change to what is saved: draw it; with nothing saved (another
@@ -415,28 +541,61 @@ function pruneReward(store: Store, rewardId: string, now: Date): void {
  * no reading, each on its own page and with its own pending state.
  */
 async function redrawOthers(s: Session): Promise<void> {
+  if (widgetCount === 1) return;
+  await redrawSaved(s.store, s.prefs, s.now, s.info.widgetId);
+}
+
+/**
+ * Draw our widgets again from what is saved — no reading, and no timer
+ * anywhere on the way: this also runs with no widget event behind it (the
+ * audio pausing or ending on its own), when timers stand still. A widget
+ * whose picture would come out the same is left alone.
+ */
+async function redrawSaved(store: Store, prefs: WidgetPrefs, now: Date, except?: number): Promise<void> {
   try {
-    const others = (await getWidgetInfo(TODAY_WIDGET)).filter((w) => w.widgetId !== s.info.widgetId);
+    const widgets = await getWidgetInfo(TODAY_WIDGET);
+    widgetCount = widgets.length;
     await Promise.all(
-      others.map(({ widgetId }) =>
-        requestWidgetUpdateById({
-          widgetName: TODAY_WIDGET,
-          widgetId,
-          renderWidget: async (info) => {
-            const current = readUi(s.store, info.widgetId);
-            const page = savedPage(s.store, current.tab, s.now);
-            // Nothing saved for its page: its next event reads it.
-            if (!page) throw new Error('widget: nothing saved');
-            lastDrawn.delete(info.widgetId);
-            return represent(page, current, s.prefs, info, s.now);
-          },
-        }).catch(() => {}),
-      ),
+      widgets
+        .filter((w) => w.widgetId !== except)
+        .map(({ widgetId }) =>
+          requestWidgetUpdateById({
+            widgetName: TODAY_WIDGET,
+            widgetId,
+            renderWidget: async (info) => {
+              const current = readUi(store, info.widgetId);
+              // A page that is never saved (signed out, locked) is drawn
+              // again as it last was: the bar of the audio is on it too.
+              // Not a list whose saved copy stopped applying (yesterday's
+              // practices): that waits for its own next event.
+              const drawn = lastPage.get(info.widgetId);
+              const page =
+                savedPage(store, current.tab, now) ??
+                (drawn && drawn.tab === current.tab && drawn.state.kind !== 'ready' ? drawn : null);
+              // Nothing to draw its page from: its next event reads it.
+              if (!page) throw NOTHING_NEW;
+              const signature = signatureOf(page, current, prefs, info, store, now);
+              if (lastDrawn.get(info.widgetId) === signature) throw NOTHING_NEW;
+              lastDrawn.set(info.widgetId, signature);
+              lastPage.set(info.widgetId, page);
+              return represent(page, current, prefs, info, store, now);
+            },
+          }).catch(() => {}),
+        ),
     );
   } catch {
-    // The other widgets catch up on their own next event.
+    // The widgets catch up on their own next event.
   }
 }
+
+// The widget's player changed on its own (paused from the notification, the
+// track ended, the app took the sound): the bar on every widget follows.
+setAudioListener(() => {
+  void (async () => {
+    const [store, prefs] = await Promise.all([widgetStore(), widgetPrefs(true)]);
+    await redrawSaved(store, prefs, new Date());
+  })().catch(() => {});
+});
 
 /** "Some time has passed" / "the app changed things": what was pending on
  *  the widget (a reward armed, an undo on offer, a failure line) goes. */
@@ -463,6 +622,9 @@ async function onComplete(s: Session, taskId: string): Promise<void> {
 
   const result = await completePractice(taskId, s.now);
   endWrite(s.store);
+  // Whatever the answer (with none, it may have counted too): Perfil's
+  // saved XP is from before this.
+  agePage(s.store, 'profile');
   busy.delete(taskId);
 
   if (result.ok) {
@@ -519,6 +681,7 @@ function onMeasure(s: Session, taskId: string, step: number): Promise<void> | vo
     const last = queue.waiting === 0;
     if (last) measureQueue.delete(taskId);
     endWrite(s.store);
+    agePage(s.store, 'profile');
 
     if (result?.ok) {
       patchPractice(s, taskId, (r) => {
@@ -565,10 +728,14 @@ function onRewardArm(s: Session, rewardId: string): Promise<void> | void {
     if (isSuspect(s.store, 'rewards')) return show(s);
     // Its undo is still on its way: not yet.
     if (undoing.has(rewardId)) return redraw(s);
+    // The second half of a double tap (it landed on the picture from before
+    // the question was drawn): the question stands as asked.
+    if (ui(s).armed === rewardId) return;
   }
   // The redemption that was on offer to undo leaves the screen now.
   settleRedeemed(s.store, s.info.widgetId, s.now);
-  setUi(s, rewardId ? { tab: 'rewards', armed: rewardId, armedAt: Date.now() } : { tab: 'rewards' });
+  const base = { ...baseUi(ui(s)), tab: 'rewards' as const };
+  setUi(s, rewardId ? { ...base, armed: rewardId, armedAt: Date.now() } : base);
   return redraw(s);
 }
 
@@ -580,7 +747,7 @@ async function onRewardConfirm(s: Session, rewardId: string): Promise<void> {
   if (Date.now() - (current.armedAt ?? 0) < ARM_GUARD_MS) return;
   const row = undoing.has(rewardId) ? undefined : trusted(s, 'rewards')?.rows.find((r) => r.id === rewardId);
   if (!row) {
-    setUi(s, { tab: 'rewards' });
+    setUi(s, { ...baseUi(current), tab: 'rewards' });
     return show(s);
   }
 
@@ -588,7 +755,7 @@ async function onRewardConfirm(s: Session, rewardId: string): Promise<void> {
   const at = new Date();
   const pending = { rewardId, redemptionId: null, title, cost, oneShot, at: at.getTime() };
   beginWrite(s.store);
-  setUi(s, { tab: 'rewards', redeemed: pending });
+  setUi(s, { ...baseUi(current), tab: 'rewards', redeemed: pending });
   addCoins(s, -cost);
   drawSaved(s);
 
@@ -657,7 +824,58 @@ async function onRewardUndo(s: Session, rewardId: string): Promise<void> {
   return show(s);
 }
 
-function onClick(s: Session, action: string | undefined, data: Record<string, unknown>): Promise<void> | void {
+/**
+ * Aprender: play a material from the widget, pause it, or go on.
+ * `outcome`: what the tap already did to the player — the gate does that
+ * part before this file is even loaded (the phone only lets the media
+ * service start within seconds of the touch).
+ */
+async function onListen(s: Session, data: Record<string, unknown>, outcome: ListenOutcome = listenTap(data)): Promise<void> {
+  switch (outcome) {
+    case 'ignored':
+      return;
+    case 'blocked':
+      // The phone said no. From now on (for a while) the rows open the app,
+      // as they did before the widget could play.
+      noteListenBlocked(s.store, Date.now());
+      // On Aprender the row is right there to tap again (it opens the app
+      // now); from the bar on another page there is nothing left to tap.
+      setUi(s, { ...ui(s), notice: ui(s).tab === 'learn' ? 'listenBlocked' : 'listenBlockedAway' });
+      track('widget_listen', { outcome });
+      return redraw(s);
+    case 'failed':
+      setUi(s, { ...ui(s), notice: 'listenFailed' });
+      return redraw(s);
+    case 'paused':
+      setUi(s, { ...ui(s), notice: undefined });
+      return redraw(s);
+    case 'resumed':
+      noteListenWorked(s.store);
+      setUi(s, { ...ui(s), notice: undefined });
+      return redraw(s);
+    default: {
+      // 'starting': the bar says "loading" at once; the sound follows.
+      noteListenWorked(s.store);
+      setUi(s, { ...ui(s), notice: undefined });
+      // Asked for before the drawing, not after: a page with nothing saved
+      // reads the server first, and the sound must not wait for that.
+      const starting = listenStarted(Math.min(LISTEN_WAIT_MS, timeLeft(s) - READ_FLOOR_MS));
+      await redraw(s);
+      const started = await starting;
+      // (Not when another track took over meanwhile: that one is fine.)
+      if (started === 'failed' && !currentAudio()) setUi(s, { ...ui(s), notice: 'listenFailed' });
+      track('widget_listen', { outcome: started });
+      return redraw(s);
+    }
+  }
+}
+
+function onClick(
+  s: Session,
+  action: string | undefined,
+  data: Record<string, unknown>,
+  listened?: ListenOutcome,
+): Promise<void> | void {
   const id = (key: string) => (typeof data[key] === 'string' ? (data[key] as string) : null);
 
   switch (action) {
@@ -665,12 +883,31 @@ function onClick(s: Session, action: string | undefined, data: Record<string, un
       const tab = data.tab;
       if (!isWidgetTab(tab)) return show(s);
       // Leaving a page forgets what was pending on it.
-      if (ui(s).tab !== tab) {
+      const moved = ui(s).tab !== tab;
+      if (moved) {
         settleRedeemed(s.store, s.info.widgetId, s.now);
-        setUi(s, { tab });
-        track('widget_tab', { tab });
+        setUi(s, { ...baseUi(ui(s)), tab });
       }
-      return show(s);
+      // The picture first (show draws before it waits for anything); the
+      // count after it, since counting loads code of its own.
+      const shown = show(s, true);
+      if (moved) track('widget_tab', { tab });
+      return shown;
+    }
+    case WIDGET_ACTION.listen:
+      return onListen(s, data, listened);
+    case WIDGET_ACTION.listenStop:
+      return stopAudio().then(() => redraw(s));
+    case WIDGET_ACTION.grain: {
+      // Perfil: 6 points <-> 12, on this widget, from the saved copy.
+      const current = ui(s);
+      const grain = (current.grain ?? s.prefs.hexGrain) === 'dims' ? 'subs' : 'dims';
+      setUi(s, { ...current, grain });
+      const saved = savedData(s.store, 'profile', s.now);
+      // A copy saved before the widget knew the 12 does not carry them.
+      const shown = saved && Array.isArray(saved.subRatios) ? redraw(s) : show(s);
+      track('widget_grain', { grain });
+      return shown;
     }
     case WIDGET_ACTION.complete: {
       const taskId = id('taskId');
@@ -699,13 +936,22 @@ function onClick(s: Session, action: string | undefined, data: Record<string, un
 
 // ------------------------------------------------------------------ events
 
-/** The taps that change what is saved (and so what other widgets show). */
-const WRITES = new Set<string>([
+/** The taps that change what every widget of ours shows: what is saved, and
+ *  the audio. */
+const SHARED = new Set<string>([
   WIDGET_ACTION.complete,
   WIDGET_ACTION.measure,
   WIDGET_ACTION.rewardConfirm,
   WIDGET_ACTION.rewardUndo,
+  WIDGET_ACTION.listen,
+  WIDGET_ACTION.listenStop,
 ]);
+
+const KNOWN_ACTIONS = new Set<string>(Object.values(WIDGET_ACTION));
+
+/** The taps after which the other pages are read ahead: the ones that only
+ *  look around. (A tap that writes keeps its event short.) */
+const BROWSING = new Set<string | undefined>([WIDGET_ACTION.tab, WIDGET_ACTION.refresh]);
 
 /**
  * Every widget event the system sends, with no screen behind it: added,
@@ -714,31 +960,68 @@ const WRITES = new Set<string>([
  * Never throws: a rejected task would keep the system waiting until its
  * 30-second limit.
  */
-export async function widgetTaskHandler(props: WidgetTaskHandlerProps): Promise<void> {
+export async function widgetTaskHandler(props: WidgetTaskHandlerProps, listened?: ListenOutcome): Promise<void> {
   if (props.widgetInfo.widgetName !== TODAY_WIDGET) return;
   const info = props.widgetInfo;
   const startedAt = Date.now();
+  const age = jsAge();
+  const tap = props.widgetAction === 'WIDGET_CLICK';
   try {
-    // Together: nothing can be drawn before both are in.
-    const [store, prefs] = await Promise.all([widgetStore(), widgetPrefs()]);
+    // Together: nothing can be drawn before both are in. A tap takes the
+    // settings as last read (see widgetPrefs).
+    const [store, prefs] = await Promise.all([widgetStore(), widgetPrefs(tap)]);
     if (props.widgetAction === 'WIDGET_DELETED') {
       dropUi(store, info.widgetId);
       lastDrawn.delete(info.widgetId);
+      lastPage.delete(info.widgetId);
+      widgetCount = null;
+      // The last widget takes its audio with it: with none left, nothing
+      // could ever pause or stop it.
+      try {
+        const rest = (await getWidgetInfo(TODAY_WIDGET)).filter((w) => w.widgetId !== info.widgetId);
+        if (rest.length === 0) await stopAudio();
+      } catch {
+        // Unknown: the player's own end, or the app, lets it go.
+      }
       return;
     }
 
-    const s: Session = { store, info, prefs, now: new Date(), startedAt, render: props.renderWidget };
+    const s: Session = { store, info, prefs, now: new Date(), startedAt, render: props.renderWidget, draws: 0 };
+    // What the widget's player is really doing, before anything is drawn
+    // (a "listen" tap has already looked, and must not lose a track that
+    // sat paused for long: it is being asked for).
+    const audioBefore = JSON.stringify(currentAudio());
+    if (!(tap && props.clickAction === WIDGET_ACTION.listen)) reviewAudio(startedAt);
+    // The review changed what the bar says (a track that ended, or was let
+    // go): the other widgets of ours show that bar too.
+    const audioMoved = JSON.stringify(currentAudio()) !== audioBefore;
     // A system event always gets a drawing (the launcher may have lost the
     // last one); only a tap's own steps skip identical ones.
-    if (props.widgetAction !== 'WIDGET_CLICK') lastDrawn.delete(info.widgetId);
+    if (!tap) lastDrawn.delete(info.widgetId);
     switch (props.widgetAction) {
-      case 'WIDGET_CLICK':
-        await onClick(s, props.clickAction, props.clickActionData ?? {});
-        if (props.clickAction && WRITES.has(props.clickAction)) await redrawOthers(s);
+      case 'WIDGET_CLICK': {
+        const action = props.clickAction;
+        await onClick(s, action, props.clickActionData ?? {}, listened);
+        if (audioMoved || (action && SHARED.has(action))) await redrawOthers(s);
+        // How the tap went, for tuning: which kind, how long after the JS
+        // came up it arrived, how long until its first picture and its end.
+        track('widget_tap', {
+          // Only the names this file knows: never text from outside.
+          action: action && KNOWN_ACTIONS.has(action) ? action.toLowerCase() : 'other',
+          js_age_ms: age,
+          first_draw_ms: s.firstDrawMs ?? null,
+          total_ms: Date.now() - startedAt,
+          draws: s.draws,
+        });
+        if (BROWSING.has(action)) await prefetch(s);
         break;
+      }
       case 'WIDGET_ADDED':
+        widgetCount = null;
         track('widget_installed');
         await show(s);
+        if (audioMoved) await redrawOthers(s);
+        await prefetch(s);
         break;
       case 'WIDGET_UPDATE':
         // The half-hourly update is the widget's "some time has passed":
@@ -746,12 +1029,15 @@ export async function widgetTaskHandler(props: WidgetTaskHandlerProps): Promise<
         // line all go away.
         forgetPending(store, info.widgetId, s.now);
         await show(s);
+        if (audioMoved) await redrawOthers(s);
+        await prefetch(s);
         break;
       default:
         // WIDGET_RESIZED. Also sent when the launcher corrects the size the
         // widget was drawn at, right after a tap it swallowed — so what is
         // pending stays, and the saved copy comes back first.
         await show(s);
+        if (audioMoved) await redrawOthers(s);
         break;
     }
   } catch {
@@ -781,8 +1067,13 @@ export async function refreshTodayWidget(opts?: { keepUi?: boolean }): Promise<v
   const [store, prefs, who] = await Promise.all([widgetStore(), widgetPrefs(), whoAmI()]);
   // Before asking the library, which does nothing when no widget is out
   // there: the saved pages must never outlive the account they belong to.
-  if (who.kind === 'signedOut') dropAllPages(store);
-  else if (who.kind === 'user') dropPagesOfOthers(store, who.userId);
+  // The audio of the widget's own player goes with them.
+  if (who.kind === 'signedOut') {
+    dropAllPages(store);
+    void stopAudio();
+  } else if (who.kind === 'user' && dropPagesOfOthers(store, who.userId)) {
+    void stopAudio();
+  }
 
   const now = new Date();
   const started = Date.now();
@@ -790,6 +1081,13 @@ export async function refreshTodayWidget(opts?: { keepUi?: boolean }): Promise<v
   // One by one through the library's per-widget call: the all-at-once one
   // returns before anything is drawn.
   const widgets = await getWidgetInfo(TODAY_WIDGET);
+  widgetCount = widgets.length;
+  // The app changed something: every saved page counts as old from here, so
+  // the tab bar reads it instead of trusting it (see FRESH_MS). The page
+  // each widget is on is read again below, and a read that lands stamps it
+  // anew; one that does not (no network, the app paused meanwhile) leaves
+  // it old, as it is.
+  for (const tab of WIDGET_TABS) agePage(store, tab);
   await Promise.all(
     widgets.map(({ widgetId }) =>
       requestWidgetUpdateById({
@@ -806,8 +1104,14 @@ export async function refreshTodayWidget(opts?: { keepUi?: boolean }): Promise<v
           // draw the page it is on (that tap brings its own fresh copy).
           const current = readUi(store, info.widgetId);
           if (current.tab !== tab) page = savedPage(store, current.tab, now) ?? loadingPage(current.tab);
-          lastDrawn.delete(info.widgetId);
-          return represent(page, current, prefs, info, now);
+          // The same picture as the one already there: left alone (drawing
+          // it again would only send a list the person may be reading back
+          // to its top).
+          const signature = signatureOf(page, current, prefs, info, store, now);
+          if (lastDrawn.get(info.widgetId) === signature) throw NOTHING_NEW;
+          lastDrawn.set(info.widgetId, signature);
+          lastPage.set(info.widgetId, page);
+          return represent(page, current, prefs, info, store, now);
         },
       }).catch(() => {}),
     ),

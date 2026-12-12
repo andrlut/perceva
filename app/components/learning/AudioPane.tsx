@@ -9,6 +9,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { setAppAudioPauser, stopWidgetAudio } from '@/lib/audioSolo';
 import { useT } from '@/lib/i18n';
 import { formatAudioTime } from '@/lib/learningMedia';
 import { formatSpeed, nextSpeed, type PlaybackSpeed } from '@/lib/playbackSpeed';
@@ -75,6 +76,10 @@ function playAlone(player: AudioPlayer): void {
       // Its screen is gone and the player with it.
     }
   }
+  // The Android widget may be playing a material of its own from the home
+  // screen: it stops, and learns how to pause this one if it starts again.
+  stopWidgetAudio();
+  setAppAudioPauser(() => player.pause());
   audible = player;
   player.play();
 }
@@ -119,7 +124,10 @@ export function AudioPane({
   useEffect(() => {
     player.shouldCorrectPitch = true;
     return () => {
-      if (audible === player) audible = null;
+      if (audible === player) {
+        audible = null;
+        setAppAudioPauser(null);
+      }
     };
   }, [player]);
 

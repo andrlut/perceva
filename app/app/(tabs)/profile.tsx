@@ -20,6 +20,7 @@ import { TourModule } from '@/components/tour/TourModule';
 import { TourTarget } from '@/components/tour/TourTarget';
 import { creditCost, monthLeft, useAiAccess, useRevokeAiConsent } from '@/lib/api/ai';
 import { useCharacter } from '@/lib/api/character';
+import { stopWidgetAudio } from '@/lib/audioSolo';
 import { useSession } from '@/lib/auth';
 import { useT } from '@/lib/i18n';
 import { NAV_V2_ENABLED, navBackHref } from '@/lib/nav';
@@ -237,7 +238,11 @@ export default function SettingsScreen() {
             cancelText: t('profile.update.later'),
           },
         );
-        if (ok) await Updates.reloadAsync();
+        if (ok) {
+          // The Android widget's own player would outlive the JS that holds it.
+          stopWidgetAudio();
+          await Updates.reloadAsync();
+        }
       } else {
         showInfo(t('profile.update.upToDate'), t('profile.update.upToDateBody'));
       }

@@ -33,6 +33,26 @@ export const SUB_DIMENSION: Record<string, WidgetDimension> = {
   build: 'craft',
 };
 
+/** The twelve subs in the order the app's 12-point hexagon draws them (the
+ *  first on top, clockwise): each dimension's two, side by side. */
+export const SUB_IDS = [
+  'sleep',
+  'nutrition',
+  'strength',
+  'dexterity',
+  'learn',
+  'contemplate',
+  'money',
+  'career',
+  'circle',
+  'romance',
+  'play',
+  'build',
+] as const;
+
+/** The hexagon's grain, as in the app: the 6 dimensions or the 12 subs. */
+export type WidgetGrain = 'dims' | 'subs';
+
 /** A page that could not be drawn, and why. */
 export type PageProblem =
   /** No session on this phone. */
@@ -41,7 +61,7 @@ export type PageProblem =
   | 'unavailable'
   /** The tab is still locked in the app (progressive unlock). */
   | 'locked'
-  /** First time on this page today: nothing saved yet, the read is on its way. */
+  /** Nothing saved for this page yet: the read is on its way. */
   | 'loading';
 
 export type PageState<T> =
@@ -96,6 +116,9 @@ export interface ProfileData {
   /** One per dimension, in DIMENSION_IDS order: 0..1 against the same ruler
    *  the app's "Praticada" hexagon uses. */
   ratios: number[];
+  /** One per sub, in SUB_IDS order, against the same ruler: the 12-point
+   *  version. Missing on a copy saved by an older version of the widget. */
+  subRatios?: number[];
 }
 
 // ---------------------------------------------------------------- Aprender
@@ -110,10 +133,25 @@ export interface LearnRow {
   otherLanguage: string | null;
   sponsor: string | null;
   read: boolean;
+  /** The audio file, as a path inside the app's public media bucket. Missing
+   *  on a copy saved by an older version: that row opens the app instead. */
+  audioPath?: string;
 }
 
 export interface LearnData {
   rows: LearnRow[];
+  /** There are more materials with audio than the rows listed. */
+  more?: boolean;
+}
+
+/** What the widget's own player is doing (lib/widget/audio). Not saved: it
+ *  lives and dies with the process that plays. */
+export interface WidgetAudio {
+  slug: string;
+  title: string;
+  path: string;
+  /** `loading`: asked to play, no sound yet. */
+  phase: 'loading' | 'playing' | 'paused';
 }
 
 export interface PageData {
@@ -138,6 +176,15 @@ export interface WidgetUi {
   redeemed?: WidgetRedeemed;
   /** One line under the header after something failed. */
   notice?: WidgetNotice;
+  /** Perfil: 6 or 12 points, when the person flipped it on this widget
+   *  (unset = what the app is set to open on). Kept across everything that
+   *  forgets the rest: a home-screen widget has no "visit" to end. */
+  grain?: WidgetGrain;
+}
+
+/** What is left of a widget's state when the pending things are forgotten. */
+export function baseUi(ui: WidgetUi): WidgetUi {
+  return ui.grain ? { tab: ui.tab, grain: ui.grain } : { tab: ui.tab };
 }
 
 export interface WidgetRedeemed {
@@ -149,7 +196,19 @@ export interface WidgetRedeemed {
   at: number;
 }
 
-export type WidgetNotice = 'completeFailed' | 'redeemFailed' | 'redeemShort' | 'redeemUnknown' | 'undoFailed';
+export type WidgetNotice =
+  | 'completeFailed'
+  | 'redeemFailed'
+  | 'redeemShort'
+  | 'redeemUnknown'
+  | 'undoFailed'
+  /** The phone did not let the audio start from the home screen. */
+  | 'listenBlocked'
+  /** The same, when the tap was on the bar of the audio from another page:
+   *  there is no row to tap again there. */
+  | 'listenBlockedAway'
+  /** The audio could not be loaded. */
+  | 'listenFailed';
 
 /** Click actions handled by ./runtime. OPEN_APP and OPEN_URI are the
  *  library's own and never reach the JS. */
@@ -161,6 +220,12 @@ export const WIDGET_ACTION = {
   rewardConfirm: 'REWARD_CONFIRM',
   rewardUndo: 'REWARD_UNDO',
   refresh: 'REFRESH',
+  /** Aprender: play this material here (or pause / resume it). */
+  listen: 'LISTEN',
+  /** Stop the widget's player. */
+  listenStop: 'LISTEN_STOP',
+  /** Perfil: flip between 6 and 12 points. */
+  grain: 'GRAIN',
 } as const;
 
 /** Where the pages open in the app (expo-router paths on the app scheme). */

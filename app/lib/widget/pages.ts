@@ -13,6 +13,7 @@ import { asCoinMultiplier, levelProgress, rewardForTaskSubs, type Difficulty } f
 import {
   DIMENSION_IDS,
   SUB_DIMENSION,
+  SUB_IDS,
   type LearnData,
   type LearnRow,
   type PracticeRow,
@@ -454,25 +455,26 @@ export async function loadProfile(now: Date): Promise<ProfileData> {
   let xpPrev30 = 0;
   for (const c of must(previousRes) ?? []) xpPrev30 += Number(c.xp_granted) || 0;
 
-  const subsOf = (dimension: WidgetDimension) =>
-    Object.keys(SUB_DIMENSION).filter((sub) => SUB_DIMENSION[sub] === dimension);
+  // The app's own curve (lib/dedicacao/scale), per sub; a dimension is the
+  // mean of its two, which sit side by side in SUB_IDS.
+  const subRatios = SUB_IDS.map((sub) => saturationRatio(subXp[sub] ?? 0, SUB_SATURATION_30D));
 
   const totalXp = Number((must(characterRes) as { total_xp?: number } | null)?.total_xp) || 0;
   return {
     level: levelProgress(totalXp).level,
     xp30,
     xpPrev30,
-    // The app's own curve and mean (lib/dedicacao/scale), per dimension.
-    ratios: DIMENSION_IDS.map((dimension) =>
-      meanRatio(subsOf(dimension).map((sub) => saturationRatio(subXp[sub] ?? 0, SUB_SATURATION_30D))),
-    ),
+    ratios: DIMENSION_IDS.map((_, d) => meanRatio([subRatios[2 * d], subRatios[2 * d + 1]])),
+    subRatios,
   };
 }
 
 // ---------------------------------------------------------------- Aprender
 
-/** How many materials the page lists. */
-const LEARN_ROWS = 12;
+/** How many materials the page lists. Every row is a picture of its own to
+ *  draw again on each change, so the list is kept short; the rest is one tap
+ *  away, in the app. */
+const LEARN_ROWS = 8;
 
 interface MaterialRecord {
   id: string;
@@ -489,6 +491,7 @@ interface MediaRecord {
   kind: LearningMediaKind;
   locale: LearningMediaLocale;
   duration_seconds?: number | null;
+  path?: string | null;
 }
 
 /**
@@ -504,7 +507,7 @@ export async function loadLearn(language: LanguageCode, now: Date): Promise<Lear
       supabase
         .from('learning_material')
         .select(
-          'id, slug, title_pt, title_en, dimension_id, released_at, sponsor, learning_material_media(kind, locale, duration_seconds)',
+          'id, slug, title_pt, title_en, dimension_id, released_at, sponsor, learning_material_media(kind, locale, duration_seconds, path)',
         )
         .eq('is_archived', false)
         .lte('released_at', now.toISOString())
@@ -543,10 +546,11 @@ export async function loadLearn(language: LanguageCode, now: Date): Promise<Lear
       otherLanguage: picked.isFallback ? audio.locale.toUpperCase() : null,
       sponsor: sponsor?.name ?? null,
       read: read.has(m.id),
+      ...(audio.path ? { audioPath: audio.path } : {}),
     });
   }
 
   // Unread first; the query already ordered both halves newest first.
   rows.sort((a, b) => Number(a.read) - Number(b.read));
-  return { rows: rows.slice(0, LEARN_ROWS) };
+  return { rows: rows.slice(0, LEARN_ROWS), more: rows.length > LEARN_ROWS };
 }

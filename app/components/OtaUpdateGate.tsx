@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
+import { stopWidgetAudio } from '@/lib/audioSolo';
 import { useSession } from '@/lib/auth';
 import { useT } from '@/lib/i18n';
 import { useTourFinished, useTourStore } from '@/lib/tour/store';
@@ -105,7 +106,11 @@ export function OtaUpdateGate() {
           <Text style={styles.body}>{t('profile.update.readyBody')}</Text>
         </View>
         <Pressable
-          onPress={() => Updates.reloadAsync()}
+          onPress={() => {
+            // The Android widget's own player would outlive the JS that holds it.
+            stopWidgetAudio();
+            return Updates.reloadAsync();
+          }}
           style={({ pressed }) => [styles.restartBtn, pressed && { opacity: 0.85 }]}
           hitSlop={6}
           accessibilityRole="button"

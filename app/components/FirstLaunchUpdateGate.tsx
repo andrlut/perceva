@@ -3,6 +3,7 @@ import * as Updates from 'expo-updates';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
+import { stopWidgetAudio } from '@/lib/audioSolo';
 import { useT } from '@/lib/i18n';
 import { tokens } from '@/theme';
 
@@ -61,6 +62,8 @@ export function FirstLaunchUpdateGate({ children }: { children: ReactNode }) {
   const reload = () => {
     if (reloadingRef.current) return;
     reloadingRef.current = true;
+    // The Android widget's own player would outlive the JS that holds it.
+    stopWidgetAudio();
     Updates.reloadAsync().catch(() => setOpen(true));
   };
 

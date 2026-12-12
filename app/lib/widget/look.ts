@@ -1,4 +1,4 @@
-import { DIMENSION_IDS, type WidgetDimension, type WidgetTab } from './model';
+import type { WidgetDimension, WidgetTab } from './model';
 
 /**
  * Widget "Hoje" — colours and drawings.
@@ -159,6 +159,21 @@ export function playMark(p: WidgetPalette): string {
   );
 }
 
+/** The same disc with the two bars: this one is playing here. */
+export function pauseMark(p: WidgetPalette): string {
+  return svg(disc(12, 12, 11, p.violet) + stroked('M9.5 8 v8 M14.5 8 v8', p.bgTo, 2.6));
+}
+
+/** Asked to play, no sound yet. (Nothing moves in a widget: three dots.) */
+export function waitMark(p: WidgetPalette): string {
+  return svg(disc(12, 12, 11, p.violetSoft) + disc(7.5, 12, 1.6, p.violet) + disc(12, 12, 1.6, p.violet) + disc(16.5, 12, 1.6, p.violet));
+}
+
+/** The small hexagon of the 6 / 12 pill. */
+export function grainMark(color: Hex): string {
+  return svg(stroked('M12 3.5 L19.4 7.75 V16.25 L12 20.5 L4.6 16.25 V7.75 Z', color, 2.2));
+}
+
 export function coinMark(p: WidgetPalette): string {
   return svg(disc(12, 12, 10, p.coin) + ring(12, 12, 6.2, p.coinInk, 1.6));
 }
@@ -196,44 +211,61 @@ export function progressRing(done: number, total: number, p: WidgetPalette): str
 }
 
 /**
- * "Praticada" as a hexagon: six axes (the dimensions, the first one on top,
- * clockwise — the same geometry as the app's HexRadar), three guide rings,
- * the practised shape, and a dot in each dimension's colour at the rim.
+ * "Praticada" as a radar: one axis per value (6 dimensions, or the 12 subs),
+ * the first one on top, clockwise — the same geometry as the app's HexRadar —
+ * with three guide rings, the practised shape, and a dot in each axis's
+ * colour at the rim. With 12, a sub takes its dimension's colour and the two
+ * of a dimension are joined at the rim: the chart reads as six pairs.
  */
-export function hexChart(ratios: number[], p: WidgetPalette): string {
+export function radarChart(ratios: number[], colors: Hex[], p: WidgetPalette): string {
   const box = 200;
   const c = box / 2;
   const R = 74;
-  const n = DIMENSION_IDS.length;
+  const n = ratios.length;
+  const fine = n > 6;
   const at = (i: number, radius: number) => {
     const angle = (i / n) * 2 * Math.PI - Math.PI / 2;
     return [c + radius * Math.cos(angle), c + radius * Math.sin(angle)] as const;
   };
+  const xy = (i: number, radius: number) => at(i, radius).map((v) => v.toFixed(1));
   const points = (radiusOf: (i: number) => number) =>
-    DIMENSION_IDS.map((_, i) => at(i, radiusOf(i)).map((v) => v.toFixed(1)).join(',')).join(' ');
+    ratios.map((_, i) => xy(i, radiusOf(i)).join(',')).join(' ');
+  const clamp = (v: number) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0);
 
   const line = paint(p.line);
   const mid = paint(p.mid);
   const hi = paint(p.hi);
+  const spoke = fine ? 1.2 : 1.5;
   let body = '';
   for (const step of [0.34, 0.67, 1]) {
     body += `<polygon points="${points(() => R * step)}" fill="none" stroke="${line.rgb}" stroke-opacity="${line.opacity}" stroke-width="1.5"/>`;
   }
-  DIMENSION_IDS.forEach((_, i) => {
-    const [x, y] = at(i, R);
-    body += `<line x1="${c}" y1="${c}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="${line.rgb}" stroke-opacity="${line.opacity}" stroke-width="1.5"/>`;
+  ratios.forEach((_, i) => {
+    const [x, y] = xy(i, R);
+    body += `<line x1="${c}" y1="${c}" x2="${x}" y2="${y}" stroke="${line.rgb}" stroke-opacity="${line.opacity}" stroke-width="${spoke}"/>`;
   });
   if (ratios.some((v) => v > 0)) {
-    const clamp = (v: number) => Math.min(1, Math.max(0, v));
-    body += `<polygon points="${points((i) => R * clamp(ratios[i] ?? 0))}" fill="${hi.rgb}" fill-opacity="0.16" stroke="${mid.rgb}" stroke-opacity="${mid.opacity}" stroke-width="2.5" stroke-linejoin="round"/>`;
-    DIMENSION_IDS.forEach((id, i) => {
-      const [x, y] = at(i, R * clamp(ratios[i] ?? 0));
-      body += disc(Number(x.toFixed(1)), Number(y.toFixed(1)), 5, p.dimension[id]);
+    body += `<polygon points="${points((i) => R * clamp(ratios[i]))}" fill="${hi.rgb}" fill-opacity="0.16" stroke="${mid.rgb}" stroke-opacity="${mid.opacity}" stroke-width="2.5" stroke-linejoin="round"/>`;
+    ratios.forEach((ratio, i) => {
+      // Only where something was practised, like the app: the axes at zero
+      // would pile their dots up on the centre.
+      if (!(ratio > 0)) return;
+      const [x, y] = xy(i, R * clamp(ratio));
+      body += disc(Number(x), Number(y), fine ? 4 : 5, colors[i] ?? p.mid);
     });
   }
-  DIMENSION_IDS.forEach((id, i) => {
-    const [x, y] = at(i, R + 16);
-    body += disc(Number(x.toFixed(1)), Number(y.toFixed(1)), 7, p.dimension[id]);
+  const rim = R + 16;
+  if (fine) {
+    // The two subs of a dimension, joined along the rim.
+    for (let i = 0; i + 1 < n; i += 2) {
+      const [x1, y1] = xy(i, rim);
+      const [x2, y2] = xy(i + 1, rim);
+      body += stroked(`M${x1} ${y1} A${rim} ${rim} 0 0 1 ${x2} ${y2}`, colors[i] ?? p.mid, 3.5);
+    }
+  }
+  ratios.forEach((_, i) => {
+    const [x, y] = xy(i, rim);
+    body += disc(Number(x), Number(y), fine ? 5.5 : 7, colors[i] ?? p.mid);
   });
   return svg(body, box);
 }

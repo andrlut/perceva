@@ -1,5 +1,7 @@
 import { Platform, TurboModuleRegistry } from 'react-native';
 
+import { WIDGET_ACTION } from './model';
+
 /**
  * Widget "Hoje" (Android) — the GATE. Everything else in lib/widget is only
  * ever `require`d from here.
@@ -17,6 +19,7 @@ import { Platform, TurboModuleRegistry } from 'react-native';
 export const TODAY_WIDGET = 'Today';
 
 type Runtime = typeof import('./runtime');
+type Audio = typeof import('./audio');
 
 let available: boolean | undefined;
 let runtime: Runtime | null | undefined;
@@ -65,7 +68,20 @@ export function registerTodayWidget(): void {
     const lib = require('react-native-android-widget') as typeof import('react-native-android-widget');
     lib.registerWidgetTaskHandler(async (props) => {
       try {
-        await loadRuntime()?.widgetTaskHandler(props);
+        // A tap that asks for audio: the phone only lets the media service
+        // start within a few seconds of the touch, and on a cold start most
+        // of those are already gone. So the player is asked first, before
+        // the rest of the widget's code is even loaded (see ./audio).
+        let listened: ReturnType<Audio['listenTap']> | undefined;
+        if (props.widgetAction === 'WIDGET_CLICK' && props.clickAction === WIDGET_ACTION.listen) {
+          try {
+            // eslint-disable-next-line @typescript-eslint/no-require-imports
+            listened = (require('./audio') as Audio).listenTap(props.clickActionData);
+          } catch {
+            listened = 'failed';
+          }
+        }
+        await loadRuntime()?.widgetTaskHandler(props, listened);
       } catch {
         // The task must always end: a rejection would leave the system
         // waiting for its 30-second limit with the widget frozen.

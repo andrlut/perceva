@@ -129,6 +129,13 @@ export type AppEventName =
    * widget. `widget_measure`: one step of a measured practice was logged
    * (`completed` = it reached the day's target). `widget_redeem` /
    * `widget_undo_redeem`: a reward was redeemed / taken back there.
+   * `widget_grain`: Perfil's hexagon was flipped (`grain` = dims | subs).
+   * `widget_listen`: a material was asked to play from the widget
+   * (`outcome` = playing | slow | paused | gone | failed | blocked;
+   * `blocked` = the phone did not allow the audio from the home screen).
+   * `widget_tap`: timing of one tap, for tuning — `action`, `js_age_ms`
+   * (how long the JS had been up: small = started for this tap),
+   * `first_draw_ms`, `total_ms`, `draws`.
    */
   | 'widget_installed'
   | 'widget_tab'
@@ -136,6 +143,9 @@ export type AppEventName =
   | 'widget_measure'
   | 'widget_redeem'
   | 'widget_undo_redeem'
+  | 'widget_grain'
+  | 'widget_listen'
+  | 'widget_tap'
   /**
    * The Widget sheet of the Módulos tab: "Adicionar à tela inicial" asked the
    * launcher to pin the widget. `accepted` = the launcher took the request

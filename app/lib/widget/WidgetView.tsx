@@ -15,17 +15,22 @@ import {
   chevron,
   closeMark,
   coinMark,
-  hexChart,
+  grainMark,
+  pauseMark,
   playMark,
   plusMark,
   progressRing,
+  radarChart,
   tabIcon,
   undoMark,
+  waitMark,
   type Hex,
   type WidgetPalette,
 } from './look';
 import {
   DIMENSION_IDS,
+  SUB_DIMENSION,
+  SUB_IDS,
   WIDGET_ACTION,
   WIDGET_LINK,
   WIDGET_TABS,
@@ -38,6 +43,8 @@ import {
   type ProfileData,
   type RewardRow,
   type RewardsData,
+  type WidgetAudio,
+  type WidgetGrain,
   type WidgetTab,
   type WidgetUi,
 } from './model';
@@ -57,6 +64,12 @@ const GAP = 6;
 const HEADER = 34;
 const TABS = 44;
 const NOTICE = 20;
+/** The bar of the audio playing from the widget, above the tabs. */
+const STRIP = 38;
+/** Perfil's 6 / 12 pill: the width it takes beside the XP figure, and the
+ *  height of its own line when it goes under the figures. */
+const PILL_WIDTH = 56;
+const PILL_ROW = 34;
 const MIN_BODY = 40;
 /** A list card at the phone's normal font size; a list item is the card
  *  plus GAP under it. */
@@ -79,6 +92,14 @@ export interface WidgetViewProps {
    *  cards follows it, so the room kept for that text has to as well. */
   fontScale: number;
   now: Date;
+  /** What the widget's own player is doing, if anything. */
+  audio: WidgetAudio | null;
+  /** Aprender's rows play here (false: they open the app, as they did
+   *  before the widget could play — and as they do again for a while after
+   *  the phone refused it). */
+  listenHere: boolean;
+  /** Perfil: 6 or 12 points. */
+  grain: WidgetGrain;
 }
 
 interface Ctx {
@@ -93,6 +114,9 @@ interface Ctx {
   card: number;
   /** What a height reserved for scaled text is multiplied by (>= 1). */
   textScale: number;
+  audio: WidgetAudio | null;
+  listenHere: boolean;
+  grain: WidgetGrain;
 }
 
 type Click = { clickAction: string; clickActionData?: Record<string, string | number | boolean> };
@@ -101,7 +125,19 @@ const openApp: Click = { clickAction: 'OPEN_APP' };
 const refresh: Click = { clickAction: WIDGET_ACTION.refresh };
 const openUri = (uri: string): Click => ({ clickAction: 'OPEN_URI', clickActionData: { uri } });
 
-export function WidgetView({ page, ui, language, palette: p, width, height, fontScale, now }: WidgetViewProps) {
+export function WidgetView({
+  page,
+  ui,
+  language,
+  palette: p,
+  width,
+  height,
+  fontScale,
+  now,
+  audio,
+  listenHere,
+  grain,
+}: WidgetViewProps) {
   const t: Ctx['t'] = (key, options) => translate(`widget.${key}`, { ...options, locale: language });
   const textScale = Math.max(1, Number.isFinite(fontScale) ? fontScale : 1);
 
@@ -117,11 +153,15 @@ export function WidgetView({ page, ui, language, palette: p, width, height, font
   // room there is: one whole card always shows.
   const card = Math.min(Math.round(CARD * Math.min(1.5, textScale)), Math.max(CARD, room));
   const wantsNotice = ui.notice != null;
-  // "Fits" = one whole list card is still there under it.
-  const header = height >= 150 && room - (HEADER + GAP) - (wantsNotice ? NOTICE : 0) >= card;
-  const notice = wantsNotice && room - (header ? HEADER + GAP : 0) - NOTICE >= card;
-  const bodyHeight = Math.max(MIN_BODY, room - (header ? HEADER + GAP : 0) - (notice ? NOTICE : 0));
-  const ctx: Ctx = { p, language, t, ui, width, bodyHeight, card, textScale };
+  // "Fits" = one whole list card is still there under it. The bar of the
+  // audio comes first: it is the only way to pause from a page that does not
+  // list the material (the smallest widget has the row itself, in Aprender).
+  const strip = audio != null && room - (STRIP + GAP) >= card;
+  const left = room - (strip ? STRIP + GAP : 0);
+  const header = height >= 150 && left - (HEADER + GAP) - (wantsNotice ? NOTICE : 0) >= card;
+  const notice = wantsNotice && left - (header ? HEADER + GAP : 0) - NOTICE >= card;
+  const bodyHeight = Math.max(MIN_BODY, left - (header ? HEADER + GAP : 0) - (notice ? NOTICE : 0));
+  const ctx: Ctx = { p, language, t, ui, width, bodyHeight, card, textScale, audio, listenHere, grain };
 
   return (
     <FlexWidget
@@ -151,6 +191,7 @@ export function WidgetView({ page, ui, language, palette: p, width, height, font
       <FlexWidget style={{ width: 'match_parent', height: bodyHeight, marginTop: header ? GAP : 0 }}>
         <Body ctx={ctx} page={page} />
       </FlexWidget>
+      {strip && audio ? <NowPlaying ctx={ctx} audio={audio} /> : null}
       <TabBar ctx={ctx} active={page.tab} />
     </FlexWidget>
   );
@@ -356,7 +397,9 @@ function Bar({ fraction, color, track }: { fraction: number; color: Hex; track: 
 }
 
 /** The frame every list row shares: a card with room under it. The tap
- *  belongs to the whole item (`click`); `right` may carry its own. */
+ *  belongs to the card (`click`); `right` may carry its own. On the card and
+ *  not on the list item around it: that is the form the system answers with
+ *  its own ripple the moment the finger lands, before any of this code runs. */
 function RowCard({
   ctx,
   click,
@@ -379,8 +422,9 @@ function RowCard({
   return (
     <FlexWidget
       style={{ width: 'match_parent', height: ctx.card + GAP, paddingBottom: GAP }}
-      accessibilityLabel={label}
-      {...click}
+      // A row that cannot be tapped is named here: the library only keeps
+      // the name of an inner view when that view has a tap.
+      accessibilityLabel={click ? undefined : label}
     >
       <FlexWidget
         style={{
@@ -393,6 +437,8 @@ function RowCard({
           backgroundColor: background,
           ...(border ? { borderWidth: 1, borderColor: border } : {}),
         }}
+        accessibilityLabel={label}
+        {...click}
       >
         {left}
         <FlexWidget
@@ -629,14 +675,51 @@ function RewardItem({ ctx, row, coins }: { ctx: Ctx; row: RewardRow; coins: numb
 function ProfileCard({ ctx, data }: { ctx: Ctx; data: ProfileData }) {
   const { p, t, language, width, bodyHeight, textScale } = ctx;
   const inner = bodyHeight - 16;
-  // The hexagon shrinks with the card; the lines beside it are dropped, from
+  // The chart shrinks with the card; the lines beside it are dropped, from
   // the least important up, when the height cannot hold them (heights are
   // for normal-size text, so they grow with the phone's font size).
   const hex = Math.round(Math.max(20, Math.min(inner, (width - PAD * 2) * 0.46, 176)));
-  const fits = (height: number) => inner >= height * textScale;
-  const roomy = fits(30);
+  const roomy = inner >= 30 * textScale;
+
+  // The 6 / 12 pill, like the one on the app's hexagons: it shows the count
+  // on screen now, and a tap flips it. Its own tap area, on top of the
+  // card's (which opens the app). Beside the XP figure when both fit the
+  // column's width; on a line of its own under the figures when they do not
+  // (a narrow widget with a tall chart) — the headline number is never the
+  // one that gets cut.
+  const pill = data.xp30 > 0 && Array.isArray(data.subRatios);
+  const xpText = `${formatNumber(data.xp30, language)} XP`;
+  const column = width - PAD * 2 - 16 - hex - 8;
+  const textWidth = (size: number) => xpText.length * size * 0.56 * textScale;
+  const lineOf = (size: number) => Math.round(size * 1.35 * textScale);
+  let xpSize = roomy ? 20 : 15;
+  let pillAt: 'beside' | 'below' | null = pill ? 'beside' : null;
+  if (pill && textWidth(xpSize) > column - PILL_WIDTH) {
+    if (textWidth(15) <= column - PILL_WIDTH) xpSize = 15;
+    else if (inner >= lineOf(xpSize) + PILL_ROW) pillAt = 'below';
+    else xpSize = 15;
+  }
+  // With the column to itself, the figure still has to fit it.
+  if (pillAt !== 'beside' && textWidth(xpSize) > column) xpSize = 15;
+  // What the pill adds to the height of the lines.
+  const extra = pillAt === 'below' ? PILL_ROW : pillAt === 'beside' ? Math.max(0, 24 - lineOf(xpSize)) : 0;
+  const fits = (height: number) => inner >= height * textScale + extra;
   const showTrend = fits(46);
-  const showCaption = fits(60);
+
+  // 12 points only when the saved copy carries them (one saved by an older
+  // version of the widget does not: it draws 6 until the next read).
+  const subs = ctx.grain === 'subs' && data.subRatios?.length === SUB_IDS.length ? data.subRatios : null;
+  const chart = subs
+    ? radarChart(
+        subs,
+        SUB_IDS.map((id) => p.dimension[SUB_DIMENSION[id]]),
+        p,
+      )
+    : radarChart(
+        data.ratios,
+        DIMENSION_IDS.map((id) => p.dimension[id]),
+        p,
+      );
 
   // Nothing practised in the window: the card says how to start, and a
   // "-100%" beside it would only be noise.
@@ -650,8 +733,48 @@ function ProfileCard({ ctx, data }: { ctx: Ctx; data: ProfileData }) {
     trend = { text: t('profile.trendNew'), color: p.xp };
   }
 
-  const legend = fits(124);
+  // The names: with 12 points, one line per dimension naming its two subs
+  // (in the order of their dots) when the height holds six lines; otherwise
+  // the six dimensions, two per line, whose colours the dots carry anyway.
+  const subLegend = subs != null && fits(176);
+  const dimLegend = !subLegend && fits(124);
+  const showCaption = !subLegend && fits(60);
   const pairs = [0, 2, 4].map((i) => [DIMENSION_IDS[i], DIMENSION_IDS[i + 1]] as const);
+  const subName = (id: (typeof SUB_IDS)[number]) =>
+    id === 'circle' ? t('profile.circleShort') : translate(`subs.${id}.label`, { locale: language });
+  const legendText = { fontSize: 10, fontWeight: '600', color: p.mid, marginLeft: 4 } as const;
+
+  // Beside the figure, the pill's tap area is as tall as the height left
+  // over allows (up to 40): the lines chosen above need at most `need`.
+  const need = subLegend ? 176 : dimLegend ? 124 : showCaption ? 60 : showTrend ? 46 : roomy ? 30 : 20;
+  const spare = Math.max(0, Math.floor(inner - need * textScale - extra));
+  const pillHeight = Math.min(40, Math.max(24, lineOf(xpSize)) + spare);
+  const pillView = (height: number, padLeft: number, padRight: number) => (
+    <FlexWidget
+      style={{ height, paddingLeft: padLeft, paddingRight: padRight, alignItems: 'center', justifyContent: 'center' }}
+      accessibilityLabel={translate(subs ? 'hex.showDims' : 'hex.showSubs', { locale: language })}
+      clickAction={WIDGET_ACTION.grain}
+    >
+      <FlexWidget
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          height: 24,
+          borderRadius: 12,
+          paddingHorizontal: 8,
+          backgroundColor: p.violetSoft,
+        }}
+      >
+        <SvgWidget svg={grainMark(p.violet)} style={{ width: 13, height: 13, marginRight: 4 }} />
+        <TextWidget
+          text={subs ? '12' : '6'}
+          maxLines={1}
+          allowFontScaling={false}
+          style={{ fontSize: 12, fontWeight: '800', color: p.violet }}
+        />
+      </FlexWidget>
+    </FlexWidget>
+  );
 
   return (
     <FlexWidget
@@ -667,18 +790,25 @@ function ProfileCard({ ctx, data }: { ctx: Ctx; data: ProfileData }) {
       accessibilityLabel={t('title.profile')}
       {...openUri(WIDGET_LINK.profile)}
     >
-      <SvgWidget svg={hexChart(data.ratios, p)} style={{ width: hex, height: hex }} />
+      <SvgWidget svg={chart} style={{ width: hex, height: hex }} />
       <FlexWidget style={{ flex: 1, height: inner, flexDirection: 'column', justifyContent: 'center', paddingLeft: 8 }}>
         {data.xp30 > 0 ? (
-          <TextWidget
-            text={`${formatNumber(data.xp30, language)} XP`}
-            maxLines={1}
-            style={{ fontSize: roomy ? 20 : 15, fontWeight: '800', color: p.hi }}
-          />
+          <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', width: 'match_parent' }}>
+            {/* Takes what the pill leaves, and cuts its own text to fit. */}
+            <FlexWidget style={{ flex: 1, width: 0, flexDirection: 'column', justifyContent: 'center' }}>
+              <TextWidget
+                text={xpText}
+                maxLines={1}
+                truncate="END"
+                style={{ fontSize: xpSize, fontWeight: '800', color: p.hi }}
+              />
+            </FlexWidget>
+            {pillAt === 'beside' ? pillView(pillHeight, 6, 0) : null}
+          </FlexWidget>
         ) : (
           <TextWidget
             text={t('profile.empty')}
-            maxLines={Math.max(1, Math.min(4, Math.floor((inner - (legend ? 54 * textScale : 0)) / (17 * textScale))))}
+            maxLines={Math.max(1, Math.min(4, Math.floor((inner - (dimLegend ? 54 * textScale : 0)) / (17 * textScale))))}
             truncate="END"
             style={{ fontSize: 12, fontWeight: '600', color: p.mid }}
           />
@@ -692,7 +822,30 @@ function ProfileCard({ ctx, data }: { ctx: Ctx; data: ProfileData }) {
             style={{ fontSize: 10, fontWeight: '600', color: p.mid }}
           />
         ) : null}
-        {legend
+        {pillAt === 'below' ? (
+          <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', width: 'match_parent', height: PILL_ROW }}>
+            {pillView(PILL_ROW, 0, 12)}
+          </FlexWidget>
+        ) : null}
+        {subLegend
+          ? DIMENSION_IDS.map((id, d) => (
+              <FlexWidget
+                key={id}
+                style={{ flexDirection: 'row', alignItems: 'center', width: 'match_parent', marginTop: d === 0 ? 8 : 3 }}
+              >
+                <FlexWidget style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: p.dimension[id] }} />
+                <FlexWidget style={{ flex: 1, width: 0, flexDirection: 'column' }}>
+                  <TextWidget
+                    text={`${subName(SUB_IDS[2 * d])} · ${subName(SUB_IDS[2 * d + 1])}`}
+                    maxLines={1}
+                    truncate="END"
+                    style={legendText}
+                  />
+                </FlexWidget>
+              </FlexWidget>
+            ))
+          : null}
+        {dimLegend
           ? pairs.map(([a, b], i) => (
               <FlexWidget key={a} style={{ flexDirection: 'row', width: 'match_parent', marginTop: i === 0 ? 8 : 3 }}>
                 {[a, b].map((id) => (
@@ -703,7 +856,7 @@ function ProfileCard({ ctx, data }: { ctx: Ctx; data: ProfileData }) {
                       text={translate(`dimensions.${id}.label`, { locale: language })}
                       maxLines={1}
                       truncate="END"
-                      style={{ fontSize: 10, fontWeight: '600', color: p.mid, marginLeft: 4 }}
+                      style={legendText}
                     />
                   </FlexWidget>
                 ))}
@@ -717,11 +870,25 @@ function ProfileCard({ ctx, data }: { ctx: Ctx; data: ProfileData }) {
 
 // ---------------------------------------------------------------- Aprender
 
+/** What the widget's player is doing, in words. */
+function audioLine(ctx: Ctx, audio: WidgetAudio): string {
+  return ctx.t(audio.phase === 'loading' ? 'learn.loadingAudio' : audio.phase === 'playing' ? 'learn.playing' : 'learn.paused');
+}
+
+function audioMark(ctx: Ctx, phase: WidgetAudio['phase'] | null): string {
+  return phase === 'playing' ? pauseMark(ctx.p) : phase === 'loading' ? waitMark(ctx.p) : playMark(ctx.p);
+}
+
+function listenClick(slug: string, path: string, title: string): Click {
+  return { clickAction: WIDGET_ACTION.listen, clickActionData: { slug, path, title } };
+}
+
 function LearnList({ ctx, data }: { ctx: Ctx; data: LearnData }) {
-  const { p, t, language } = ctx;
+  const { p, t, language, audio } = ctx;
   return (
     <ListWidget style={{ width: 'match_parent', height: ctx.bodyHeight }}>
       {data.rows.map((row) => {
+        const here = audio != null && audio.slug === row.slug ? audio : null;
         const details = [
           row.minutes != null ? t('learn.minutes', { minutes: row.minutes }) : null,
           row.sponsor
@@ -731,16 +898,27 @@ function LearnList({ ctx, data }: { ctx: Ctx; data: LearnData }) {
               : null,
           row.otherLanguage,
         ].filter(Boolean);
+        // The card plays the audio right here (and pauses it); the arrow
+        // opens the material in the app, to read. Where the widget cannot
+        // play (a row saved without its file, or the phone refused it a
+        // while ago), the card opens the app already playing instead.
+        const click = here
+          ? listenClick(here.slug, here.path, here.title)
+          : ctx.listenHere && row.audioPath
+            ? listenClick(row.slug, row.audioPath, row.title)
+            : openUri(WIDGET_LINK.material(row.slug, true));
         return (
           <RowCard
-      ctx={ctx}
+            ctx={ctx}
             key={row.slug}
-            // The row opens the material already playing; the arrow opens it
-            // to read, without the audio.
-            click={openUri(WIDGET_LINK.material(row.slug, true))}
-            label={t('learn.listenLabel', { title: row.title })}
-            background={row.read ? p.rowMuted : p.row}
-            left={<SvgWidget svg={playMark(p)} style={{ width: 28, height: 28 }} />}
+            click={click}
+            label={
+              here
+                ? `${row.title}. ${audioLine(ctx, here)}`
+                : t('learn.listenLabel', { title: row.title })
+            }
+            background={here ? p.violetSoft : row.read ? p.rowMuted : p.row}
+            left={<SvgWidget svg={audioMark(ctx, here?.phase ?? null)} style={{ width: 28, height: 28 }} />}
             right={
               <Mark
                 ctx={ctx}
@@ -751,12 +929,83 @@ function LearnList({ ctx, data }: { ctx: Ctx; data: LearnData }) {
               />
             }
           >
-            <Title text={row.title} color={row.read ? p.mid : p.hi} />
-            <Sub text={details.join(' · ')} color={row.dimension && !row.sponsor ? p.dimension[row.dimension] : p.mid} />
+            <Title text={row.title} color={row.read && !here ? p.mid : p.hi} />
+            <Sub
+              text={here ? audioLine(ctx, here) : details.join(' · ')}
+              color={here ? p.violet : row.dimension && !row.sponsor ? p.dimension[row.dimension] : p.mid}
+            />
           </RowCard>
         );
       })}
+      {data.more ? (
+        <RowCard
+          ctx={ctx}
+          key="more"
+          click={openUri(WIDGET_LINK.learn)}
+          label={t('learn.more')}
+          background={p.rowMuted}
+          right={<Mark ctx={ctx} svg={chevron(p.mid)} size={18} />}
+        >
+          <Title text={t('learn.more')} color={p.mid} />
+        </RowCard>
+      ) : null}
     </ListWidget>
+  );
+}
+
+/**
+ * The audio playing from the widget, on every page: its title, what it is
+ * doing, a tap to pause or go on, and the ✕ that ends it. Outside the lists
+ * on purpose: every drawing sends a list back to its top, and the row that
+ * is playing may be far below.
+ */
+function NowPlaying({ ctx, audio }: { ctx: Ctx; audio: WidgetAudio }) {
+  const { p, t } = ctx;
+  const line = audioLine(ctx, audio);
+  return (
+    <FlexWidget
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        width: 'match_parent',
+        height: STRIP,
+        marginTop: GAP,
+        borderRadius: 13,
+        backgroundColor: p.violetSoft,
+      }}
+    >
+      <FlexWidget
+        style={{ flex: 1, width: 0, height: STRIP, flexDirection: 'row', alignItems: 'center', paddingLeft: 8 }}
+        accessibilityLabel={`${audio.title}. ${line}`}
+        {...listenClick(audio.slug, audio.path, audio.title)}
+      >
+        <SvgWidget svg={audioMark(ctx, audio.phase)} style={{ width: 24, height: 24 }} />
+        <FlexWidget style={{ flex: 1, width: 0, height: STRIP, flexDirection: 'column', justifyContent: 'center', paddingLeft: 8 }}>
+          <TextWidget
+            text={audio.title}
+            maxLines={1}
+            truncate="END"
+            // A bar of fixed height, like the header and the tabs.
+            allowFontScaling={false}
+            style={{ fontSize: 12, fontWeight: '700', color: p.hi }}
+          />
+          <TextWidget
+            text={line}
+            maxLines={1}
+            truncate="END"
+            allowFontScaling={false}
+            style={{ fontSize: 10, fontWeight: '700', color: p.violet }}
+          />
+        </FlexWidget>
+      </FlexWidget>
+      <FlexWidget
+        style={{ width: 44, height: STRIP, alignItems: 'center', justifyContent: 'center' }}
+        accessibilityLabel={t('learn.stop')}
+        clickAction={WIDGET_ACTION.listenStop}
+      >
+        <SvgWidget svg={closeMark(p.mid)} style={{ width: 18, height: 18 }} />
+      </FlexWidget>
+    </FlexWidget>
   );
 }
 

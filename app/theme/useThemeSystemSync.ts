@@ -3,6 +3,7 @@ import * as Updates from 'expo-updates';
 import { useEffect } from 'react';
 import { Appearance, DevSettings, Platform } from 'react-native';
 
+import { stopWidgetAudio } from '@/lib/audioSolo';
 import { useSettingsStore } from '@/lib/settings';
 
 import { ACTIVE_THEME, resolveThemePref } from './activeTheme';
@@ -47,6 +48,8 @@ export function useAndroidNavBarTheme(): void {
  */
 export function reloadForTheme(): void {
   setTimeout(() => {
+    // The Android widget's own player would outlive the JS that holds it.
+    stopWidgetAudio();
     if (Updates.isEnabled) {
       Updates.reloadAsync().catch(() => {});
     } else if (__DEV__) {

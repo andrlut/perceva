@@ -73,7 +73,8 @@ export function TodayWidgetSync() {
         if (again && alive) refreshLate();
       });
     };
-    // Also on mount and when the account, language or theme changes.
+    // Also on mount and when the account, the language, the theme or what
+    // the hexagons open on changes.
     schedule();
     // A fetch that brought back the same data (every refetch on focus or on
     // a screen mounting does) is not a change: React Query keeps the very
@@ -94,7 +95,7 @@ export function TodayWidgetSync() {
       unsubscribe();
       clearTimeout(timer);
     };
-  }, [enabled, queryClient, userId, settings.language, settings.theme]);
+  }, [enabled, queryClient, userId, settings.language, settings.theme, settings.hexGrain]);
 
   useEffect(() => {
     if (!enabled) return;

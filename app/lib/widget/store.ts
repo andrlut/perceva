@@ -9,7 +9,7 @@ import {
   type UnlockFeature,
 } from '@/lib/unlock/constants';
 
-import type { PageData, WidgetTab, WidgetUi } from './model';
+import { baseUi, type PageData, type WidgetGrain, type WidgetTab, type WidgetUi } from './model';
 
 /**
  * Widget "Hoje" — what the widget keeps between two events, and who is asking.
@@ -78,22 +78,39 @@ export interface WidgetPrefs {
   language: LanguageCode;
   /** The app's own theme choice; 'system' follows the phone. */
   theme: ThemeMode;
+  /** What the app's hexagons open on (Ajustes): 6 dimensions or 12 subs. */
+  hexGrain: WidgetGrain;
 }
 
-/** Language and theme from the stored settings; the device's language and
- *  the phone's theme on first run. */
-export async function widgetPrefs(): Promise<WidgetPrefs> {
+let lastPrefs: WidgetPrefs | null = null;
+
+/**
+ * Language, theme and hexagon grain from the stored settings; the device's
+ * language and the phone's theme on first run.
+ *
+ * `reuse`: answer with what the last read in this process found. For taps:
+ * the settings only change inside the app, whose own refresh reads them
+ * again (and so does every system event), and a tap should not wait in line
+ * for the storage behind a drawing that is still being made.
+ */
+export async function widgetPrefs(reuse: boolean = false): Promise<WidgetPrefs> {
+  if (reuse && lastPrefs) return lastPrefs;
   let language: LanguageCode | null = null;
   let theme: ThemeMode = 'system';
+  let hexGrain: WidgetGrain = 'dims';
   try {
     const raw = await AsyncStorage.getItem(SETTINGS_STORAGE_KEY);
-    const stored = raw ? (JSON.parse(raw) as { language?: unknown; theme?: unknown }) : null;
+    const stored = raw
+      ? (JSON.parse(raw) as { language?: unknown; theme?: unknown; hexGrain?: unknown })
+      : null;
     if (stored?.language === 'pt' || stored?.language === 'en') language = stored.language;
     if (stored?.theme === 'light' || stored?.theme === 'dark') theme = stored.theme;
+    if (stored?.hexGrain === 'subs') hexGrain = 'subs';
   } catch {
     // Unreadable settings → the device's language, the phone's theme.
   }
-  return { language: language ?? detectDeviceLanguage(), theme };
+  lastPrefs = { language: language ?? detectDeviceLanguage(), theme, hexGrain };
+  return lastPrefs;
 }
 
 // ---------------------------------------------------------------- session
@@ -140,6 +157,9 @@ export async function isUnlocked(userId: string, features: UnlockFeature[]): Pro
 interface CacheEntry<T> {
   userId: string;
   dateKey: string;
+  /** When this copy was read from the server (ms). Missing on a copy saved
+   *  by an older version: treated as old. */
+  savedAt?: number;
   data: T;
   /** A write from here got no answer: this copy may be behind the server.
    *  Still good to LOOK at (drawn as stale); no tap may write from it until
@@ -155,6 +175,9 @@ interface Persisted {
    *  still owed. Found set when the process starts = the last one died in
    *  the middle: what is saved may be a guess (see hydrate). */
   pending?: boolean;
+  /** The phone refused to start the audio from the home screen: how many
+   *  times in a row, and until when the rows open the app instead. */
+  listenBlocked?: { count: number; until: number };
 }
 
 const STORE_KEY = 'perceva.widget.v2';
@@ -172,6 +195,7 @@ async function hydrate(): Promise<Persisted> {
     const parsed = raw ? (JSON.parse(raw) as Partial<Persisted>) : null;
     if (parsed && typeof parsed === 'object') {
       loaded = { ui: parsed.ui ?? {}, pages: parsed.pages ?? {} };
+      if (parsed.listenBlocked) loaded.listenBlocked = parsed.listenBlocked;
       if (parsed.pending) {
         // The previous process died between drawing a change and hearing
         // back: a practice saved as done, a balance already debited, a
@@ -179,7 +203,7 @@ async function hydrate(): Promise<Persisted> {
         // a tap can change, so the first event reads the truth.
         delete loaded.pages.practices;
         delete loaded.pages.rewards;
-        for (const id of Object.keys(loaded.ui)) loaded.ui[id] = { tab: loaded.ui[id].tab };
+        for (const id of Object.keys(loaded.ui)) loaded.ui[id] = baseUi(loaded.ui[id]);
         loaded.pending = false;
       }
     }
@@ -240,9 +264,10 @@ export function writeUi(store: Persisted, widgetId: number, ui: WidgetUi): void 
   saveWidgetStore();
 }
 
-/** Keep the page the widget is on; forget what was pending on it. */
+/** Keep the page the widget is on (and its hexagon's grain); forget what
+ *  was pending on it. */
 export function resetUi(store: Persisted, widgetId: number): void {
-  writeUi(store, widgetId, { tab: readUi(store, widgetId).tab });
+  writeUi(store, widgetId, baseUi(readUi(store, widgetId)));
 }
 
 export function dropUi(store: Persisted, widgetId: number): void {
@@ -253,8 +278,10 @@ export function dropUi(store: Persisted, widgetId: number): void {
 }
 
 /**
- * The saved copy of a page, when it still applies: same day, and the same
- * account whenever the account is known.
+ * The saved copy of a page, when it still applies: the same account whenever
+ * the account is known and, for Práticas, the same day (yesterday's list is
+ * simply wrong today; yesterday's rewards, hexagon and materials are only
+ * old, and are shown while the read that replaces them is on its way).
  */
 export function readPage<K extends WidgetTab>(
   store: Persisted,
@@ -263,7 +290,7 @@ export function readPage<K extends WidgetTab>(
   dateKey: string,
 ): PageData[K] | null {
   const entry = store.pages[tab] as CacheEntry<PageData[K]> | undefined;
-  if (!entry || entry.dateKey !== dateKey) return null;
+  if (!entry || (tab === 'practices' && entry.dateKey !== dateKey)) return null;
   if (who.kind === 'signedOut') return null;
   if (who.kind === 'user' && entry.userId !== who.userId) return null;
   return entry.data;
@@ -276,7 +303,26 @@ export function writePage<K extends WidgetTab>(
   dateKey: string,
   data: PageData[K],
 ): void {
-  (store.pages as Record<string, CacheEntry<unknown>>)[tab] = { userId, dateKey, data };
+  (store.pages as Record<string, CacheEntry<unknown>>)[tab] = { userId, dateKey, savedAt: Date.now(), data };
+  saveWidgetStore();
+}
+
+/** How long ago the saved copy of a page was read from the server, in ms
+ *  (Infinity with nothing saved, or a copy that does not say). */
+export function pageAge(store: Persisted, tab: WidgetTab): number {
+  const savedAt = store.pages[tab]?.savedAt;
+  if (typeof savedAt !== 'number') return Infinity;
+  const age = Date.now() - savedAt;
+  // Stamped "in the future" (the phone's clock was set back): old.
+  return age >= 0 ? age : Infinity;
+}
+
+/** The saved copy of a page stays (it is still the best thing to show at
+ *  once), but counts as old: the next look at it reads it again. */
+export function agePage(store: Persisted, tab: WidgetTab): void {
+  const entry = store.pages[tab];
+  if (!entry || entry.savedAt == null) return;
+  delete entry.savedAt;
   saveWidgetStore();
 }
 
@@ -294,17 +340,43 @@ export function isSuspect(store: Persisted, tab: WidgetTab): boolean {
 
 /** Another account is signed in now: its widget must not open on the
  *  previous account's pages, not even for the length of one read. */
-export function dropPagesOfOthers(store: Persisted, userId: string): void {
+/** Returns whether there was anything of another account to drop. */
+export function dropPagesOfOthers(store: Persisted, userId: string): boolean {
   const foreign = Object.values(store.pages).some((entry) => entry && entry.userId !== userId);
   if (foreign) dropAllPages(store);
+  return foreign;
 }
 
 /** Signed out: nothing of the previous account may stay on the home screen. */
 export function dropAllPages(store: Persisted): void {
   store.pages = {};
   for (const id of Object.keys(store.ui)) {
-    const { tab } = store.ui[id];
-    store.ui[id] = { tab };
+    store.ui[id] = baseUi(store.ui[id]);
   }
+  saveWidgetStore();
+}
+
+// ---------------------------------------------------------------- listening
+
+/** After the phone refuses the audio, the rows open the app for a while;
+ *  longer each time it refuses again with no success in between. */
+const LISTEN_BLOCK_MS = [60 * 60_000, 24 * 60 * 60_000, 7 * 24 * 60 * 60_000];
+
+/** Whether Aprender's rows should open the app instead of playing here. */
+export function listenBlocked(store: Persisted, now: number): boolean {
+  const blocked = store.listenBlocked;
+  // A clock set back must not keep the block for ever.
+  return blocked != null && now < blocked.until && blocked.until - now <= LISTEN_BLOCK_MS[2];
+}
+
+export function noteListenBlocked(store: Persisted, now: number): void {
+  const count = (store.listenBlocked?.count ?? 0) + 1;
+  store.listenBlocked = { count, until: now + LISTEN_BLOCK_MS[Math.min(count, LISTEN_BLOCK_MS.length) - 1] };
+  saveWidgetStore();
+}
+
+export function noteListenWorked(store: Persisted): void {
+  if (!store.listenBlocked) return;
+  delete store.listenBlocked;
   saveWidgetStore();
 }
