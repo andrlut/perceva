@@ -28,6 +28,7 @@ import {
   Muted,
   RewardRows,
   VideoSlot,
+  WEEK_VIDEO_SLOT_ENABLED,
   WeekCard,
   keyToDate,
 } from '@/components/weekSummary/WeekParts';
@@ -57,7 +58,8 @@ import { tokens } from '@/theme';
  * notification and by Eu › Dedicação.
  *
  * A simple card screen on purpose: the presentation waits for the 3D
- * character's style; its celebration video has a reserved spot on top.
+ * character's style; its celebration video has a reserved spot on top,
+ * hidden until the video exists (WEEK_VIDEO_SLOT_ENABLED).
  */
 export default function WeekScreen() {
   const router = useRouter();
@@ -151,7 +153,7 @@ export default function WeekScreen() {
             </View>
           ) : (
             <>
-              {s.week.complete && <VideoSlot />}
+              {WEEK_VIDEO_SLOT_ENABLED && s.week.complete && <VideoSlot />}
               <KpiRow s={s} />
               <WeekCard title={t('weekSummary.daysTitle')}>
                 <DaysStrip s={s} />

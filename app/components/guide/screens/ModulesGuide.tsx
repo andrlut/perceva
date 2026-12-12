@@ -18,7 +18,7 @@ import { useYearLetter } from '@/lib/api/yearLetter';
 import { screenGuidePrompt } from '@/lib/guide';
 import { useT } from '@/lib/i18n';
 import { LETTER_ENABLED, LETTER_YEAR, letterDoors } from '@/lib/letter';
-import type { ModuleKey } from '@/lib/modules';
+import { MODULE_REGISTRY, type ModuleKey } from '@/lib/modules';
 import { HUB_TOGETHER_CARD_ENABLED } from '@/lib/nav';
 import { useIsPremium } from '@/lib/premium';
 import { tokens } from '@/theme';
@@ -74,7 +74,8 @@ function useModulesGuideKeys(): readonly ItemKey[] {
     () =>
       MODULES_GUIDE_ITEMS.filter((k) =>
         k === 'turnOff'
-          ? isPremium
+          ? // free modules (Conectividades) switch off in Ajustes for anyone
+            isPremium || MODULE_REGISTRY.some((d) => !d.premium)
           : k === 'premium'
             ? !isPremium
             : k === 'together'

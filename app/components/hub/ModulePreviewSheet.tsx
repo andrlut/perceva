@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useT } from '@/lib/i18n';
-import type { ModuleKey } from '@/lib/modules';
+import { moduleTextKey, type ModuleKey } from '@/lib/modules';
 import { tokens } from '@/theme';
 
 import { HubTag } from './HubCard';
@@ -77,7 +77,7 @@ export function ModulePreviewSheet({
               </Pressable>
             </View>
 
-            <Text style={styles.body}>{t(`profile.modules.${shown}Desc`)}</Text>
+            <Text style={styles.body}>{t(moduleTextKey(shown, `profile.modules.${shown}Desc`))}</Text>
 
             <Pressable
               onPress={onSeePremium}

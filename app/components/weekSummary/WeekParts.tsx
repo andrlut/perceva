@@ -80,6 +80,14 @@ export function Muted({ children }: { children: React.ReactNode }) {
 
 // ─── The reserved spot for the character's celebration ──────────────────────
 
+/**
+ * The "Em breve" slot of the character's celebration, on top of a complete
+ * week. Off since 1.5.0 (App Review 2.1 reads a "coming soon" box as
+ * placeholder content): /week renders it only with this on. Turn it back on
+ * when the boneco's video is ready to fill it.
+ */
+export const WEEK_VIDEO_SLOT_ENABLED: boolean = false;
+
 /** Placeholder until the 3D character has a style: the video goes here. */
 export function VideoSlot() {
   const { t } = useT();

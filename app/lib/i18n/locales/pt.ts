@@ -418,6 +418,19 @@ const pt: Translations = {
         live: 'Desenhada em {{date}}',
         empty: 'Comece a desenhar',
       },
+      /** Módulo grátis: `screen` (Android) ou `sleep` quando conectado;
+       *  `connected` conectado sem número pra mostrar; `empty` = nada conectado.
+       *  `offIos`/`emptyIos`: iPhone sem o Tempo de Uso no binário (só saúde,
+       *  ver screenTimeShownHere em lib/connect/screenTimeIOS). */
+      conectividades: {
+        off: 'Saúde e tempo de tela · grátis',
+        offIos: 'Sono, exercício e passos · grátis',
+        screen: 'Hoje: {{time}} de tela',
+        sleep: 'Sono: {{time}}',
+        connected: 'Conectado · toque pra ver',
+        empty: 'Conecte saúde ou tempo de tela',
+        emptyIos: 'Conecte o app Saúde',
+      },
     },
     /** O aviso flutuante depois de ligar um módulo pelo cartão. */
     toast: {
@@ -453,8 +466,8 @@ const pt: Translations = {
       items: {
         modules: {
           title: 'Seus módulos',
-          body: 'Cada cartão é um módulo. No Premium, o toque liga o desligado na hora e abre a tela do ligado.',
-          ai: 'São cinco: Missões, Metas, Minha Semana, Habilidades e A vida que eu quero. A etiqueta do canto diz o estado: "ligado" em verde, "ligar" em dourado ou "Premium" na conta grátis, onde o toque mostra o que o módulo faz. Ligado, a linha mostra um número vivo: missões ativas, metas em andamento, as grandes da semana feitas, habilidades com recorde ou o dia em que a vida foi desenhada. Logo depois de ligar, um aviso aparece embaixo por alguns segundos com Desfazer. Puxar a tela pra baixo atualiza os números.',
+          body: 'Cada cartão é um módulo. O toque liga o desligado na hora e abre a tela do ligado.',
+          ai: 'São seis: Missões, Metas, Minha Semana, Habilidades, A vida que eu quero e Conectividades. Os cinco primeiros são do Premium; Conectividades é grátis pra todo mundo. A etiqueta do canto diz o estado: "ligado" em verde, "ligar" em dourado ou "Premium" na conta grátis, onde o toque mostra o que o módulo faz. Ligado, a linha mostra um número vivo: missões ativas, metas em andamento, as grandes da semana feitas, habilidades com recorde, o dia em que a vida foi desenhada ou o tempo de tela de hoje (ou o sono da última noite). Logo depois de ligar, um aviso aparece embaixo por alguns segundos com Desfazer. Puxar a tela pra baixo atualiza os números.',
         },
         spotlight: {
           title: 'Em cartaz',
@@ -488,8 +501,8 @@ const pt: Translations = {
         },
         premium: {
           title: 'Premium',
-          body: 'Os módulos fazem parte do Premium. Na conta grátis, o toque mostra o que o módulo faz.',
-          ai: 'A folha traz o nome do módulo, a descrição e o botão Ver o Premium, que abre a tela da assinatura. Recompensas e o conector do Claude não dependem do Premium.',
+          body: 'Os módulos fazem parte do Premium, menos Conectividades, que é grátis. Na conta grátis, o toque num módulo Premium mostra o que ele faz.',
+          ai: 'A folha traz o nome do módulo, a descrição e o botão Ver o Premium, que abre a tela da assinatura. Conectividades liga e abre normalmente na conta grátis. Recompensas e o conector do Claude também não dependem do Premium.',
         },
       },
     },
@@ -632,6 +645,8 @@ const pt: Translations = {
       // 12 − 99,90/14,90 ≈ 5,3 → "5 meses grátis"; 99,90/12 = 8,325 → 8,33.
       annualBadge: '5 meses grátis',
       annualBadgeLive: '{{months}} meses grátis',
+      /** Com o teste grátis no cartão anual: a economia, não "meses grátis". */
+      annualBadgeSave: 'Economize {{pct}}%',
       annualName: 'Anual',
       annualPrice: 'R$ 99,90/ano',
       annualEquiv: 'equivale a R$ 8,33/mês',
@@ -656,6 +671,21 @@ const pt: Translations = {
     cta: {
       subscribe: 'Assinar Perceva Premium',
       soon: 'Em breve',
+    },
+    /** Embaixo do botão quando não há teste grátis (App Review 3.1.2). */
+    autoRenew: 'Renova automaticamente. Cancele quando quiser na loja, até 24 horas antes da renovação.',
+    /** Teste grátis da loja (2026-12-08): só aparece quando a loja tem a
+     *  oferta e a pessoa pode usar. {{days}} vem da loja; {{price}} é o
+     *  preço da loja do plano escolhido. */
+    trial: {
+      card: 'Teste grátis de {{days}} dias',
+      cta: 'Começar {{days}} dias grátis',
+      terms: {
+        monthly:
+          'Grátis por {{days}} dias, depois {{price}}/mês. Cancele até 24 horas antes do fim, na loja, e não paga nada.',
+        annual:
+          'Grátis por {{days}} dias, depois {{price}}/ano. Cancele até 24 horas antes do fim, na loja, e não paga nada.',
+      },
     },
     footer: {
       cancel: 'Cancele quando quiser.',
@@ -3385,8 +3415,12 @@ const pt: Translations = {
       skillsDesc: 'Recordes pessoais com escada de medalhas, por área da vida.',
       vida: 'A vida que eu quero',
       vidaDesc: 'Sua vida dos sonhos em três coisas, no topo da Desejada.',
+      conectividades: 'Conectividades',
+      conectividadesDesc: 'Sono, exercício, passos e tempo de tela, lidos no seu celular. Grátis.',
+      /** iPhone sem o Tempo de Uso no binário: só a saúde (moduleTextKey). */
+      conectividadesDescIos: 'Sono, exercício e passos do app Saúde, lidos no seu celular. Grátis.',
       footnote: 'Desligar nunca apaga nada. Religou, voltou tudo.',
-      premiumNote: 'Os módulos fazem parte do Premium. Toque num deles para conhecer.',
+      premiumNote: 'Os módulos fazem parte do Premium, menos Conectividades, que é grátis. Toque num deles para conhecer.',
     },
     fields: {
       displayName: 'Nome de exibição',
@@ -3459,7 +3493,8 @@ const pt: Translations = {
       confirmSignOutBody: 'Você pode entrar de novo com o mesmo email.',
       deleteAccount: 'Excluir conta',
       confirmDelete: 'Excluir conta?',
-      confirmDeleteBody: 'Isto vai excluir permanentemente seu personagem, práticas, recompensas e histórico. Não dá pra desfazer.',
+      confirmDeleteBody:
+        'Isto vai excluir permanentemente seu personagem, práticas, recompensas e histórico. Não dá pra desfazer.\n\nSe você assina o Premium, excluir a conta não cancela a assinatura: cancele na loja do celular.',
       deleteNotYet: 'Ainda não disponível',
       deleteNotYetBody: 'A exclusão de conta está conectada ao servidor mas o endpoint admin ainda não está ativo. Por enquanto, saia da conta e entre em contato se precisar remover.',
       deleteFailTitle: 'Não foi possível excluir a conta',
@@ -4262,6 +4297,9 @@ const pt: Translations = {
       invite: 'Mandar o convite',
       hideA11y: 'Deixar só o cartão na tela',
       showA11y: 'Mostrar os botões de novo',
+      /** Só no binário que gera a imagem (lib/shareImage). */
+      shareImage: 'Compartilhar imagem',
+      imageFailed: 'Não deu pra compartilhar a imagem. Toque no cartão e tire um print.',
     },
     /** O convite no topo de Práticas. */
     home: {
@@ -4327,6 +4365,12 @@ const pt: Translations = {
           title: 'O cartão',
           body: 'Uma imagem no formato de story com o lacre, as áreas e o primeiro passo. Tire um print pra mandar.',
           ai: 'Tocar no cartão esconde os botões pro print sair limpo, e tocar de novo traz de volta. O app ainda não gera o arquivo da imagem sozinho.',
+        },
+        /** No lugar de `card`, no binário que gera a imagem. */
+        cardImage: {
+          title: 'O cartão',
+          body: 'Uma imagem no formato de story com o lacre, as áreas e o primeiro passo. Na tela do cartão, Compartilhar imagem manda a foto dele.',
+          ai: 'O botão Compartilhar imagem gera a foto só do cartão, sem os botões, e abre o compartilhar do celular. A imagem é o mesmo cartão da tela: nunca leva o texto dos desejos. O print também vale: tocar no cartão esconde os botões, e tocar de novo traz de volta.',
         },
         read: {
           title: 'Ler minha carta',
@@ -4475,6 +4519,254 @@ const pt: Translations = {
     fail: 'Não deu pra enviar.',
     failNetwork: 'Confira a internet e tente de novo.',
   },
+  // Conectividades (app/conectividades*.tsx, components/connect): saúde e
+  // tempo de tela lidos no aparelho. `help.items` segue CONNECT_GUIDE_ITEMS
+  // (components/guide/screens/ConnectGuide.tsx): title + body na folha, `ai`
+  // só no pedido da IA. Nenhum dado pessoal aqui.
+  conectividades: {
+    eyebrow: 'Módulo',
+    title: 'Conectividades',
+    connect: 'Conectar',
+    disconnect: 'Desconectar',
+    notNow: 'Agora não',
+    retry: 'Tentar de novo',
+    nothing: 'Nada registrado ainda',
+    readFailed: 'Não deu pra ler agora. Puxe a tela pra atualizar.',
+    notInBuild: 'Disponível no app atualizado (versão 1.5)',
+    /** Uma letra por dia da semana, começando no DOMINGO (rótulo das barras). */
+    weekInitials: 'DSTQQSS',
+    offBody: 'O Perceva para de ler na hora. Dá pra conectar de novo quando quiser.',
+    revokeFailTitle: 'Desconectado neste celular',
+    revokeFailBody:
+      'O Perceva já parou de ler. Só não deu pra anotar no servidor que você tirou o aceite. Confira a internet e tente de novo.',
+    footer: 'O que aparece aqui é lido no seu celular e não vai pro servidor.',
+    privacy: 'Política de privacidade',
+    health: {
+      title: 'Saúde',
+      sourceAndroid: 'Health Connect · Samsung Health e outros apps',
+      sourceIos: 'Apple Saúde',
+      /** Nome da fonte em textos montados no código (providers). */
+      platformAndroid: 'Health Connect',
+      platformIOS: 'Apple Saúde',
+      pitch: 'Seu sono, seus exercícios e seus passos, aqui ao lado das suas práticas.',
+      disabled: 'A conexão com a saúde está pausada por enquanto. Volta numa atualização do app.',
+      unsupportedAndroid: 'Este celular não tem o Health Connect. Ele pede o Android 9 ou mais novo.',
+      unsupportedIos: 'Este aparelho não tem o app Saúde.',
+      needsInstall:
+        'Pra conectar, instale o Health Connect, o app do Google que guarda os dados de saúde do celular.',
+      install: 'Instalar o Health Connect',
+      noAccess: 'Falta permitir a leitura',
+      noAccessHint:
+        'O Perceva está conectado, mas o Health Connect ainda não deixou ler sono, exercício e passos.',
+      noAccessHintIos:
+        'O Perceva está conectado, mas o app Saúde ainda não deixou ler sono, exercício e passos.',
+      grant: 'Dar permissão',
+      sleepTitle: 'Sono da última noite',
+      sleepWeek: 'Últimas 7 noites',
+      exerciseTitle: 'Exercício de hoje',
+      stepsTitle: 'Passos de hoje',
+      stepsUnit: { one: 'passo', other: 'passos' },
+      asleep: 'dormindo',
+      exerciseUnit: 'de exercício',
+      range: '{{start}} → {{end}}',
+      via: 'via {{source}}',
+      hintIos:
+        'Faltou algo? No iPhone, o app Saúde não avisa quando a leitura está bloqueada. Confira se o Perceva pode ler sono, exercício e passos.',
+      hintAndroid:
+        'Faltou algo? Confira se o app do seu relógio ou do celular manda esses dados pro Health Connect.',
+      openSourceIos: 'Abrir o app Saúde',
+      openSourceAndroid: 'Abrir o Health Connect',
+      offTitle: 'Desconectar a saúde?',
+      offIosTitle: 'Tirar o acesso no app Saúde',
+      offIosBody:
+        'O Perceva já parou de ler. Pra tirar a permissão de vez, abra o app Saúde e desligue o Perceva lá.',
+      stages: { deep: 'Profundo', light: 'Leve', rem: 'REM', awake: 'Acordado' },
+      kinds: {
+        walking: 'Caminhada',
+        running: 'Corrida',
+        cycling: 'Pedal',
+        strength: 'Força',
+        swimming: 'Natação',
+        yoga: 'Yoga',
+        hiit: 'HIIT',
+        sports: 'Esporte',
+        other: 'Exercício',
+      },
+    },
+    screen: {
+      title: 'Tempo de tela',
+      sourceAndroid: 'Neste celular',
+      sourceIos: 'Tempo de Uso do iPhone',
+      pitch: 'Quanto tempo de tela você teve hoje, e em quais apps.',
+      disabled: 'O tempo de tela está pausado por enquanto. Volta numa atualização do app.',
+      unsupported: 'Este celular não deixa ler o tempo de tela.',
+      iosLater: 'No iPhone, o tempo de tela chega numa próxima versão do app.',
+      noAccess: 'Falta liberar o Acesso ao uso',
+      noAccessHint: 'Nas Configurações, em Acesso ao uso, ative o Perceva e volte pro app.',
+      openSettings: 'Abrir Configurações',
+      noAccessIos: 'Falta permitir o Tempo de Uso',
+      noAccessIosHint: 'O iPhone pede a sua confirmação com Face ID.',
+      allow: 'Permitir',
+      todayTitle: 'Hoje',
+      noDataYet: 'Sem dados de hoje ainda',
+      noDataYetHint: 'O Android ainda não juntou o uso de hoje. Desbloqueie o celular e puxe a tela pra atualizar.',
+      ofScreen: 'de tela',
+      vsAvgLess: '{{diff}} a menos que a média dos 7 dias',
+      vsAvgMore: '{{diff}} a mais que a média dos 7 dias',
+      vsAvgSame: 'Perto da média dos 7 dias',
+      appsTitle: 'Seus apps',
+      appsEmpty: 'Nenhum app escolhido',
+      appsEmptyHint: 'Escolha os apps que você quer acompanhar.',
+      chooseApps: 'Escolher apps',
+      weekTitle: 'Últimos 7 dias',
+      iosPicked: {
+        one: '{{count}} app ou categoria escolhida',
+        other: '{{count}} apps ou categorias escolhidos',
+      },
+      iosNonePicked: 'Nenhum app escolhido ainda.',
+      offTitle: 'Desconectar o tempo de tela?',
+      usageOffTitle: 'Tirar também o Acesso ao uso?',
+      usageOffBody:
+        'O Perceva já parou de ler. Se quiser, desligue o Perceva em Configurações › Acesso ao uso.',
+    },
+    /** /conectividades-conectar — o aceite mostrado antes do pedido do sistema. */
+    consent: {
+      headerTitle: 'Antes de conectar',
+      lead: 'Antes de o celular pedir a permissão, veja o que o Perceva faz com esses dados.',
+      readsTitle: 'O que vamos ler',
+      neverTitle: 'O que não fazemos',
+      neverServer: 'Não mandamos pro servidor: é lido e mostrado só no seu celular.',
+      neverAds: 'Não vira anúncio e não é vendido.',
+      neverShare: 'Não compartilhamos com ninguém, nem com a IA.',
+      receipt: 'O servidor guarda só o registro de que você concordou, com a data.',
+      offTitle: 'Como desligar',
+      policy: 'Ler a política de privacidade',
+      accept: 'Concordo e conectar',
+      decline: 'Agora não',
+      failTitle: 'Não deu pra conectar',
+      failBody: 'Confira a internet e tente de novo. Nada foi lido.',
+      failLimitBody: 'Você ligou e desligou muitas vezes hoje. Tente de novo amanhã. Nada foi lido.',
+      unavailable: 'Esta conexão não está disponível neste aparelho agora.',
+      health: {
+        title: 'Conectar a saúde',
+        readsSubAndroid: 'Do Health Connect, onde o Samsung Health e outros apps guardam.',
+        readsSubIos: 'Do app Saúde do iPhone.',
+        readSleep: 'Sono: horário, duração e fases',
+        readExercise: 'Exercícios: tipo e duração',
+        readSteps: 'Passos do dia',
+        why: 'Pra mostrar aqui, ao lado das suas práticas. Só leitura: o Perceva não escreve nada lá.',
+        offAndroid:
+          'Em Conectividades, toque em Desconectar: o Perceva para de ler na hora e devolve a permissão do Health Connect.',
+        offIos:
+          'Em Conectividades, toque em Desconectar: o Perceva para de ler na hora. A permissão em si se tira no app Saúde.',
+      },
+      screen: {
+        title: 'Conectar o tempo de tela',
+        readsSubAndroid: 'Do próprio Android, pelo Acesso ao uso.',
+        readsSubIos: 'Do Tempo de Uso do iPhone, num quadro desenhado pela Apple.',
+        readTotal: 'Tempo de tela total de cada dia',
+        readApps: 'Tempo nos apps que você escolher',
+        readList: 'A lista de apps do celular, pra você escolher',
+        why: 'Pra mostrar aqui, ao lado das suas práticas. O Perceva não bloqueia nem mexe em nenhum app.',
+        offAndroid:
+          'Em Conectividades, toque em Desconectar: o Perceva para de ler na hora. O Acesso ao uso se tira em Configurações › Acesso ao uso › Perceva.',
+        offIos:
+          'Em Conectividades, toque em Desconectar: o Perceva para de mostrar na hora. A permissão também sai nos Ajustes do iPhone.',
+        nextTitle: 'Depois de concordar',
+        nextAndroid: 'O Android abre a tela Acesso ao uso. Ative o Perceva e volte pro app.',
+      },
+    },
+    /** /conectividades-apps (Android). */
+    apps: {
+      title: 'Escolher apps',
+      lead: {
+        one: 'O cartão mostra {{count}} app. A escolha fica só neste celular.',
+        other: 'O cartão mostra {{count}} apps. A escolha fica só neste celular.',
+      },
+      search: 'Buscar app',
+      clear: 'Limpar busca',
+      suggested: 'Sugeridos',
+      all: 'Todos os apps',
+      weekUsage: '{{time}} nos últimos 7 dias',
+      noMatch: 'Nenhum app com esse nome.',
+      none: 'Nenhum app encontrado.',
+      androidOnly: 'A escolha de apps desta tela é do Android.',
+      needsConnect: 'Conecte o tempo de tela primeiro.',
+    },
+    help: {
+      title: 'Como usar as Conectividades',
+      a11y: 'Como usar as Conectividades',
+      screenName: 'Conectividades',
+      purpose:
+        'É onde eu vejo meu sono, meus exercícios, meus passos e meu tempo de tela, lidos no meu celular, ao lado das minhas práticas.',
+      /** iPhone sem o Tempo de Uso no binário: só a saúde. */
+      purposeIos:
+        'É onde eu vejo meu sono, meus exercícios e meus passos, lidos no meu celular, ao lado das minhas práticas.',
+      examples: 'das minhas práticas e do meu humor',
+      screenLabel: 'Na tela',
+      sampleApp1: 'Rede social',
+      sampleApp2: 'Mensagens',
+      sampleApp3: 'Vídeos',
+      items: {
+        connectHealth: {
+          title: 'Conectar a saúde',
+          body: 'Toque em Conectar no cartão Saúde. Antes de o celular pedir a permissão, uma tela mostra o que lemos e o que nunca fazemos.',
+          ai: 'No Android a saúde vem do Health Connect, onde o Samsung Health e outros apps guardam sono, exercício e passos; no Android 13 ou mais antigo, o cartão pode pedir pra instalar o Health Connect antes. No iPhone vem do app Saúde. Concordar grava só o registro do aceite; depois o sistema pede a permissão de leitura. Se a permissão faltar, o cartão mostra o botão Dar permissão.',
+        },
+        sleep: {
+          title: 'Sono',
+          body: 'A última noite em horas, com as fases quando o app que registrou tem, e as últimas 7 noites em barras.',
+          ai: 'O número grande é o tempo dormindo, sem contar o tempo acordado na cama. A barra divide em profundo, leve, REM e acordado. Embaixo vêm o horário de início e fim e o app que registrou. Nas barras das 7 noites, a de hoje fica mais forte e noite sem registro vira um ponto.',
+        },
+        exercise: {
+          title: 'Exercício',
+          body: 'O total de hoje e uma linha por treino, com o tipo e os minutos.',
+          ai: 'Os treinos vêm do app que registrou (relógio, Samsung Health, app de corrida). O ícone mostra o tipo: caminhada, corrida, pedal, força, natação, yoga, HIIT ou esporte.',
+        },
+        steps: {
+          title: 'Passos',
+          body: 'Os passos de hoje.',
+          ai: 'Sem registro, aparece "Nada registrado ainda", nunca zero. No iPhone o app Saúde não avisa quando a leitura foi negada, então o cartão ensina a conferir a permissão no app Saúde.',
+        },
+        connectScreen: {
+          title: 'Conectar o tempo de tela',
+          body: 'Toque em Conectar no cartão Tempo de tela. A mesma tela de aceite vem antes.',
+          ai: 'No Android, depois de concordar, abre a tela Acesso ao uso das Configurações: é só ativar o Perceva. Na primeira vez, Instagram, TikTok, Facebook e WhatsApp já vêm escolhidos, se estiverem instalados. No iPhone, o sistema pede a permissão do Tempo de Uso com Face ID, e os números ficam num quadro desenhado pela própria Apple, que o Perceva não consegue ler. Se o cartão disser que chega numa próxima versão, ainda não dá pra conectar no iPhone.',
+        },
+        total: {
+          title: 'Total de hoje',
+          body: 'Quanto tempo de tela você teve hoje, comparado com a média dos 7 dias anteriores.',
+          ai: 'O total soma todos os apps em primeiro plano, sem contar a tela inicial. A comparação diz quanto a mais ou a menos que a média; perto da média, diz isso.',
+        },
+        apps: {
+          title: 'Seus apps',
+          body: 'Uma linha por app escolhido, com o tempo de hoje e uma barra.',
+          ai: 'A barra é proporcional ao app mais usado da lista. Os apps vêm do mais usado pro menos usado. App desinstalado sai da lista sozinho.',
+        },
+        chooseApps: {
+          title: 'Escolher apps',
+          body: 'Abre a lista dos apps do celular pra marcar quais aparecem.',
+          ai: 'No Android a lista tem busca, os sugeridos no topo (redes sociais, vídeo, mensagens) e depois todos os apps, dos mais usados nos últimos 7 dias pros menos usados. Cada toque marca ou desmarca e já salva. No iPhone abre o seletor da própria Apple.',
+        },
+        week: {
+          title: 'Últimos 7 dias',
+          body: 'O tempo de tela total de cada dia, em barras.',
+          ai: 'A barra de hoje fica mais forte. Dia sem dado guardado vira um ponto.',
+        },
+        disconnect: {
+          title: 'Desconectar',
+          body: 'No rodapé de cada cartão. O Perceva para de ler na hora.',
+          ai: 'Desconectar desliga a fonte neste celular e registra que você tirou o aceite. No Android, a saúde também perde a permissão no Health Connect; no tempo de tela, o app oferece abrir as Configurações pra tirar o Acesso ao uso. No iPhone, a permissão do app Saúde se tira no próprio app Saúde. Dá pra conectar de novo quando quiser.',
+        },
+        privacy: {
+          title: 'Privacidade',
+          body: 'O que aparece aqui é lido no seu celular e não vai pro servidor.',
+          ai: 'O servidor guarda só o registro do aceite, com a data. Nada disso vira anúncio, é vendido ou vai pra IA. O módulo é grátis. O link no fim da tela abre a política de privacidade.',
+        },
+      },
+    },
+  },
+
   dayVoice: {
     title: 'Conte seu dia',
     entry: 'Conte como foi seu dia',

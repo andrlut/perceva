@@ -41,6 +41,8 @@ import {
   purchasesAvailable,
   restorePremium,
   useOffering,
+  usePlanTrials,
+  type PlanTrial,
 } from '@/lib/purchases';
 import { useKeyboardHeight } from '@/lib/use-keyboard-height';
 import { showInfo } from '@/lib/util/confirm';
@@ -78,6 +80,18 @@ export default function PremiumScreen() {
   // field opens Apple's sheet and the app never holds the code).
   const [applied, setApplied] = useState<AppliedCode | null>(null);
   const offering = useOffering();
+  const storeTrials = usePlanTrials(offering.data);
+  // The store's free trial (2026-12-08), per plan. Shown only where this
+  // binary sells, and never on a plan bought through a store code: the Paker
+  // offer is bought as its own option, which carries no trial.
+  const trialFor = (plan: PlanId): PlanTrial | null =>
+    CAN_SELL && applied?.plan !== plan ? storeTrials[plan] : null;
+  const trials: Record<PlanId, PlanTrial | null> = {
+    annual: trialFor('annual'),
+    monthly: trialFor('monthly'),
+  };
+  const selectedTrial = trials[selectedPlan];
+  const selectedPrice = packageForPlan(offering.data, selectedPlan)?.product.priceString ?? null;
   const queryClient = useQueryClient();
   // The code field sits near the bottom: reserve the keyboard's height in
   // the scroll content and bring the field up when it takes focus. The
@@ -280,6 +294,7 @@ export default function PremiumScreen() {
                   monthly: offering.data?.monthly ?? null,
                 }}
                 applied={applied}
+                trials={trials}
               />
               {CAN_SELL && (
                 <CodeField
@@ -292,7 +307,16 @@ export default function PremiumScreen() {
                   busy={busy === 'code'}
                 />
               )}
-              <Cta onPress={handlePurchase} busy={busy === 'purchase'} />
+              <View style={styles.ctaBlock}>
+                <Cta onPress={handlePurchase} busy={busy === 'purchase'} trial={selectedTrial} />
+                {selectedTrial && selectedPrice ? (
+                  <TrialTerms trial={selectedTrial} plan={selectedPlan} price={selectedPrice} />
+                ) : CAN_SELL ? (
+                  // No trial terms under the button: the renewal still has
+                  // to be said there (App Review 3.1.2).
+                  <Text style={styles.trialTerms}>{t('premium.autoRenew')}</Text>
+                ) : null}
+              </View>
               <Footer onRestore={handleRestore} restoring={busy === 'restore'} />
             </>
           )}
@@ -416,11 +440,14 @@ function PlanPicker({
   onSelect,
   livePackages,
   applied,
+  trials,
 }: {
   selected: PlanId;
   onSelect: (id: PlanId) => void;
   /** A store code the field accepted: its plan shows the offer price. */
   applied: AppliedCode | null;
+  /** The store's free trial per plan (null = none, or not for this person). */
+  trials: Record<PlanId, PlanTrial | null>;
   /** Live offering packages; null → i18n fallback. The store is the source
    *  of truth once purchases are live — hardcoded strings drift the moment
    *  a price changes in the console, so badge ("N meses grátis") and the
@@ -435,8 +462,18 @@ function PlanPicker({
     annualNum != null && monthlyNum != null && monthlyNum > 0
       ? Math.min(11, Math.max(0, Math.round(12 - annualNum / monthlyNum)))
       : null;
-  const badge =
-    monthsFree != null
+  const savePct =
+    annualNum != null && monthlyNum != null && monthlyNum > 0
+      ? Math.round((1 - annualNum / (monthlyNum * 12)) * 100)
+      : null;
+  const badge = trials.annual
+    ? // The card already says "Teste grátis de N dias": "N meses grátis"
+      // beside it would read as a second free period. Same store prices,
+      // told as a saving; no prices → no badge.
+      savePct != null && savePct > 0
+      ? t('premium.plan.annualBadgeSave', { pct: savePct })
+      : null
+    : monthsFree != null
       ? monthsFree > 0
         ? t('premium.plan.annualBadgeLive', { months: monthsFree })
         : null // anual não economiza nada → selo some em vez de mentir
@@ -458,6 +495,7 @@ function PlanPicker({
           ? t(`premium.plan.${plan.id}PriceLive`, { price: live })
           : t(`premium.plan.${plan.id}Price`);
         const offer = applied?.plan === plan.id ? applied : null;
+        const trial = trials[plan.id];
         return (
           <Pressable
             key={plan.id}
@@ -496,6 +534,11 @@ function PlanPicker({
                     <Text style={styles.planEquiv}>{equiv}</Text>
                   )}
                 </>
+              )}
+              {trial && (
+                <Text style={styles.planTrial}>
+                  {t('premium.trial.card', { days: trial.days })}
+                </Text>
               )}
             </View>
           </Pressable>
@@ -647,7 +690,16 @@ function CodeField({
 
 /* ─────────────────────────── CTA ──────────────────────────── */
 
-function Cta({ onPress, busy }: { onPress: () => void; busy: boolean }) {
+function Cta({
+  onPress,
+  busy,
+  trial,
+}: {
+  onPress: () => void;
+  busy: boolean;
+  /** The selected plan's free trial: the button starts it. */
+  trial: PlanTrial | null;
+}) {
   const { t } = useT();
   // "Em breve" whenever this binary can't sell (kill switch off, Expo Go,
   // old binary, or platform without an API key yet) — the funnel stays
@@ -676,9 +728,36 @@ function Cta({ onPress, busy }: { onPress: () => void; busy: boolean }) {
       {busy ? (
         <ActivityIndicator color={tokens.text.hi} />
       ) : (
-        <Text style={styles.ctaText}>{t('premium.cta.subscribe')}</Text>
+        <Text style={styles.ctaText}>
+          {trial ? t('premium.trial.cta', { days: trial.days }) : t('premium.cta.subscribe')}
+        </Text>
       )}
     </Pressable>
+  );
+}
+
+/**
+ * The trial's terms, right under the button that starts it (App Review
+ * 3.1.2: what is free, for how long, what is charged after, how to avoid
+ * it). The price is the store's, for the plan the trial turns into. Without
+ * a trial (or its price) the same spot says the plan renews by itself
+ * (`premium.autoRenew`), so the button never goes without one of the two.
+ */
+function TrialTerms({
+  trial,
+  plan,
+  price,
+}: {
+  trial: PlanTrial;
+  plan: PlanId;
+  price: string | null;
+}) {
+  const { t } = useT();
+  if (!price) return null;
+  return (
+    <Text style={styles.trialTerms}>
+      {t(`premium.trial.terms.${plan}`, { days: trial.days, price })}
+    </Text>
   );
 }
 
@@ -957,6 +1036,11 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: tokens.text.mid,
   },
+  planTrial: {
+    fontFamily: 'Manrope_700Bold',
+    fontSize: 12,
+    color: tokens.semantic.xp2,
+  },
 
   codeLink: {
     flexDirection: 'row',
@@ -1029,6 +1113,14 @@ const styles = StyleSheet.create({
     color: tokens.text.mid,
   },
 
+  ctaBlock: { gap: tokens.space[2] },
+  trialTerms: {
+    fontFamily: 'Manrope_500Medium',
+    fontSize: 12,
+    lineHeight: 17,
+    color: tokens.text.mid,
+    textAlign: 'center',
+  },
   cta: {
     height: 54,
     borderRadius: tokens.radius.md,

@@ -17,5 +17,10 @@
   "packageManager": "pnpm@10.33.2",
   "devDependencies": {
     "@resvg/resvg-js-win32-x64-msvc": "^2.6.2"
+  },
+  "pnpm": {
+    "patchedDependencies": {
+      "@bacons/apple-targets@4.0.7": "patches/@bacons__apple-targets@4.0.7.patch"
+    }
   }
 }

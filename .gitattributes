@@ -1,0 +1,2 @@
+# pnpm patches: the lockfile pins their hash and git apply needs the exact bytes.
+patches/*.patch text eol=lf

@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Merged into the app manifest by the Android manifest merger, so it ships in
+  every variant (perceva.app and perceva.app.dev) without a config plugin.
+  A manifest never travels by OTA: what is here is frozen per native build.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:tools="http://schemas.android.com/tools">
+
+  <!--
+    "Acesso ao uso" special access. No runtime dialog: the person turns it on
+    in Settings. ProtectedPermissions is the lint for appop permissions, which
+    a regular app may declare. The Play has no declaration form for it.
+  -->
+  <uses-permission
+    android:name="android.permission.PACKAGE_USAGE_STATS"
+    tools:ignore="ProtectedPermissions" />
+
+  <!--
+    Package visibility (Android 11+). UsageStats itself is NOT filtered by
+    visibility; only names and icons are. MAIN/LAUNCHER = every app with an
+    icon in the drawer, so the person can pick any app by name and icon
+    without QUERY_ALL_PACKAGES. MAIN/HOME = the launchers, which are taken
+    out of the day's total (time on the home screen is not app time).
+  -->
+  <queries>
+    <intent>
+      <action android:name="android.intent.action.MAIN" />
+      <category android:name="android.intent.category.LAUNCHER" />
+    </intent>
+    <intent>
+      <action android:name="android.intent.action.MAIN" />
+      <category android:name="android.intent.category.HOME" />
+    </intent>
+  </queries>
+
+  <application>
+    <!--
+      Health Connect's "privacy policy" link. The react-native-health-connect
+      config plugin points it at MainActivity, which in expo-router opens the
+      home screen, not the policy Google requires; this activity opens
+      https://perceva.app/privacy in the browser and finishes. Health Connect
+      refuses to show the permission sheet when no app activity answers the
+      rationale intent, so the health source depends on this declaration too.
+
+      Android 13 and older: the androidx.health rationale action.
+      taskAffinity="" keeps a NEW_TASK launch from surfacing Perceva's own task.
+    -->
+    <activity
+      android:name="expo.modules.percevaconnect.PrivacyPolicyActivity"
+      android:exported="true"
+      android:excludeFromRecents="true"
+      android:noHistory="true"
+      android:taskAffinity=""
+      android:theme="@android:style/Theme.Translucent.NoTitleBar">
+      <intent-filter>
+        <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+        <category android:name="android.intent.category.DEFAULT" />
+      </intent-filter>
+    </activity>
+
+    <!--
+      Android 14+: the same link arrives as VIEW_PERMISSION_USAGE with the
+      HEALTH_PERMISSIONS category, through an alias only the system can start.
+      An alias must come after its target activity, as it does here.
+    -->
+    <activity-alias
+      android:name="expo.modules.percevaconnect.ViewPermissionUsageActivity"
+      android:exported="true"
+      android:permission="android.permission.START_VIEW_PERMISSION_USAGE"
+      android:targetActivity="expo.modules.percevaconnect.PrivacyPolicyActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+        <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+        <category android:name="android.intent.category.DEFAULT" />
+      </intent-filter>
+    </activity-alias>
+  </application>
+</manifest>
