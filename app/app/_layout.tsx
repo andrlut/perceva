@@ -32,6 +32,7 @@ import { InstrumentTeaserHost } from '@/components/premium/InstrumentTeaserHost'
 import { LimitReachedHost } from '@/components/premium/LimitReachedHost';
 import { useRecoveryStore, useRegisterRecoveryListener, useSession } from '@/lib/auth';
 import { TaskRemindersSync } from '@/lib/notifications/TaskRemindersSync';
+import { TodayWidgetSync } from '@/lib/widget/TodayWidgetSync';
 import { useNotificationsSetup } from '@/lib/notifications/useNotificationsSetup';
 import { usePurchasesSetup } from '@/lib/purchases';
 import { ROUTE_MODULE_PATH } from '@/lib/tour/constants';
@@ -185,6 +186,7 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <QueryClientProvider client={queryClient}>
         <TaskRemindersSync />
+        <TodayWidgetSync />
         <ThemeProvider
           value={
             // The app's palette is our own boot-time choice (ACTIVE_THEME),

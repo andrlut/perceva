@@ -160,6 +160,19 @@ const pt: Translations = {
     },
   },
 
+  // Widget "Hoje" da tela inicial do Android (lib/widget).
+  widget: {
+    today: {
+      progress: '{{done}} de {{total}} feitas',
+      progressMore: '{{done}} de {{total}} feitas · +{{more}} no app',
+      allDone: 'Tudo feito por hoje',
+      nothing: 'Nada agendado pra hoje',
+      signedOut: 'Entre no Perceva pra ver suas práticas',
+      unavailable: 'Não deu pra carregar. Toque pra atualizar.',
+      stale: 'Toque pra atualizar',
+    },
+  },
+
   recurrencePicker: {
     increaseA11y: 'Aumentar',
     decreaseA11y: 'Diminuir',
