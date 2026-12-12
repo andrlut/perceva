@@ -71,6 +71,10 @@
         "EXPO_PUBLIC_REVENUECAT_APPLE_KEY": "appl_aVYyGubrAplehAnTAyBkIsGQFsd"
       }
     },
+    "internal-test": {
+      "extends": "production",
+      "channel": "internal-test"
+    },
     "ios-release-check": {
       "extends": "production",
       "autoIncrement": false,
