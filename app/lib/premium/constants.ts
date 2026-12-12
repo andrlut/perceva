@@ -26,6 +26,26 @@ export const PURCHASES_ENABLED: boolean = true;
  */
 export const PREMIUM_LEARN_ENABLED: boolean = true;
 
+/** The free window of the Learn gate: materials released in the last 30 days. */
+export const FREE_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+
+/**
+ * The Learn gate's rule itself (who it is for and why: learnGate.ts). It
+ * lives in this import-free file so code that runs with no screen — the
+ * Android widget — applies the very same rule as the app.
+ */
+export function isMaterialLockedFor(
+  releasedAt: string | null | undefined,
+  isPremium: boolean,
+  sponsored = false,
+  now: number = Date.now(),
+): boolean {
+  if (!PREMIUM_LEARN_ENABLED || isPremium || sponsored || !releasedAt) return false;
+  const released = new Date(releasedAt).getTime();
+  if (Number.isNaN(released)) return false;
+  return now - released > FREE_WINDOW_MS;
+}
+
 export type PlanId = 'annual' | 'monthly';
 
 export interface PremiumPlan {

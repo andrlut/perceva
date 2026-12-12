@@ -121,12 +121,28 @@ export type AppEventName =
   | 'measure_log'
   | 'measure_auto_complete'
   /**
-   * Widget "Hoje" (Android), sent from the headless task. No props.
+   * Widget "Hoje" (Android), sent from the headless task. Counts only: never
+   * a practice, a reward or an amount.
    * `widget_installed`: a widget was added to the home screen.
-   * `widget_complete`: a practice was completed from the widget's circle.
+   * `widget_tab`: the person switched page (`tab` = practices | rewards |
+   * profile | learn). `widget_complete`: a practice was completed from the
+   * widget. `widget_measure`: one step of a measured practice was logged
+   * (`completed` = it reached the day's target). `widget_redeem` /
+   * `widget_undo_redeem`: a reward was redeemed / taken back there.
    */
   | 'widget_installed'
-  | 'widget_complete';
+  | 'widget_tab'
+  | 'widget_complete'
+  | 'widget_measure'
+  | 'widget_redeem'
+  | 'widget_undo_redeem'
+  /**
+   * The Widget sheet of the Módulos tab: "Adicionar à tela inicial" asked the
+   * launcher to pin the widget. `accepted` = the launcher took the request
+   * and showed its own confirmation (NOT that the person said yes: that one
+   * is `widget_installed`); false = this phone cannot be asked.
+   */
+  | 'widget_pin_requested';
 
 export type AppEventProps = Record<string, string | number | boolean | null>;
 

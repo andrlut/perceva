@@ -7,6 +7,13 @@
 export const UNLOCK_GATES_ENABLED: boolean = true;
 
 /**
+ * Where lib/unlock/store keeps each account's state in AsyncStorage (the key
+ * is this prefix + the account id). Lives here, with no imports around it, so
+ * the home-screen widget can read the same state without loading the store.
+ */
+export const UNLOCK_STORAGE_PREFIX = 'rpgtasks.unlock.v1.';
+
+/**
  * Contas criadas antes disto recebem tudo aberto (`grandfather`): quem já
  * usa o app nunca perde acesso. Fixado na data do promote em produção
  * (2026-11-04): só contas criadas a partir daí veem as trancas.

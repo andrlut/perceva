@@ -35,15 +35,19 @@ export function widgetAvailable(): boolean {
 
 function loadRuntime(): Runtime | null {
   if (runtime !== undefined) return runtime;
-  try {
-    runtime = widgetAvailable()
-      ? // eslint-disable-next-line @typescript-eslint/no-require-imports
-        (require('./runtime') as Runtime)
-      : null;
-  } catch {
+  if (!widgetAvailable()) {
     runtime = null;
+    return runtime;
   }
-  return runtime;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    runtime = require('./runtime') as Runtime;
+    return runtime;
+  } catch {
+    // Not remembered: a failure while the bundle was still settling must
+    // not turn the widget off until the process dies.
+    return null;
+  }
 }
 
 /**
@@ -60,7 +64,12 @@ export function registerTodayWidget(): void {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const lib = require('react-native-android-widget') as typeof import('react-native-android-widget');
     lib.registerWidgetTaskHandler(async (props) => {
-      await loadRuntime()?.widgetTaskHandler(props);
+      try {
+        await loadRuntime()?.widgetTaskHandler(props);
+      } catch {
+        // The task must always end: a rejection would leave the system
+        // waiting for its 30-second limit with the widget frozen.
+      }
     });
   } catch {
     // A widget that cannot register must never take the app down with it.
@@ -68,12 +77,51 @@ export function registerTodayWidget(): void {
 }
 
 /**
- * Redraw the widget from the app (a practice was completed, skipped, created
- * or edited; the app came back to the foreground). A no-op without the
- * module or with no widget on the home screen.
+ * Redraw the widget from the app: something one of its pages shows changed
+ * (practices, coins and level, rewards, materials read; the account, the
+ * language or the theme), or the app went to the background. A no-op without
+ * the module or with no widget on the home screen.
  */
 export function refreshTodayWidget(): void {
-  void loadRuntime()
-    ?.refreshTodayWidget()
-    .catch(() => {});
+  void refreshTodayWidgetNow();
+}
+
+/**
+ * The same, as a promise that resolves once every widget is drawn (and never
+ * rejects). `keepUi` leaves what is pending on the widget alone (a reward
+ * armed, an undo on offer): for a refresh that may run while the person is
+ * on the home screen, not in the app.
+ */
+export async function refreshTodayWidgetNow(opts?: { keepUi?: boolean }): Promise<void> {
+  try {
+    await loadRuntime()?.refreshTodayWidget(opts);
+  } catch {
+    // The next change, or leaving the app, draws again.
+  }
+}
+
+/**
+ * How many of our widgets are on the home screen right now (0 without the
+ * module, and 0 when the launcher cannot be asked).
+ */
+export async function todayWidgetCount(): Promise<number> {
+  try {
+    return (await loadRuntime()?.countTodayWidgets()) ?? 0;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Ask the launcher to add the widget (Android 8+, launchers that support
+ * pinning). `true` means the launcher took the request and is showing its
+ * own confirmation — NOT that the person accepted; `false` means it cannot
+ * be asked here, and the manual steps are the way.
+ */
+export async function requestPinTodayWidget(): Promise<boolean> {
+  try {
+    return (await loadRuntime()?.requestPinToday()) ?? false;
+  } catch {
+    return false;
+  }
 }

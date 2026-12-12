@@ -63,6 +63,8 @@ Ajustes não tem informativo, de propósito.
 
 **Opções que dependem de módulo** (Missões, Metas, Semana, Habilidades) entram num mapa `GATES` do informativo: somem do informativo **e** do pedido de quem não tem o módulo ligado. Ver `PracticesGuide` e `HeroGuide`.
 
+**Opções que dependem do aparelho** seguem a mesma regra. O cartão **Widget** da aba Módulos só existe no Android com o widget no binário (`widgetAvailable()`, em `lib/widget/gate.ts`): fora disso o item `widget` some do informativo **e** do pedido. Ver `useModulesGuideKeys` no `ModulesGuide`.
+
 **Gestos dentro do informativo:** o `InfoSheet` tem o próprio `GestureHandlerRootView`, porque o `Modal` é uma janela à parte no Android. Sem isso, arrastar um cartão de prática dentro do informativo não funciona.
 
 **Nunca abra a folha de verdade de dentro do informativo** (menu, ajuste, confirmação: todas são `Modal` e empilhariam). Mostre uma réplica inerte embaixo da caixa de teste, como o menu do Minhas ideias.

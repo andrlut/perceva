@@ -69,9 +69,19 @@ function categoryLabel(
 
 interface Props {
   detail: LearningMaterialDetail;
+  /**
+   * The screen was opened by a "tap to listen" link
+   * (`/material/<slug>?listen=1`, the home-screen widget): open on Listen
+   * and let the player start by itself. Ignored when the material has no
+   * audio for this person — the screen then opens exactly as usual.
+   */
+  autoListen?: boolean;
+  /** Bumped when another "tap to listen" link for this material arrives
+   *  while the screen is open: the same request, made again. */
+  listenNonce?: number;
 }
 
-export function MaterialMediaScreen({ detail: m }: Props) {
+export function MaterialMediaScreen({ detail: m, autoListen = false, listenNonce = 0 }: Props) {
   const router = useRouter();
   const { t, locale } = useT();
   const meta = useMetaLookup();
@@ -123,11 +133,37 @@ export function MaterialMediaScreen({ detail: m }: Props) {
     [body, audioPick, videoPick, visualPick],
   );
 
-  const [mode, setMode] = useState<Mode>(() => (body ? 'read' : audioPick ? 'listen' : 'view'));
+  // A "tap to listen" link only counts when there is something to listen to.
+  const listenRequested = autoListen && !!audioPick;
+
+  const [mode, setMode] = useState<Mode>(() =>
+    listenRequested ? 'listen' : body ? 'read' : audioPick ? 'listen' : 'view',
+  );
   // Player mounts on first Listen and stays mounted (hidden) afterwards.
   // Starts true when Listen IS the default mode (audio-only material) —
-  // otherwise the player would be unreachable with no switcher to tap.
-  const [audioActivated, setAudioActivated] = useState(() => !body && !!audioPick);
+  // otherwise the player would be unreachable with no switcher to tap —
+  // and when the screen was opened by a "tap to listen" link, which stands
+  // for the tap on Listen.
+  const [audioActivated, setAudioActivated] = useState(
+    () => listenRequested || (!body && !!audioPick),
+  );
+
+  // The link can also land on a screen that is ALREADY open: when this
+  // material is the focused route, the navigator reuses it and only swaps
+  // the params, so the initial state above never runs again. Catch the
+  // request arriving (off → on, or the same link tapped again) and do what
+  // a tap on Listen does. The other direction changes nothing: a plain link
+  // to the material the person is listening to must not move them or stop
+  // the audio.
+  const listenRequest = listenRequested ? listenNonce + 1 : 0;
+  const [seenListenRequest, setSeenListenRequest] = useState(listenRequest);
+  if (listenRequest !== seenListenRequest) {
+    setSeenListenRequest(listenRequest);
+    if (listenRequested) {
+      setMode('listen');
+      setAudioActivated(true);
+    }
+  }
 
   const switchMode = (next: Mode) => {
     Haptics.selectionAsync().catch(() => {});
@@ -380,6 +416,8 @@ export function MaterialMediaScreen({ detail: m }: Props) {
                 langBadge={
                   audioPick.isFallback ? audioPick.media.locale.toUpperCase() : null
                 }
+                autoPlay={autoListen}
+                autoPlayNonce={listenNonce}
               />
             </View>
           )}

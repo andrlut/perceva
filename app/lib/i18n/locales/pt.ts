@@ -162,14 +162,66 @@ const pt: Translations = {
 
   // Widget "Hoje" da tela inicial do Android (lib/widget).
   widget: {
-    today: {
-      progress: '{{done}} de {{total}} feitas',
-      progressMore: '{{done}} de {{total}} feitas · +{{more}} no app',
-      allDone: 'Tudo feito por hoje',
-      nothing: 'Nada agendado pra hoje',
-      signedOut: 'Entre no Perceva pra ver suas práticas',
-      unavailable: 'Não deu pra carregar. Toque pra atualizar.',
-      stale: 'Toque pra atualizar',
+    // A barra de abas no pé do widget. Curtos: cabem quatro lado a lado.
+    tab: {
+      practices: 'Práticas',
+      rewards: 'Recompensas',
+      profile: 'Perfil',
+      learn: 'Aprender',
+    },
+    title: {
+      practices: 'Hoje',
+      rewards: 'Recompensas',
+      profile: 'Perfil',
+      learn: 'Aprender',
+    },
+    // A linha pequena embaixo do título (em Hoje é a data).
+    sub: {
+      rewards: 'Toque pra resgatar',
+      profile: 'Praticada · 30 dias',
+      learn: 'Toque pra ouvir',
+    },
+    offline: 'Sem conexão · toque pra atualizar',
+    problem: {
+      signedOut: 'Entre no Perceva pra ver isto aqui',
+      unavailable: 'Não deu pra carregar. Toque pra tentar de novo.',
+      locked: 'Esta parte ainda não abriu pra você. Toque pra ver no app.',
+      loading: 'Carregando…',
+    },
+    notice: {
+      completeFailed: 'Não deu pra marcar. Tente de novo.',
+      redeemFailed: 'Não deu pra resgatar. Nada foi gasto.',
+      redeemShort: 'Faltam moedas pra essa recompensa.',
+      redeemUnknown: 'Sem resposta. Confira o saldo antes de tentar de novo.',
+      undoFailed: 'Não deu pra desfazer. Tente pelo app.',
+    },
+    practices: {
+      empty: 'Nada agendado pra hoje',
+      doneLabel: '{{title}}, feita',
+    },
+    rewards: {
+      empty: 'Você ainda não tem recompensas. Toque pra criar uma.',
+      redeem: 'Resgatar',
+      confirm: 'Resgatar por {{cost}}?',
+      confirmHint: 'Toque de novo pra confirmar',
+      cancel: 'Cancelar',
+      redeeming: 'Resgatando…',
+      redeemed: 'Resgatada · −{{cost}}',
+      undoHint: 'Toque pra desfazer',
+      missing: 'faltam {{missing}}',
+    },
+    profile: {
+      level: 'Nv. {{level}}',
+      trendNew: '▲ começou agora',
+      trendCaption: 'vs. 30 dias antes',
+      empty: 'Conclua práticas e o hexágono começa a se formar.',
+    },
+    learn: {
+      empty: 'Nenhum material com áudio por aqui ainda. Toque pra abrir o Aprender.',
+      minutes: '{{minutes}} min',
+      sponsored: 'com {{name}}',
+      listenLabel: 'Ouvir: {{title}}',
+      openLabel: 'Abrir pra ler: {{title}}',
     },
   },
 
@@ -451,6 +503,13 @@ const pt: Translations = {
         credits: '{{left}} de {{month}} créditos',
         connect: 'Conectar ao Claude · grátis',
       },
+      /** O widget da tela inicial (só no Android com o widget no binário,
+       *  lib/widget/gate.ts). `onTag` = a etiqueta quando já tem um lá. */
+      widget: {
+        name: 'Widget',
+        line: 'Suas práticas na tela inicial',
+        onTag: 'na tela',
+      },
       together: {
         name: 'Juntos',
         tag: 'Em breve',
@@ -515,9 +574,42 @@ const pt: Translations = {
     preview: {
       cta: 'Ver o Premium',
     },
+    /** A folha que o cartão Widget abre (components/hub/WidgetSheet.tsx): o
+     *  que é um widget, os três passos pra adicionar à mão e o botão que pede
+     *  pro celular adicionar. "Perceva · Hoje" é o nome do widget na lista do
+     *  celular e fica igual nos dois idiomas. `sent` = o celular abriu a
+     *  janela dele (falta a pessoa confirmar); `manual` = este celular não
+     *  aceita o pedido. */
+    widgetSheet: {
+      title: 'Widget na tela inicial',
+      what: 'Widget é um quadro pequeno do Perceva que mora na tela inicial do celular. Com ele você vê as práticas de hoje e marca as feitas sem abrir o app.',
+      pages:
+        'Ele tem quatro páginas, que você troca na barra de baixo: Práticas, Recompensas, Perfil e Aprender.',
+      stepsLabel: 'Como adicionar',
+      steps: {
+        hold: {
+          title: 'Segure um espaço vazio',
+          body: 'Na tela inicial do celular, aperte e segure um lugar sem ícone.',
+        },
+        find: {
+          title: 'Toque em Widgets',
+          body: 'Na lista que abrir, procure por Perceva.',
+        },
+        add: {
+          title: 'Escolha "Perceva · Hoje"',
+          body: 'Toque nele e depois em Adicionar, ou arraste pra tela.',
+        },
+      },
+      resize: 'Depois, pra mudar o tamanho, aperte e segure o widget e puxe as bordas.',
+      already: 'Já está na sua tela inicial',
+      cta: 'Adicionar à tela inicial',
+      sent: 'Pedido enviado. Confirme na janela que o celular abriu.',
+      manual: 'Este celular não deixa adicionar por aqui. Siga os passos acima.',
+    },
     a11y: {
       turnOn: 'Toque pra ligar o módulo',
       preview: 'Toque pra ver o que o módulo faz',
+      widget: 'Toque pra ver como colocar na tela inicial',
     },
     /** O informativo da aba (o (i)): ModulesGuide, docs/informativo-de-tela.md.
      *  `items` segue MODULES_GUIDE_ITEMS: title + body na folha, `ai` só no
@@ -555,6 +647,11 @@ const pt: Translations = {
           title: 'Sua IA',
           body: 'Os créditos de IA do mês, ou o convite pra conectar o Claude, que é grátis.',
           ai: 'Os créditos são do Premium: renovam no dia 1º, não acumulam e pagam o Conte seu dia. O conector do Claude é grátis pra todo mundo e lê os dados do app. O toque abre a tela Sua IA.',
+        },
+        widget: {
+          title: 'Widget',
+          body: 'Um quadro do Perceva pra tela inicial do celular. O toque mostra como adicionar.',
+          ai: 'Só existe no Android. Widget é um quadro do app que fica na tela inicial do celular, pra ver e marcar as práticas de hoje sem abrir o app. Na lista de widgets do celular ele se chama "Perceva · Hoje" e tem quatro páginas, trocadas na barra de baixo dele: Práticas (as práticas de hoje, com toque pra marcar como feita), Recompensas (o saldo de moedas e as recompensas, com resgate em dois toques), Perfil (um gráfico resumo dos últimos 30 dias de prática) e Aprender (materiais com áudio: o toque abre e toca no app). O cartão abre uma folha com a explicação, os três passos pra adicionar à mão (segurar um espaço vazio da tela inicial, tocar em Widgets e procurar Perceva, escolher "Perceva · Hoje" e tocar em Adicionar ou arrastar pra tela) e o botão Adicionar à tela inicial, que pede pro celular colocar o widget e ainda depende de confirmar na janela que ele abre. Alguns celulares não aceitam esse pedido, e aí valem os passos. Segurar o widget na tela inicial deixa mudar o tamanho. Com um widget já na tela inicial, o cartão ganha a etiqueta "na tela".',
         },
         letter: {
           title: 'Carta pra 2027',

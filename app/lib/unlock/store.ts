@@ -7,6 +7,7 @@ import {
   GATES_SINCE,
   UNLOCK_FEATURES,
   UNLOCK_GATES_ENABLED,
+  UNLOCK_STORAGE_PREFIX,
   type UnlockFeature,
 } from './constants';
 
@@ -62,8 +63,7 @@ interface UnlockState {
   markDoorSeen: (feature: SeenKey) => Promise<void>;
 }
 
-const KEY_PREFIX = 'rpgtasks.unlock.v1.';
-const storageKey = (id: string) => `${KEY_PREFIX}${id}`;
+const storageKey = (id: string) => `${UNLOCK_STORAGE_PREFIX}${id}`;
 
 interface Persisted {
   unlocked: UnlockMap;
