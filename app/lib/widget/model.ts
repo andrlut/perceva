@@ -80,6 +80,12 @@ export interface PracticeRow {
   /** Open: what completing pays. Done: what today's completions paid. */
   xp: number;
   coins: number;
+  /** What one completion pays, kept on a done row too: what the row goes
+   *  back to showing when its last completion is undone from here. */
+  pays?: { xp: number; coins: number };
+  /** Done: today's completions, oldest first. A tap on the row undoes the
+   *  last one. Missing on a copy saved by an older version. */
+  doneIds?: string[];
   /** Prática medida: the day's sum against the goal; `step` is what one tap
    *  adds. Null for a yes/no practice. */
   measure: { total: number; target: number; unit: string; step: number } | null;
@@ -202,6 +208,8 @@ export type WidgetNotice =
   | 'redeemShort'
   | 'redeemUnknown'
   | 'undoFailed'
+  /** A practice could not be unchecked. */
+  | 'uncompleteFailed'
   /** The phone did not let the audio start from the home screen. */
   | 'listenBlocked'
   /** The same, when the tap was on the bar of the audio from another page:
@@ -215,6 +223,8 @@ export type WidgetNotice =
 export const WIDGET_ACTION = {
   tab: 'TAB',
   complete: 'COMPLETE',
+  /** Práticas: undo the last completion of a practice done today. */
+  uncomplete: 'UNCOMPLETE',
   measure: 'MEASURE',
   rewardArm: 'REWARD_ARM',
   rewardConfirm: 'REWARD_CONFIRM',

@@ -194,6 +194,7 @@ const pt: Translations = {
       redeemShort: 'Faltam moedas pra essa recompensa.',
       redeemUnknown: 'Sem resposta. Confira o saldo antes de tentar de novo.',
       undoFailed: 'Não deu pra desfazer. Tente pelo app.',
+      uncompleteFailed: 'Não deu pra desmarcar. Tente de novo.',
       listenBlocked: 'Toque de novo pra ouvir no app.',
       listenBlockedAway: 'Não deu pra tocar aqui. Abra pelo Aprender.',
       listenFailed: 'Não deu pra carregar o áudio.',
@@ -201,6 +202,7 @@ const pt: Translations = {
     practices: {
       empty: 'Nada agendado pra hoje',
       doneLabel: '{{title}}, feita',
+      doneLabelUndo: '{{title}}, feita. Toque pra desmarcar.',
     },
     rewards: {
       empty: 'Você ainda não tem recompensas. Toque pra criar uma.',
@@ -662,7 +664,7 @@ const pt: Translations = {
         widget: {
           title: 'Widget',
           body: 'Um quadro do Perceva pra tela inicial do celular. O toque mostra como adicionar.',
-          ai: 'Só existe no Android. Widget é um quadro do app que fica na tela inicial do celular, pra ver e marcar as práticas de hoje sem abrir o app. Na lista de widgets do celular ele se chama "Perceva · Hoje" e tem quatro páginas, trocadas na barra de baixo dele: Práticas (as práticas de hoje, com toque pra marcar como feita), Recompensas (o saldo de moedas e as recompensas, com resgate em dois toques), Perfil (um gráfico resumo dos últimos 30 dias de prática, com um botão que alterna entre as 6 dimensões e as 12 subs) e Aprender (materiais com áudio: o toque no material toca o áudio ali mesmo, sem abrir o app, e uma faixa acima da barra deixa pausar, continuar e parar; a seta ao lado abre o material no app pra ler; se o celular não deixar tocar pela tela inicial, o toque abre o app já tocando). O cartão abre uma folha com a explicação, os três passos pra adicionar à mão (segurar um espaço vazio da tela inicial, tocar em Widgets e procurar Perceva, escolher "Perceva · Hoje" e tocar em Adicionar ou arrastar pra tela) e o botão Adicionar à tela inicial, que pede pro celular colocar o widget e ainda depende de confirmar na janela que ele abre. Alguns celulares não aceitam esse pedido, e aí valem os passos. Segurar o widget na tela inicial deixa mudar o tamanho. Com um widget já na tela inicial, o cartão ganha a etiqueta "na tela".',
+          ai: 'Só existe no Android. Widget é um quadro do app que fica na tela inicial do celular, pra ver e marcar as práticas de hoje sem abrir o app. Na lista de widgets do celular ele se chama "Perceva · Hoje" e tem quatro páginas, trocadas na barra de baixo dele: Práticas (as práticas de hoje: um toque marca como feita, e um toque numa prática já feita desmarca, devolvendo o XP e as moedas que ela tinha dado), Recompensas (o saldo de moedas e as recompensas, com resgate em dois toques), Perfil (um gráfico resumo dos últimos 30 dias de prática, com um botão que alterna entre as 6 dimensões e as 12 subs) e Aprender (materiais com áudio: o toque no material toca o áudio ali mesmo, sem abrir o app, e uma faixa acima da barra deixa pausar, continuar e parar; a seta ao lado abre o material no app pra ler; se o celular não deixar tocar pela tela inicial, o toque abre o app já tocando). O cartão abre uma folha com a explicação, os três passos pra adicionar à mão (segurar um espaço vazio da tela inicial, tocar em Widgets e procurar Perceva, escolher "Perceva · Hoje" e tocar em Adicionar ou arrastar pra tela) e o botão Adicionar à tela inicial, que pede pro celular colocar o widget e ainda depende de confirmar na janela que ele abre. Alguns celulares não aceitam esse pedido, e aí valem os passos. Segurar o widget na tela inicial deixa mudar o tamanho. Com um widget já na tela inicial, o cartão ganha a etiqueta "na tela".',
         },
         letter: {
           title: 'Carta pra 2027',

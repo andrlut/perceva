@@ -204,6 +204,7 @@ const en = {
       redeemShort: 'Not enough coins for that reward.',
       redeemUnknown: 'No answer. Check your balance before trying again.',
       undoFailed: "Couldn't undo. Try in the app.",
+      uncompleteFailed: "Couldn't uncheck it. Try again.",
       listenBlocked: 'Tap again to listen in the app.',
       listenBlockedAway: "Couldn't play here. Open it from Learn.",
       listenFailed: "Couldn't load the audio.",
@@ -211,6 +212,7 @@ const en = {
     practices: {
       empty: 'Nothing scheduled for today',
       doneLabel: '{{title}}, done',
+      doneLabelUndo: '{{title}}, done. Tap to uncheck.',
     },
     rewards: {
       empty: 'No rewards yet. Tap to create one.',
@@ -670,7 +672,7 @@ const en = {
         widget: {
           title: 'Widget',
           body: "A Perceva panel for your phone's home screen. A tap shows how to add it.",
-          ai: 'It only exists on Android. A widget is a panel of the app that sits on the phone\'s home screen, to see and check off today\'s practices without opening the app. In the phone\'s widget list it is called "Perceva · Hoje" and it has four pages, switched on the bar at its bottom: Practices (today\'s practices, with a tap to mark one as done), Rewards (the coin balance and the rewards, redeemed in two taps), Profile (a summary chart of the last 30 days of practice, with a button that switches between the 6 dimensions and the 12 subs) and Learn (materials with audio: a tap on a material plays its audio right there, without opening the app, and a strip above the bar lets you pause, resume and stop; the arrow beside it opens the material in the app to read; if the phone does not allow playing from the home screen, the tap opens the app already playing). The card opens a sheet with the explanation, the three steps to add it by hand (press and hold an empty spot of the home screen, tap Widgets and look for Perceva, pick "Perceva · Hoje" and tap Add or drag it onto the screen) and the Add to home screen button, which asks the phone to place the widget and still needs a confirmation in the window the phone opens. Some phones do not take that request, and then the steps are the way. Pressing and holding the widget on the home screen lets you resize it. With a widget already on the home screen, the card gets the "added" tag.',
+          ai: 'It only exists on Android. A widget is a panel of the app that sits on the phone\'s home screen, to see and check off today\'s practices without opening the app. In the phone\'s widget list it is called "Perceva · Hoje" and it has four pages, switched on the bar at its bottom: Practices (today\'s practices: one tap marks one as done, and one tap on a practice already done unchecks it, giving back the XP and the coins it had paid), Rewards (the coin balance and the rewards, redeemed in two taps), Profile (a summary chart of the last 30 days of practice, with a button that switches between the 6 dimensions and the 12 subs) and Learn (materials with audio: a tap on a material plays its audio right there, without opening the app, and a strip above the bar lets you pause, resume and stop; the arrow beside it opens the material in the app to read; if the phone does not allow playing from the home screen, the tap opens the app already playing). The card opens a sheet with the explanation, the three steps to add it by hand (press and hold an empty spot of the home screen, tap Widgets and look for Perceva, pick "Perceva · Hoje" and tap Add or drag it onto the screen) and the Add to home screen button, which asks the phone to place the widget and still needs a confirmation in the window the phone opens. Some phones do not take that request, and then the steps are the way. Pressing and holding the widget on the home screen lets you resize it. With a widget already on the home screen, the card gets the "added" tag.',
         },
         letter: {
           title: 'Letter to 2027',

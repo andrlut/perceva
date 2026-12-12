@@ -93,8 +93,9 @@ export async function loadPractices(now: Date): Promise<PracticesData> {
         .order('created_at', { ascending: true }),
       supabase
         .from('task_completion')
-        .select('task_id, xp_granted, coins_granted')
-        .eq('completed_local_date', dateKey),
+        .select('id, task_id, xp_granted, coins_granted')
+        .eq('completed_local_date', dateKey)
+        .order('completed_at', { ascending: true }),
       supabase.from('task_skip').select('task_id').eq('skipped_for', dateKey),
     ]),
   );
@@ -102,12 +103,13 @@ export async function loadPractices(now: Date): Promise<PracticesData> {
   const completions = must(completionsRes) ?? [];
   const skipped = new Set((must(skipsRes) ?? []).map((s) => s.task_id as string));
 
-  const paid = new Map<string, { xp: number; coins: number }>();
+  const paid = new Map<string, { xp: number; coins: number; doneIds: string[] }>();
   for (const c of completions) {
     const id = c.task_id as string;
-    const sum = paid.get(id) ?? { xp: 0, coins: 0 };
+    const sum = paid.get(id) ?? { xp: 0, coins: 0, doneIds: [] };
     sum.xp += Number(c.xp_granted) || 0;
     sum.coins += Number(c.coins_granted) || 0;
+    if (typeof c.id === 'string') sum.doneIds.push(c.id);
     paid.set(id, sum);
   }
 
@@ -147,32 +149,35 @@ export async function loadPractices(now: Date): Promise<PracticesData> {
         : null;
 
     const got = paid.get(t.id);
-    if (got) {
-      done.push({ id: t.id, title: t.title, accent, done: true, ...got, measure });
-      continue;
-    }
-    const isOpen = isOpenOnDay({
-      recurrence: parseRecurrence(t.recurrence),
-      day: now,
-      completionsOnDay: 0,
-      skippedOnDay: skipped.has(t.id),
-    });
+    const isOpen =
+      got != null ||
+      isOpenOnDay({
+        recurrence: parseRecurrence(t.recurrence),
+        day: now,
+        completionsOnDay: 0,
+        skippedOnDay: skipped.has(t.id),
+      });
     if (!isOpen) continue;
-    const pays = rewardForTaskSubs(
+    const total = rewardForTaskSubs(
       subs.map((s) => ({ sub_id: s.sub_id, stars: s.stars as Difficulty })) as Parameters<
         typeof rewardForTaskSubs
       >[0],
       asCoinMultiplier(t.coin_multiplier),
       t.coin_stars,
     ).total;
-    open.push({ id: t.id, title: t.title, accent, done: false, ...pays, measure });
+    const pays = { xp: total.xp, coins: total.coins };
+    if (got) {
+      done.push({ id: t.id, title: t.title, accent, done: true, ...got, pays, measure });
+      continue;
+    }
+    open.push({ id: t.id, title: t.title, accent, done: false, ...pays, pays, measure });
   }
 
   return { rows: [...open, ...done] };
 }
 
 export type CompleteResult =
-  | { ok: true; xp: number; coins: number }
+  | { ok: true; xp: number; coins: number; completionId: string | null }
   /** `already`: the practice has a completion today (done in the app, or by
    *  an earlier tap) — not an error, the list just needs a fresh read. */
   | { ok: false; already: boolean };
@@ -208,10 +213,41 @@ export async function completePractice(taskId: string, now: Date): Promise<Compl
         .abortSignal(signal),
     );
     if (error) return { ok: false, already: false };
-    const paid = (data ?? {}) as { xp_granted?: number; coins_granted?: number };
-    return { ok: true, xp: Number(paid.xp_granted) || 0, coins: Number(paid.coins_granted) || 0 };
+    const paid = (data ?? {}) as { xp_granted?: number; coins_granted?: number; completion_id?: unknown };
+    return {
+      ok: true,
+      xp: Number(paid.xp_granted) || 0,
+      coins: Number(paid.coins_granted) || 0,
+      completionId: typeof paid.completion_id === 'string' ? paid.completion_id : null,
+    };
   } catch {
     return { ok: false, already: false };
+  }
+}
+
+export type UncompleteResult =
+  /** What the server took back with the completion. */
+  | { ok: true; xp: number; coins: number }
+  /** `gone`: the server answered, and it was not undone (typically there is
+   *  no such completion any more: it was undone in the app). Otherwise there
+   *  was no answer, and it may or may not have been undone. */
+  | { ok: false; gone: boolean };
+
+/**
+ * Undo one completion, as the app's "desfazer" does: the same RPC, which
+ * takes the XP and the coins it paid back off the character. Asking twice
+ * for the same completion is safe: the second time it is simply not there.
+ */
+export async function uncompletePractice(completionId: string): Promise<UncompleteResult> {
+  try {
+    const { data, error } = await abortable((signal) =>
+      supabase.rpc('delete_task_completion', { p_completion_id: completionId }).abortSignal(signal),
+    );
+    if (error) return { ok: false, gone: answered(error) };
+    const back = (data ?? {}) as { xp_returned?: number; coins_returned?: number };
+    return { ok: true, xp: Number(back.xp_returned) || 0, coins: Number(back.coins_returned) || 0 };
+  } catch {
+    return { ok: false, gone: false };
   }
 }
 

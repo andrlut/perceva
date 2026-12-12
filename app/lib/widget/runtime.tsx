@@ -41,7 +41,10 @@ import {
   loadRewards,
   logMeasureStep,
   redeemReward,
+  uncompletePractice,
   undoRedemption,
+  type CompleteResult,
+  type UncompleteResult,
 } from './pages';
 import {
   agePage,
@@ -124,6 +127,29 @@ const GATES: Partial<Record<WidgetTab, UnlockFeature[]>> = {
 const ARM_GUARD_MS = 400;
 /** Same idea between redeeming and undoing. */
 const UNDO_GUARD_MS = 1_200;
+/** A tap on a practice while the picture that turned its row around is
+ *  still being made, or this soon after it reached the screen, was aimed at
+ *  the picture from before (a second, impatient tap): checking a practice
+ *  must not uncheck it, and undoing one completion must not undo two. Only
+ *  for a row that changed sides from here this recently. */
+const TOGGLE_GUARD_MS = 1_200;
+const TOGGLE_RECENT_MS = 20_000;
+/**
+ * Making a widget's picture keeps the phone's one line to the native side
+ * busy for seconds (measured: about 2 s for a page with no list, 4 s for a
+ * long one), and whatever is handed over after a picture waits behind it —
+ * a request to the server included. So a request is always handed over
+ * FIRST, and only then the picture.
+ *
+ * A write, and a read with nothing saved to show meanwhile, are given this
+ * long to answer before anything is drawn: answered in time, one picture
+ * (the true one) is made instead of two. A read with a saved copy to show
+ * only gets the time it takes to leave: most of the time the answer says
+ * what the saved copy already does, and that copy is then the only picture.
+ */
+const READ_HEAD_START_MS = 700;
+const READ_SENT_MS = 250;
+const WRITE_HEAD_START_MS = 450;
 /** A tab tapped while its saved copy is this young shows that copy and
  *  reads nothing. Short for the two pages a tap can change; the app's own
  *  refresh ages every page it did not just read (see refreshTodayWidget). */
@@ -153,8 +179,17 @@ const APP_REFRESH_MS = 20_000;
  *  limit (9 s) and room to draw the answer. */
 const WRITE_FLOOR_MS = 11_000;
 
-/** Practices with a yes/no completion on its way to the server. */
+/** Practices with a yes/no completion (or its undo) on its way to the
+ *  server. */
 const busy = new Set<string>();
+
+/** When each practice last changed sides from here (done <-> open). */
+const toggledAt = new Map<string, number>();
+
+/** When each widget's latest picture was made, and how many handed over for
+ *  it are not made yet (see landing). */
+const landedAt = new Map<number, number>();
+const making = new Map<number, number>();
 
 /** Measured practices: the steps tapped but not yet answered, sent one after
  *  the other (a second "+" must not be lost, nor race the first). `lost`:
@@ -203,18 +238,59 @@ let widgetCount: number | null = null;
  *  out: a second tap that only re-stamps one must not count as a change. */
 function signatureOf(page: WidgetPage, ui: WidgetUi, prefs: WidgetPrefs, info: WidgetInfo, store: Store, now: Date): string {
   const { armedAt: _armedAt, redeemed, ...rest } = ui;
-  return JSON.stringify([
-    page,
-    rest,
-    redeemed ? { ...redeemed, at: 0 } : null,
-    prefs,
-    info.width,
-    info.height,
-    info.screenInfo?.fontScale,
-    widgetDateKey(now),
-    currentAudio(),
-    listenBlocked(store, now.getTime()),
-  ]);
+  return JSON.stringify(
+    [
+      page,
+      rest,
+      redeemed ? { ...redeemed, at: 0 } : null,
+      prefs,
+      info.width,
+      info.height,
+      info.screenInfo?.fontScale,
+      widgetDateKey(now),
+      currentAudio(),
+      listenBlocked(store, now.getTime()),
+    ],
+    // Of a practice's completions the picture only shows whether there is
+    // something to undo, and what one completion pays is not drawn at all.
+    (key, value) => (key === 'doneIds' ? value != null : key === 'pays' ? undefined : value),
+  );
+}
+
+/**
+ * Resolves once the picture just handed over for a widget has been made,
+ * with how long that took (null: not known). The question travels the same
+ * line as the drawing, so its answer only comes back after it.
+ */
+function landing(widgetId: number): Promise<number | null> {
+  const asked = Date.now();
+  making.set(widgetId, (making.get(widgetId) ?? 0) + 1);
+  const made = () => making.set(widgetId, Math.max(0, (making.get(widgetId) ?? 1) - 1));
+  return getWidgetInfo(TODAY_WIDGET).then(
+    () => {
+      made();
+      const at = Date.now();
+      landedAt.set(widgetId, at);
+      return at - asked;
+    },
+    () => {
+      made();
+      return null;
+    },
+  );
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, Math.max(0, ms)));
+}
+
+/** Wait for `work`, but no longer than `ms` (see READ_HEAD_START_MS). Never
+ *  throws: whoever awaits the work itself hears how it went. */
+function headStart(work: Promise<unknown>, ms: number): Promise<void> {
+  return Promise.race([work.then(
+    () => {},
+    () => {},
+  ), sleep(ms)]);
 }
 
 /** Thrown inside the library's render callback to draw nothing. */
@@ -391,9 +467,11 @@ interface Session {
   render: Render;
   /** Who is signed in, once this event has asked. */
   who?: Promise<Who>;
-  /** For the timing sent with a tap: drawings made, and when the first was. */
+  /** For the timing sent with a tap: drawings made, when the first was
+   *  handed over, and how long it then took to be made. */
   draws: number;
   firstDrawMs?: number;
+  firstLanding?: Promise<number | null>;
 }
 
 /** Who is signed in — asked once per event, and never for longer than the
@@ -430,6 +508,8 @@ function draw(s: Session, page: WidgetPage): void {
     lastPage.set(s.info.widgetId, page);
     s.draws += 1;
     s.firstDrawMs ??= Date.now() - s.startedAt;
+    const landed = landing(s.info.widgetId);
+    s.firstLanding ??= landed;
   } catch {
     // A picture that could not be built must not stop what comes after it
     // (the read, the answer from the server): the next one may well draw.
@@ -444,22 +524,31 @@ function drawSaved(s: Session): boolean {
   return page != null;
 }
 
-/** Saved copy first (so something answers at once), then the fresh read.
- *  With nothing saved, the page says it is loading — a tab that was tapped
- *  must show that it was. Out of time, it settles for what is saved.
+/** The widget's current tab, read from the server. The read is asked for
+ *  BEFORE anything is drawn (see READ_HEAD_START_MS); then the saved copy
+ *  is drawn while it answers — or, with nothing saved and no answer yet,
+ *  the page says it is loading: a tab that was tapped must show that it
+ *  was. Out of time, it settles for what is saved.
  *
  *  `soft` (a tab tap): when the saved copy was read moments ago, it is the
  *  answer — nothing is read, and nothing is drawn a second time. */
 async function show(s: Session, soft: boolean = false): Promise<void> {
   const tab = ui(s).tab;
-  const drew = drawSaved(s);
-  if (!drew) draw(s, loadingPage(tab));
-  if (soft && drew && inFlight === 0 && !isSuspect(s.store, tab) && pageAge(s.store, tab) < FRESH_MS[tab]) return;
+  if (soft && inFlight === 0 && !isSuspect(s.store, tab) && pageAge(s.store, tab) < FRESH_MS[tab] && drawSaved(s)) {
+    return;
+  }
   const left = () => timeLeft(s);
-  const who = await whoOf(s);
-  const page = await freshPage(s.store, tab, who, s.prefs, s.now, left);
+  const got: { page: WidgetPage | null } = { page: null };
+  const reading = whoOf(s)
+    .then((who) => freshPage(s.store, tab, who, s.prefs, s.now, left))
+    .then((page) => {
+      got.page = page;
+    });
+  await headStart(reading, savedPage(s.store, tab, s.now) ? READ_SENT_MS : READ_HEAD_START_MS);
   // Another tap may have changed the tab meanwhile: that one draws itself.
-  if (ui(s).tab === tab) draw(s, page);
+  if (!got.page && ui(s).tab === tab && !drawSaved(s)) draw(s, loadingPage(tab));
+  await reading;
+  if (got.page && ui(s).tab === tab) draw(s, got.page);
 }
 
 /**
@@ -555,6 +644,7 @@ async function redrawSaved(store: Store, prefs: WidgetPrefs, now: Date, except?:
   try {
     const widgets = await getWidgetInfo(TODAY_WIDGET);
     widgetCount = widgets.length;
+    const drew = new Set<number>();
     await Promise.all(
       widgets
         .filter((w) => w.widgetId !== except)
@@ -578,9 +668,15 @@ async function redrawSaved(store: Store, prefs: WidgetPrefs, now: Date, except?:
               if (lastDrawn.get(info.widgetId) === signature) throw NOTHING_NEW;
               lastDrawn.set(info.widgetId, signature);
               lastPage.set(info.widgetId, page);
+              drew.add(info.widgetId);
               return represent(page, current, prefs, info, store, now);
             },
-          }).catch(() => {}),
+          }).then(
+            () => {
+              if (drew.has(widgetId)) void landing(widgetId);
+            },
+            () => {},
+          ),
         ),
     );
   } catch {
@@ -612,15 +708,25 @@ async function onComplete(s: Session, taskId: string): Promise<void> {
   // Already done (another widget, an earlier tap): this picture was behind.
   if (row.done) return redraw(s);
 
+  if (toggledTooSoon(s, taskId)) return;
+
   busy.add(taskId);
   beginWrite(s.store);
   patchPractice(s, taskId, (r) => {
     r.done = true;
+    // Being written: its id comes with the answer.
+    r.doneIds = [];
   });
+  toggledAt.set(taskId, Date.now());
   setUi(s, { ...ui(s), notice: undefined });
-  drawSaved(s);
+  // The request first, the picture after it (see WRITE_HEAD_START_MS) — and
+  // no picture of the guess when the answer is already in.
+  const got: { result: CompleteResult | null } = { result: null };
+  const completing = completePractice(taskId, s.now).then((r) => (got.result = r));
+  await headStart(completing, WRITE_HEAD_START_MS);
+  if (!got.result) drawSaved(s);
 
-  const result = await completePractice(taskId, s.now);
+  const result = await completing;
   endWrite(s.store);
   // Whatever the answer (with none, it may have counted too): Perfil's
   // saved XP is from before this.
@@ -632,11 +738,13 @@ async function onComplete(s: Session, taskId: string): Promise<void> {
       r.done = true;
       r.xp = result.xp;
       r.coins = result.coins;
+      r.doneIds = result.completionId ? [result.completionId] : [];
     });
     addCoins(s, result.coins);
     track('widget_complete');
     return redraw(s);
   }
+  toggledAt.delete(taskId);
   if (result.already) return show(s);
   // Not done, as far as is known, so the row opens again: tapping it once
   // more is always safe (the day is checked on the server before every
@@ -645,8 +753,93 @@ async function onComplete(s: Session, taskId: string): Promise<void> {
   // list stays, marked out of date.
   patchPractice(s, taskId, (r) => {
     r.done = false;
+    r.doneIds = undefined;
   });
   setUi(s, { ...ui(s), notice: 'completeFailed' });
+  return show(s);
+}
+
+/** See TOGGLE_GUARD_MS. */
+function toggledTooSoon(s: Session, taskId: string): boolean {
+  const now = Date.now();
+  const widgetId = s.info.widgetId;
+  return (
+    now - (toggledAt.get(taskId) ?? 0) < TOGGLE_RECENT_MS &&
+    ((making.get(widgetId) ?? 0) > 0 || now - (landedAt.get(widgetId) ?? 0) < TOGGLE_GUARD_MS)
+  );
+}
+
+/**
+ * A tap on a practice done today: its last completion is undone, as the
+ * app's "desfazer" does — the XP and the coins it paid go back.
+ */
+async function onUncomplete(s: Session, taskId: string): Promise<void> {
+  const row = trusted(s, 'practices')?.rows.find((r) => r.id === taskId);
+  // Nothing to trust, or the list moved on: read it again rather than guess.
+  if (!row) return show(s);
+  if (busy.has(taskId)) return;
+  // Not done any more (undone in the app, or by an earlier tap): this
+  // picture was behind.
+  if (!row.done) return redraw(s);
+  if (toggledTooSoon(s, taskId)) return;
+  const ids = row.doneIds ?? [];
+  const completionId = ids[ids.length - 1];
+  // Which completion is not known (a copy saved before the widget kept
+  // them, or one whose answer never came): the read brings it, and the next
+  // tap undoes. A measured practice is undone through its amounts, in the
+  // app.
+  if (!completionId || row.measure) return show(s);
+
+  const before = { xp: row.xp, coins: row.coins };
+  const last = ids.length === 1;
+  const settle = (r: PracticeRow, back: { xp: number; coins: number } | null) => {
+    r.doneIds = last ? undefined : ids.filter((id) => id !== completionId);
+    r.done = !last;
+    // Open again: what completing it pays. Still done (it was completed
+    // more than once today): what is left of the day's pay, once known.
+    r.xp = last ? (r.pays?.xp ?? before.xp) : Math.max(0, before.xp - (back?.xp ?? 0));
+    r.coins = last ? (r.pays?.coins ?? before.coins) : Math.max(0, before.coins - (back?.coins ?? 0));
+  };
+  const restore = (r: PracticeRow) => {
+    r.doneIds = ids;
+    r.done = true;
+    r.xp = before.xp;
+    r.coins = before.coins;
+  };
+
+  busy.add(taskId);
+  beginWrite(s.store);
+  patchPractice(s, taskId, (r) => settle(r, null));
+  toggledAt.set(taskId, Date.now());
+  setUi(s, { ...ui(s), notice: undefined });
+  // The request first, the picture after it (see WRITE_HEAD_START_MS) — and
+  // no picture of the guess when the answer is already in.
+  const got: { result: UncompleteResult | null } = { result: null };
+  const undoing = uncompletePractice(completionId).then((r) => (got.result = r));
+  await headStart(undoing, WRITE_HEAD_START_MS);
+  if (!got.result) drawSaved(s);
+
+  const result = await undoing;
+  endWrite(s.store);
+  // Whatever the answer (with none, it may have counted too): Perfil's
+  // saved XP is from before this.
+  agePage(s.store, 'profile');
+  busy.delete(taskId);
+
+  if (result.ok) {
+    patchPractice(s, taskId, (r) => settle(r, result));
+    // The balance never goes below zero on the server either.
+    addCoins(s, -Math.min(result.coins, savedData(s.store, 'rewards', s.now)?.coins ?? 0));
+    track('widget_uncomplete');
+    return redraw(s);
+  }
+  // Not undone, as far as is known, so the row is done again. With an
+  // answer (it is not there any more: undone in the app), the read that
+  // follows shows the truth and there is nothing to say. With none, asking
+  // again is safe: the same completion is never undone twice.
+  patchPractice(s, taskId, restore);
+  toggledAt.delete(taskId);
+  if (!result.gone) setUi(s, { ...ui(s), notice: 'uncompleteFailed' });
   return show(s);
 }
 
@@ -668,7 +861,6 @@ function onMeasure(s: Session, taskId: string, step: number): Promise<void> | vo
     if (r.measure.total >= r.measure.target) r.done = true;
   });
   setUi(s, { ...ui(s), notice: undefined });
-  drawSaved(s);
 
   const turn = queue.tail.then(async () => {
     // A step ahead of this one got no answer, or this one waited in line for
@@ -717,7 +909,11 @@ function onMeasure(s: Session, taskId: string, step: number): Promise<void> | vo
   });
   // Whatever happens to this step, the next one of the same practice runs.
   queue.tail = turn.catch(() => {});
-  return turn;
+  // The request first, the picture after it (see WRITE_HEAD_START_MS).
+  return headStart(turn, WRITE_HEAD_START_MS).then(() => {
+    drawSaved(s);
+    return turn;
+  });
 }
 
 /** First tap on a reward (or the ✕, with an empty id): nothing is spent. */
@@ -757,9 +953,16 @@ async function onRewardConfirm(s: Session, rewardId: string): Promise<void> {
   beginWrite(s.store);
   setUi(s, { ...baseUi(current), tab: 'rewards', redeemed: pending });
   addCoins(s, -cost);
-  drawSaved(s);
+  // The request first, the picture after it (see WRITE_HEAD_START_MS) — and
+  // no picture of the guess when the answer is already in.
+  let answered = false;
+  const redeeming = redeemReward(rewardId, at).finally(() => {
+    answered = true;
+  });
+  await headStart(redeeming, WRITE_HEAD_START_MS);
+  if (!answered) drawSaved(s);
 
-  const result = await redeemReward(rewardId, at);
+  const result = await redeeming;
   endWrite(s.store);
   const stillShown = ui(s).redeemed?.at === pending.at;
 
@@ -802,9 +1005,12 @@ async function onRewardUndo(s: Session, rewardId: string): Promise<void> {
   beginWrite(s.store);
   setUi(s, { ...ui(s), redeemed: undefined, notice: undefined });
   addCoins(s, redeemed.cost);
+  // The request first, the picture after it (see WRITE_HEAD_START_MS).
+  const takingBack = undoRedemption(redeemed.redemptionId);
+  await headStart(takingBack, WRITE_HEAD_START_MS);
   const drawn = drawSaved(s);
 
-  const result = await undoRedemption(redeemed.redemptionId);
+  const result = await takingBack;
   endWrite(s.store);
   undoing.delete(rewardId);
   if (result.ok) {
@@ -913,6 +1119,10 @@ function onClick(
       const taskId = id('taskId');
       return taskId ? onComplete(s, taskId) : show(s);
     }
+    case WIDGET_ACTION.uncomplete: {
+      const taskId = id('taskId');
+      return taskId ? onUncomplete(s, taskId) : show(s);
+    }
     case WIDGET_ACTION.measure: {
       const taskId = id('taskId');
       return taskId ? onMeasure(s, taskId, Number(data.step)) : show(s);
@@ -940,6 +1150,7 @@ function onClick(
  *  the audio. */
 const SHARED = new Set<string>([
   WIDGET_ACTION.complete,
+  WIDGET_ACTION.uncomplete,
   WIDGET_ACTION.measure,
   WIDGET_ACTION.rewardConfirm,
   WIDGET_ACTION.rewardUndo,
@@ -1004,16 +1215,29 @@ export async function widgetTaskHandler(props: WidgetTaskHandlerProps, listened?
         await onClick(s, action, props.clickActionData ?? {}, listened);
         if (audioMoved || (action && SHARED.has(action))) await redrawOthers(s);
         // How the tap went, for tuning: which kind, how long after the JS
-        // came up it arrived, how long until its first picture and its end.
-        track('widget_tap', {
-          // Only the names this file knows: never text from outside.
-          action: action && KNOWN_ACTIONS.has(action) ? action.toLowerCase() : 'other',
-          js_age_ms: age,
-          first_draw_ms: s.firstDrawMs ?? null,
-          total_ms: Date.now() - startedAt,
-          draws: s.draws,
-        });
+        // came up it arrived, how long until its first picture was handed
+        // over, how long that picture then took to be made (the slow part:
+        // see READ_HEAD_START_MS), and how long until the tap's end.
+        const totalMs = Date.now() - startedAt;
+        const shown = lastPage.get(info.widgetId);
+        const rows = shown && shown.state.kind === 'ready' && 'rows' in shown.state.data ? shown.state.data.rows.length : null;
+        const patience = Math.min(8_000, timeLeft(s) - 1_000);
+        const told = Promise.race([s.firstLanding ?? null, sleep(patience).then(() => null)]).then((drawMs) =>
+          track('widget_tap', {
+            // Only the names this file knows: never text from outside.
+            action: action && KNOWN_ACTIONS.has(action) ? action.toLowerCase() : 'other',
+            js_age_ms: age,
+            first_draw_ms: s.firstDrawMs ?? null,
+            draw_ms: drawMs,
+            total_ms: totalMs,
+            draws: s.draws,
+            tab: shown?.tab ?? null,
+            rows,
+            widgets: widgetCount,
+          }),
+        );
         if (BROWSING.has(action)) await prefetch(s);
+        await told;
         break;
       }
       case 'WIDGET_ADDED':

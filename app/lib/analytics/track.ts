@@ -140,6 +140,7 @@ export type AppEventName =
   | 'widget_installed'
   | 'widget_tab'
   | 'widget_complete'
+  | 'widget_uncomplete'
   | 'widget_measure'
   | 'widget_redeem'
   | 'widget_undo_redeem'

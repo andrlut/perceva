@@ -509,10 +509,15 @@ function PracticeItem({ ctx, row }: { ctx: Ctx; row: PracticeRow }) {
   const accent = row.accent === 'coin' ? p.coin : row.accent ? p.dimension[row.accent] : p.violet;
   const measured = row.measure != null && !row.done;
 
-  // One tap completes (or adds one step of a measured practice). A practice
-  // already done opens the app: undoing, and the "+1", live there.
+  // One tap completes (or adds one step of a measured practice), and one tap
+  // on a practice done today unchecks it. A measured one that is done opens
+  // the app: its amounts are undone there (and so does a row from a copy of
+  // the list saved before the widget kept track of the completions).
+  const undoable = row.done && !row.measure && row.doneIds != null;
   const click: Click = row.done
-    ? openApp
+    ? undoable
+      ? { clickAction: WIDGET_ACTION.uncomplete, clickActionData: { taskId: row.id } }
+      : openApp
     : measured
       ? { clickAction: WIDGET_ACTION.measure, clickActionData: { taskId: row.id, step: row.measure!.step } }
       : { clickAction: WIDGET_ACTION.complete, clickActionData: { taskId: row.id } };
@@ -526,7 +531,9 @@ function PracticeItem({ ctx, row }: { ctx: Ctx; row: PracticeRow }) {
     <RowCard
       ctx={ctx}
       click={click}
-      label={row.done ? t('practices.doneLabel', { title: row.title }) : row.title}
+      label={
+        row.done ? t(undoable ? 'practices.doneLabelUndo' : 'practices.doneLabel', { title: row.title }) : row.title
+      }
       background={row.done ? p.rowMuted : p.row}
       left={<FlexWidget style={{ width: 4, height: 26, borderRadius: 2, backgroundColor: row.done ? p.xp : accent }} />}
       right={<Mark ctx={ctx} svg={measured ? plusMark(p) : checkMark(row.done, p)} />}
