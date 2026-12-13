@@ -10,6 +10,7 @@ import {
 } from '@/lib/unlock/constants';
 
 import { baseUi, type PageData, type WidgetGrain, type WidgetTab, type WidgetUi } from './model';
+import { wait } from './native';
 
 /**
  * Widget "Hoje" — what the widget keeps between two events, and who is asking.
@@ -55,17 +56,24 @@ export function abortable<T>(
 ): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const controller = new AbortController();
-    const timer = setTimeout(() => {
+    // Not setTimeout: the limit must hold where JS timers stand still (see
+    // ./native).
+    let settled = false;
+    void wait(ms).then(() => {
+      if (settled) return;
+      settled = true;
       controller.abort();
       reject(new Error('widget: timed out'));
-    }, ms);
+    });
     Promise.resolve(run(controller.signal)).then(
       (v) => {
-        clearTimeout(timer);
+        if (settled) return;
+        settled = true;
         resolve(v);
       },
       (e) => {
-        clearTimeout(timer);
+        if (settled) return;
+        settled = true;
         reject(e);
       },
     );

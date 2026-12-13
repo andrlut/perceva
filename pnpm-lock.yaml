@@ -8,6 +8,9 @@ patchedDependencies:
   '@bacons/apple-targets@4.0.7':
     hash: faa1508bc375295b0155948b45d21a93c0a3fa654b1aa277aa24de39cdf032b0
     path: patches/@bacons__apple-targets@4.0.7.patch
+  react-native-android-widget@0.26.1:
+    hash: b298bef7889e2bcbf973fde94582d9e7794ac697ec4435c8336dc158acd60bd2
+    path: patches/react-native-android-widget@0.26.1.patch
 
 importers:
 
@@ -165,7 +168,7 @@ importers:
         version: 0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0)
       react-native-android-widget:
         specifier: 0.26.1
-        version: 0.26.1(expo@54.0.35)(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)
+        version: 0.26.1(patch_hash=b298bef7889e2bcbf973fde94582d9e7794ac697ec4435c8336dc158acd60bd2)(expo@54.0.35)(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)
       react-native-draggable-flatlist:
         specifier: ^4.0.3
         version: 4.0.3(@babel/core@7.29.0)(react-native-gesture-handler@2.28.0(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0))(react-native-reanimated@4.1.7(react-native-worklets@0.5.1(@babel/core@7.29.0)(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0))(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0))(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0))
@@ -9535,7 +9538,7 @@ snapshots:
 
   react-is@19.2.5: {}
 
-  react-native-android-widget@0.26.1(expo@54.0.35)(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0):
+  react-native-android-widget@0.26.1(patch_hash=b298bef7889e2bcbf973fde94582d9e7794ac697ec4435c8336dc158acd60bd2)(expo@54.0.35)(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0):
     dependencies:
       react: 19.1.0
       react-native: 0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0)

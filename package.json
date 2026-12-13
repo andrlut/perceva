@@ -20,7 +20,8 @@
   },
   "pnpm": {
     "patchedDependencies": {
-      "@bacons/apple-targets@4.0.7": "patches/@bacons__apple-targets@4.0.7.patch"
+      "@bacons/apple-targets@4.0.7": "patches/@bacons__apple-targets@4.0.7.patch",
+      "react-native-android-widget@0.26.1": "patches/react-native-android-widget@0.26.1.patch"
     }
   }
 }

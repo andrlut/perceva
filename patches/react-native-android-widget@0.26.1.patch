@@ -1,0 +1,799 @@
+diff --git a/android/src/main/java/com/reactnativeandroidwidget/AndroidWidgetModule.java b/android/src/main/java/com/reactnativeandroidwidget/AndroidWidgetModule.java
+index 68fe261f591da93c4245726d0cef13c043c513d6..0be6606400d7e8717a4d589771f1f83ef12e58ff 100644
+--- a/android/src/main/java/com/reactnativeandroidwidget/AndroidWidgetModule.java
++++ b/android/src/main/java/com/reactnativeandroidwidget/AndroidWidgetModule.java
+@@ -3,6 +3,7 @@ package com.reactnativeandroidwidget;
+ import android.app.Activity;
+ import android.appwidget.AppWidgetManager;
+ import android.content.Intent;
++import android.os.SystemClock;
+ 
+ import androidx.annotation.NonNull;
+ 
+@@ -26,33 +27,94 @@ public class AndroidWidgetModule extends com.reactnativeandroidwidget.AndroidWid
+         return NAME;
+     }
+ 
++    // Every drawing runs on the module's own thread, one after the other (see
++    // RNWidgetThreads): the thread shared by all native modules stays free.
++
+     @ReactMethod
+-    public void drawWidget(ReadableMap config, String widgetName) {
+-        try {
+-            new RNWidget(getReactApplicationContext(), config, widgetName).drawWidgets();
+-        } catch (Exception e) {
+-            e.printStackTrace();
+-        }
++    public void drawWidget(final ReadableMap config, final String widgetName) {
++        RNWidgetThreads.draw().post(new Runnable() {
++            @Override
++            public void run() {
++                try {
++                    new RNWidget(getReactApplicationContext(), config, widgetName).drawWidgets();
++                } catch (Throwable e) {
++                    e.printStackTrace();
++                }
++            }
++        });
+     }
+ 
+     @ReactMethod
+-    public void drawWidgetById(ReadableMap config, String widgetName, double widgetId) {
+-        try {
+-            new RNWidget(getReactApplicationContext(), config, widgetName).drawWidget((int) widgetId);
+-        } catch (Exception e) {
+-            e.printStackTrace();
+-        }
++    public void drawWidgetById(final ReadableMap config, final String widgetName, final double widgetId) {
++        RNWidgetThreads.draw().post(new Runnable() {
++            @Override
++            public void run() {
++                try {
++                    new RNWidget(getReactApplicationContext(), config, widgetName).drawWidget((int) widgetId);
++                } catch (Throwable e) {
++                    e.printStackTrace();
++                }
++            }
++        });
+     }
+ 
++    /**
++     * Draw one widget and say when it is done: resolves once the picture has
++     * been handed to the launcher, with how long each part took (ms).
++     * options.rowCache: keep the list rows that did not change (RNWidgetRowCache).
++     */
+     @ReactMethod
+-    public void createPreview(ReadableMap config, double width, double height, Promise promise) {
+-        try {
+-            WritableMap preview = new RNWidget(getReactApplicationContext(), config).createPreview((int) width, (int) height);
+-            promise.resolve(preview);
+-        } catch (Exception e) {
+-            e.printStackTrace();
+-            promise.reject(e);
+-        }
++    public void drawWidgetByIdAsync(final ReadableMap config, final String widgetName, final double widgetId, final ReadableMap options, final Promise promise) {
++        final long asked = SystemClock.elapsedRealtime();
++        final boolean rowCache = options != null && options.hasKey("rowCache") && !options.isNull("rowCache") && options.getBoolean("rowCache");
++        RNWidgetThreads.draw().post(new Runnable() {
++            @Override
++            public void run() {
++                try {
++                    long started = SystemClock.elapsedRealtime();
++                    WritableMap timings = new RNWidget(getReactApplicationContext(), config, widgetName).drawWidgetTimed((int) widgetId, rowCache);
++                    timings.putDouble("queuedMs", started - asked);
++                    timings.putDouble("totalMs", SystemClock.elapsedRealtime() - asked);
++                    promise.resolve(timings);
++                } catch (Throwable e) {
++                    e.printStackTrace();
++                    // The class only: a message may carry a picture's file name, which is a secret.
++                    promise.reject("E_WIDGET_DRAW", e.getClass().getSimpleName());
++                }
++            }
++        });
++    }
++
++    /**
++     * A timer that does not depend on the screen: React Native's own timers
++     * stand still while the app is paused and no headless task is counted as
++     * running, and the widget's work happens exactly then.
++     */
++    @ReactMethod
++    public void sleep(double ms, final Promise promise) {
++        long delay = (long) Math.max(0d, Math.min(ms, 10d * 60d * 1000d));
++        RNWidgetThreads.timer().postDelayed(new Runnable() {
++            @Override
++            public void run() {
++                promise.resolve(null);
++            }
++        }, delay);
++    }
++
++    @ReactMethod
++    public void createPreview(final ReadableMap config, final double width, final double height, final Promise promise) {
++        RNWidgetThreads.draw().post(new Runnable() {
++            @Override
++            public void run() {
++                try {
++                    WritableMap preview = new RNWidget(getReactApplicationContext(), config).createPreview((int) width, (int) height);
++                    promise.resolve(preview);
++                } catch (Throwable e) {
++                    e.printStackTrace();
++                    promise.reject("E_WIDGET_PREVIEW", e.getClass().getSimpleName());
++                }
++            }
++        });
+     }
+ 
+     @ReactMethod
+diff --git a/android/src/main/java/com/reactnativeandroidwidget/RNWidget.java b/android/src/main/java/com/reactnativeandroidwidget/RNWidget.java
+index df7e6a63f04000f08bd0260b8c059c62eefca764..fad6085fb9bddd9773da5868b14d830672d9fdd7 100644
+--- a/android/src/main/java/com/reactnativeandroidwidget/RNWidget.java
++++ b/android/src/main/java/com/reactnativeandroidwidget/RNWidget.java
+@@ -10,6 +10,7 @@ import android.graphics.Rect;
+ import android.net.Uri;
+ import android.os.Build;
+ import android.os.Bundle;
++import android.os.SystemClock;
+ import android.util.Base64;
+ import android.util.TypedValue;
+ import android.view.View;
+@@ -122,6 +123,206 @@ public class RNWidget {
+             .updateAppWidget(widgetId, remoteWidgetView);
+     }
+ 
++    /** drawWidget, with how long it took; rowCache picks the path that keeps unchanged list rows. */
++    public WritableMap drawWidgetTimed(int widgetId, boolean rowCache) throws Exception {
++        long started = SystemClock.elapsedRealtime();
++        WritableMap timings;
++        if (rowCache) {
++            timings = drawWidgetCached(widgetId);
++        } else {
++            drawWidget(widgetId);
++            timings = Arguments.createMap();
++        }
++        timings.putBoolean("rowCache", rowCache);
++        timings.putDouble("drawMs", SystemClock.elapsedRealtime() - started);
++        return timings;
++    }
++
++    /**
++     * The same picture as drawWidget, made with less work: a list row whose
++     * description did not change keeps the picture it has (RNWidgetRowCache),
++     * and nothing the launcher may still be showing is deleted before the new
++     * picture is out.
++     */
++    private WritableMap drawWidgetCached(int widgetId) throws Exception {
++        long started = SystemClock.elapsedRealtime();
++        ReadableMap light = config.getMap("light");
++        ReadableMap dark = config.getMap("dark");
++        int width = RNWidgetUtil.getWidgetWidth(appContext, widgetId);
++        int height = RNWidgetUtil.getWidgetHeight(appContext, widgetId);
++
++        RemoteViews remoteWidgetView = new RemoteViews(appContext.getPackageName(), R.layout.rn_widget);
++
++        WidgetWithViews lightViews = WidgetFactory.buildWidgetFromRoot(
++            appContext, Arguments.makeNativeMap(light.toHashMap()), width, height, false);
++        WidgetWithViews darkViews = dark == null ? null : WidgetFactory.buildWidgetFromRoot(
++            appContext, Arguments.makeNativeMap(dark.toHashMap()), width, height, false);
++        long built = SystemClock.elapsedRealtime();
++
++        // The rows first (as the library does): a row that cannot be built
++        // fails the drawing before any main picture is written.
++        List<CollectionView> lightCollections = lightViews.getCollectionViews();
++        List<CollectionView> darkCollections = darkViews == null ? null : darkViews.getCollectionViews();
++        int collections = Math.min(lightCollections.size(), RNWidgetCollectionService.MAX_COLLECTION_WIDGETS);
++        if (darkCollections != null) {
++            collections = Math.min(collections, darkCollections.size());
++        }
++        int[] counts = new int[2];
++        List<List<Bundle>> lightRows = new ArrayList<>();
++        List<List<Bundle>> darkRows = new ArrayList<>();
++        for (int i = 0; i < collections; i++) {
++            List<Bundle> rows = RNWidgetRowCache.rows(appContext, widgetId, i, "light", lightCollections.get(i), counts);
++            lightRows.add(rows);
++            darkRows.add(darkCollections == null
++                ? rows
++                : RNWidgetRowCache.rows(appContext, widgetId, i, "dark", darkCollections.get(i), counts));
++        }
++        long rowed = SystemClock.elapsedRealtime();
++
++        String lightName = RNWidgetImageProvider.writeImage(
++            appContext, "widget_" + widgetId + "_mode_light", drawViewToBitmap(lightViews.getRootView()));
++        String darkName = darkViews == null ? lightName : RNWidgetImageProvider.writeImage(
++            appContext, "widget_" + widgetId + "_mode_dark", drawViewToBitmap(darkViews.getRootView()));
++        remoteWidgetView.setImageViewUri(R.id.rn_widget_image_light, RNWidgetImageProvider.getImageUri(appContext, lightName));
++        remoteWidgetView.setImageViewUri(R.id.rn_widget_image_dark, RNWidgetImageProvider.getImageUri(appContext, darkName));
++        if (lightViews.getRootAccessibilityLabel() != null) {
++            remoteWidgetView.setContentDescription(R.id.rn_widget_clickable_container, lightViews.getRootAccessibilityLabel());
++        }
++        long rooted = SystemClock.elapsedRealtime();
++
++        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
++            addClickableAreas(widgetId, remoteWidgetView, lightViews);
++        }
++        addCachedCollectionViews(widgetId, remoteWidgetView, lightViews, lightRows, darkRows, collections);
++
++        AppWidgetManager.getInstance(appContext)
++            .updateAppWidget(widgetId, remoteWidgetView);
++        long published = SystemClock.elapsedRealtime();
++
++        // Only now: until the new picture is out, the launcher may still open the old files.
++        RNWidgetImageProvider.deleteMainImagesExcept(appContext, widgetId, lightName, darkName);
++        RNWidgetRowCache.sweep(appContext, widgetId, lightRows, darkRows);
++
++        WritableMap timings = Arguments.createMap();
++        timings.putDouble("buildMs", built - started);
++        timings.putDouble("rowsMs", rowed - built);
++        timings.putDouble("rootMs", rooted - rowed);
++        timings.putDouble("publishMs", published - rooted);
++        timings.putInt("rows", counts[0]);
++        timings.putInt("rowsKept", counts[1]);
++        return timings;
++    }
++
++    private void addCachedCollectionViews(int widgetId, RemoteViews remoteWidgetView, WidgetWithViews widgetWithViews, List<List<Bundle>> lightRows, List<List<Bundle>> darkRows, int collections) {
++        remoteWidgetView.removeAllViews(R.id.rn_widget_collection_container);
++
++        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
++            remoteWidgetView.setViewLayoutWidth(
++                R.id.rn_widget_collection_container,
++                RNWidgetUtil.getWidgetWidth(appContext, widgetId),
++                TypedValue.COMPLEX_UNIT_DIP
++            );
++            remoteWidgetView.setViewLayoutHeight(
++                R.id.rn_widget_collection_container,
++                RNWidgetUtil.getWidgetHeight(appContext, widgetId),
++                TypedValue.COMPLEX_UNIT_DIP
++            );
++        }
++
++        ViewGroup rootView = (ViewGroup) widgetWithViews.getRootView();
++        List<CollectionView> collectionViews = widgetWithViews.getCollectionViews();
++
++        for (int collectionId = 0; collectionId < collections; collectionId++) {
++            View collectionWidget = collectionViews.get(collectionId).getView();
++            Rect offsetViewBounds = new Rect();
++            collectionWidget.getDrawingRect(offsetViewBounds);
++            rootView.offsetDescendantRectToMyCoords(collectionWidget, offsetViewBounds);
++
++            RemoteViews collectionRemoteView = new RemoteViews(appContext.getPackageName(), R.layout.rn_widget_list);
++
++            collectionRemoteView.setViewPadding(
++                R.id.rn_widget_list_positioner,
++                offsetViewBounds.left,
++                offsetViewBounds.top,
++                RNWidgetUtil.dpToPx(appContext, RNWidgetUtil.getWidgetWidth(appContext, widgetId)) - offsetViewBounds.right,
++                RNWidgetUtil.dpToPx(appContext, RNWidgetUtil.getWidgetHeight(appContext, widgetId)) - offsetViewBounds.bottom
++            );
++
++            for (int i = 0; i < listWrappers.length; i++) {
++                if (i != collectionId) {
++                    collectionRemoteView.removeAllViews(listWrappers[i]);
++                }
++            }
++
++            List<Bundle> light = lightRows.get(collectionId);
++            List<Bundle> dark = darkRows.get(collectionId);
++
++            Intent intent = new Intent(appContext, RNWidgetCollectionService.class);
++            intent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId);
++            intent.putExtra("widgetName", widgetName);
++            intent.putExtra("collectionId", collectionId);
++            intent.putExtra("collectionSize", light.size());
++            // Needed for creating a new ListRemoteViewsFactory when re-rendering widget
++            intent.putExtra("random", Math.random());
++            intent.setData(Uri.parse(intent.toUri(Intent.URI_INTENT_SCHEME)));
++
++            ArrayList<Bundle> collectionItemsBundle = new ArrayList<>();
++            for (int i = 0; i < light.size(); i++) {
++                // A copy: the remembered row is shared between drawings.
++                Bundle bundle = new Bundle(light.get(i));
++                String lightImageName = bundle.getString("imageName");
++                bundle.remove("imageName");
++                bundle.putString("lightImageName", lightImageName);
++                bundle.putString("darkImageName", i < dark.size() ? dark.get(i).getString("imageName") : lightImageName);
++                collectionItemsBundle.add(bundle);
++            }
++            intent.putParcelableArrayListExtra("collectionItems", collectionItemsBundle);
++
++            collectionRemoteView.setPendingIntentTemplate(lists[collectionId], createCollectionPendingIntentTemplate(widgetId));
++
++            remoteWidgetView.addView(R.id.rn_widget_collection_container, collectionRemoteView);
++            remoteWidgetView.setRemoteAdapter(lists[collectionId], intent);
++        }
++    }
++
++    /** What the list service needs to know about one row, apart from its pictures. */
++    static Bundle describeItem(CollectionViewItem collectionViewItem) {
++        Bundle bundle = new Bundle();
++        bundle.putString("clickAction", collectionViewItem.getClickAction());
++        bundle.putBundle("clickActionData", Arguments.toBundle(collectionViewItem.getClickActionData()));
++        bundle.putInt("imageWidth", collectionViewItem.getBitmap().getWidth());
++
++        if (collectionViewItem.getItemAccessibilityLabel() != null) {
++            bundle.putString("itemAccessibilityLabel", collectionViewItem.getItemAccessibilityLabel());
++        }
++
++        ArrayList<Bundle> clickableAreas = new ArrayList<>();
++        for (ClickableView clickableView : collectionViewItem.getClickableViews()) {
++            Rect offsetViewBounds = new Rect();
++            clickableView.getView().getDrawingRect(offsetViewBounds);
++            collectionViewItem.getView().offsetDescendantRectToMyCoords(clickableView.getView(), offsetViewBounds);
++
++            Bundle collectionViewMap = new Bundle();
++            collectionViewMap.putInt("left", offsetViewBounds.left);
++            collectionViewMap.putInt("top", offsetViewBounds.top);
++            collectionViewMap.putInt("right", offsetViewBounds.right);
++            collectionViewMap.putInt("bottom", offsetViewBounds.bottom);
++            collectionViewMap.putInt("height", offsetViewBounds.height());
++            collectionViewMap.putInt("width", offsetViewBounds.width());
++            collectionViewMap.putString("clickAction", clickableView.getClickAction());
++            collectionViewMap.putBundle("clickActionData", Arguments.toBundle(clickableView.getClickActionData()));
++            collectionViewMap.putFloat("borderRadius", clickableView.getBorderRadius());
++
++            if (clickableView.getAccessibilityLabel() != null) {
++                collectionViewMap.putString("accessibilityLabel", clickableView.getAccessibilityLabel());
++            }
++
++            clickableAreas.add(collectionViewMap);
++        }
++        bundle.putParcelableArrayList("clickableAreas", clickableAreas);
++        return bundle;
++    }
++
+     public WritableMap createPreview(int width, int height) throws Exception {
+         ReadableMap configClone = Arguments.makeNativeMap(config.toHashMap());
+ 
+diff --git a/android/src/main/java/com/reactnativeandroidwidget/RNWidgetImageProvider.java b/android/src/main/java/com/reactnativeandroidwidget/RNWidgetImageProvider.java
+index 382d72a2856ba02bf530f7172a87c03505f8d7de..434fa8b5474f89cd2aec60166d20ec6139d05057 100644
+--- a/android/src/main/java/com/reactnativeandroidwidget/RNWidgetImageProvider.java
++++ b/android/src/main/java/com/reactnativeandroidwidget/RNWidgetImageProvider.java
+@@ -15,6 +15,7 @@ import java.io.FileNotFoundException;
+ import java.io.FileOutputStream;
+ import java.io.IOException;
+ import java.security.SecureRandom;
++import java.util.Set;
+ import java.util.regex.Matcher;
+ import java.util.regex.Pattern;
+ 
+@@ -148,6 +149,71 @@ public class RNWidgetImageProvider extends ContentProvider {
+         return fileName;
+     }
+ 
++    static boolean imageExists(Context context, String fileName) {
++        return new File(getFolderWithImages(context), fileName).isFile();
++    }
++
++    /**
++     * Write a picture under a name chosen by the caller (RNWidgetRowCache
++     * derives it from a secret). Written aside and moved into place, so a
++     * reader never opens half a file.
++     */
++    static void writeNamedImage(Context context, String fileName, Bitmap bitmap) {
++        if (!IMAGE_NAME.matcher(fileName).matches()) {
++            throw new IllegalArgumentException("Invalid widget image name");
++        }
++        File folder = getFolderWithImages(context);
++        if (!folder.isDirectory() && !folder.mkdirs() && !folder.isDirectory()) {
++            throw new IllegalStateException("Unable to create widget image directory");
++        }
++        File file = new File(folder, fileName);
++        File aside = new File(folder, fileName + ".tmp");
++        try (FileOutputStream stream = new FileOutputStream(aside)) {
++            if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
++                throw new IOException("Unable to encode widget image");
++            }
++        } catch (IOException e) {
++            aside.delete();
++            // Do not attach the exception: it may contain the secret filename.
++            throw new IllegalStateException("Unable to write widget image");
++        }
++        if (!aside.renameTo(file)) {
++            aside.delete();
++            throw new IllegalStateException("Unable to write widget image");
++        }
++    }
++
++    /** The widget's main pictures (both themes), apart from the two in use. */
++    static void deleteMainImagesExcept(Context context, int widgetId, String keepLight, String keepDark) {
++        final String prefix = "widget_" + widgetId + "_mode_";
++        File[] files = getFolderWithImages(context).listFiles(file ->
++            file.getName().startsWith(prefix)
++                && !file.getName().contains("_collection_")
++                && !file.getName().equals(keepLight)
++                && !file.getName().equals(keepDark)
++        );
++        if (files != null) {
++            for (File file : files) {
++                file.delete();
++            }
++        }
++    }
++
++    /** The widget's list row pictures (both themes), apart from the ones named. */
++    static void deleteCollectionImagesExcept(Context context, int widgetId, Set<String> keep) {
++        final String prefix = "widget_" + widgetId + "_mode_";
++        File[] files = getFolderWithImages(context).listFiles(file ->
++            file.getName().startsWith(prefix)
++                && file.getName().contains("_collection_")
++                && !keep.contains(file.getName())
++        );
++        if (files != null) {
++            for (File file : files) {
++                file.delete();
++            }
++        }
++    }
++
+     static Uri getImageUri(Context context, String fileName) {
+         String authority = context.getPackageName() + AUTHORITY_SUFFIX;
+ 
+diff --git a/android/src/main/java/com/reactnativeandroidwidget/RNWidgetJsCommunication.java b/android/src/main/java/com/reactnativeandroidwidget/RNWidgetJsCommunication.java
+index fc4ee8664a27e0b25eef1f2d515b8a1e920a080b..be8d039bbfa7cec9c954135b805d8447aae26243 100644
+--- a/android/src/main/java/com/reactnativeandroidwidget/RNWidgetJsCommunication.java
++++ b/android/src/main/java/com/reactnativeandroidwidget/RNWidgetJsCommunication.java
+@@ -73,6 +73,8 @@ public class RNWidgetJsCommunication {
+             .putInt("width", RNWidgetUtil.getWidgetWidth(context, widgetId))
+             .putInt("height", RNWidgetUtil.getWidgetHeight(context, widgetId))
+             .putString("widgetAction", widgetAction)
++            // When the event was handed to WorkManager: the JS can tell how long it waited to run.
++            .putLong("sentAt", System.currentTimeMillis())
+             .putAll(additionalData)
+             .build();
+     }
+diff --git a/android/src/main/java/com/reactnativeandroidwidget/RNWidgetRowCache.java b/android/src/main/java/com/reactnativeandroidwidget/RNWidgetRowCache.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..6068b484558bb02e746ae235fc14b1150d1642f3
+--- /dev/null
++++ b/android/src/main/java/com/reactnativeandroidwidget/RNWidgetRowCache.java
+@@ -0,0 +1,142 @@
++package com.reactnativeandroidwidget;
++
++import android.content.Context;
++import android.content.SharedPreferences;
++import android.os.Bundle;
++import android.util.Base64;
++
++import com.facebook.react.bridge.ReactApplicationContext;
++import com.reactnativeandroidwidget.builder.CollectionView;
++import com.reactnativeandroidwidget.builder.CollectionViewItem;
++
++import java.nio.charset.StandardCharsets;
++import java.security.MessageDigest;
++import java.security.SecureRandom;
++import java.util.ArrayList;
++import java.util.HashSet;
++import java.util.LinkedHashMap;
++import java.util.List;
++import java.util.Map;
++import java.util.Set;
++
++/**
++ * The rows of a list, kept between drawings. A row is a picture of its own;
++ * most drawings change one row or none, yet every row used to be built and
++ * encoded again, once per theme. Here a row whose description is the same as
++ * last time keeps the picture it already has.
++ *
++ * A picture's file name is derived from the row's description with a key
++ * that never leaves the app, so it stays as unguessable as the random names
++ * the provider uses elsewhere. What is remembered lives in memory only: a
++ * new process draws every row once.
++ *
++ * Only ever used on the drawing thread.
++ */
++final class RNWidgetRowCache {
++    private static final int MAX_ROWS = 240;
++    private static final String PREFS = "rn_widget_row_cache";
++
++    /** image name -> what the list needs to know about the row (no views, no bitmaps). */
++    private static final LinkedHashMap<String, Bundle> ROWS = new LinkedHashMap<String, Bundle>(64, 0.75f, true) {
++        @Override
++        protected boolean removeEldestEntry(Map.Entry<String, Bundle> eldest) {
++            return size() > MAX_ROWS;
++        }
++    };
++
++    private static byte[] secret;
++
++    private RNWidgetRowCache() {
++    }
++
++    /**
++     * The rows of one list in one theme, each with its picture on disk.
++     * counts[0] grows by the rows asked for, counts[1] by the ones that were
++     * already there.
++     */
++    static List<Bundle> rows(ReactApplicationContext context, int widgetId, int collectionId, String mode, CollectionView collectionView, int[] counts) throws Exception {
++        collectionView.measure();
++        String scope = widgetId + "|" + collectionId + "|" + mode
++            + "|" + collectionView.getWidthInPx() + "|" + collectionView.getHeightInPx()
++            + "|" + context.getResources().getDisplayMetrics().densityDpi
++            + "|" + context.getResources().getConfiguration().fontScale + "|";
++        String prefix = "widget_" + widgetId + "_mode_" + mode + "_collection_" + collectionId + "_0_";
++
++        List<Bundle> rows = new ArrayList<>();
++        for (int i = 0; i < collectionView.size(); i++) {
++            String name = prefix + token(context, scope + collectionView.childKey(i)) + ".png";
++            counts[0]++;
++            Bundle known = ROWS.get(name);
++            if (known != null && RNWidgetImageProvider.imageExists(context, name)) {
++                counts[1]++;
++                rows.add(known);
++                continue;
++            }
++            CollectionViewItem item = collectionView.buildChild(context, i);
++            RNWidgetImageProvider.writeNamedImage(context, name, item.getBitmap());
++            Bundle row = RNWidget.describeItem(item);
++            row.putString("imageName", name);
++            ROWS.put(name, row);
++            rows.add(row);
++        }
++        return rows;
++    }
++
++    /**
++     * After a drawing is out: the row pictures of this widget that nothing
++     * remembers any more. The rows of the drawing that just went out are
++     * always kept, remembered or not (a very long list may not fit in what
++     * is remembered).
++     */
++    static void sweep(Context context, int widgetId, List<List<Bundle>> light, List<List<Bundle>> dark) {
++        Set<String> keep = new HashSet<>(ROWS.keySet());
++        keepNames(keep, light);
++        keepNames(keep, dark);
++        RNWidgetImageProvider.deleteCollectionImagesExcept(context, widgetId, keep);
++    }
++
++    private static void keepNames(Set<String> keep, List<List<Bundle>> lists) {
++        for (List<Bundle> rows : lists) {
++            for (Bundle row : rows) {
++                String name = row.getString("imageName");
++                if (name != null) {
++                    keep.add(name);
++                }
++            }
++        }
++    }
++
++    private static String token(Context context, String description) throws Exception {
++        MessageDigest digest = MessageDigest.getInstance("SHA-256");
++        digest.update(secret(context));
++        byte[] hash = digest.digest(description.getBytes(StandardCharsets.UTF_8));
++        StringBuilder token = new StringBuilder(64);
++        for (byte value : hash) {
++            token.append(Character.forDigit((value & 0xff) >>> 4, 16));
++            token.append(Character.forDigit(value & 0xf, 16));
++        }
++        return token.toString();
++    }
++
++    private static byte[] secret(Context context) {
++        if (secret == null) {
++            SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
++            String stored = prefs.getString("key", null);
++            byte[] key = null;
++            if (stored != null) {
++                try {
++                    key = Base64.decode(stored, Base64.NO_WRAP);
++                } catch (IllegalArgumentException e) {
++                    key = null;
++                }
++            }
++            if (key == null || key.length != 32) {
++                key = new byte[32];
++                new SecureRandom().nextBytes(key);
++                prefs.edit().putString("key", Base64.encodeToString(key, Base64.NO_WRAP)).apply();
++            }
++            secret = key;
++        }
++        return secret;
++    }
++}
+diff --git a/android/src/main/java/com/reactnativeandroidwidget/RNWidgetThreads.java b/android/src/main/java/com/reactnativeandroidwidget/RNWidgetThreads.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..89b9cf1fcb271fc67f35901691a33c42be66bf1e
+--- /dev/null
++++ b/android/src/main/java/com/reactnativeandroidwidget/RNWidgetThreads.java
+@@ -0,0 +1,38 @@
++package com.reactnativeandroidwidget;
++
++import android.os.Handler;
++import android.os.HandlerThread;
++
++/**
++ * The module's own threads. Drawing a widget (building the views, encoding
++ * the pictures, writing them to disk) takes hundreds of milliseconds; on the
++ * thread React Native shares between all native modules it holds back every
++ * other call the JS makes meanwhile, the network ones included. Timers get a
++ * thread of their own so a long drawing never delays them.
++ */
++final class RNWidgetThreads {
++    private static Handler drawHandler;
++    private static Handler timerHandler;
++
++    private RNWidgetThreads() {
++    }
++
++    /** One thread, in order: two drawings of a widget land in the order they were asked for. */
++    static synchronized Handler draw() {
++        if (drawHandler == null) {
++            HandlerThread thread = new HandlerThread("rn-widget-draw");
++            thread.start();
++            drawHandler = new Handler(thread.getLooper());
++        }
++        return drawHandler;
++    }
++
++    static synchronized Handler timer() {
++        if (timerHandler == null) {
++            HandlerThread thread = new HandlerThread("rn-widget-timer");
++            thread.start();
++            timerHandler = new Handler(thread.getLooper());
++        }
++        return timerHandler;
++    }
++}
+diff --git a/android/src/main/java/com/reactnativeandroidwidget/builder/CollectionView.java b/android/src/main/java/com/reactnativeandroidwidget/builder/CollectionView.java
+index 354a545b1d6efc107452c1be5eda469c7a96d3cc..61b0bfbfc736a30b0e4ebe5da3821bc848da5a5f 100644
+--- a/android/src/main/java/com/reactnativeandroidwidget/builder/CollectionView.java
++++ b/android/src/main/java/com/reactnativeandroidwidget/builder/CollectionView.java
+@@ -42,6 +42,35 @@ public class CollectionView {
+         measureCollectionView();
+ 
+         for (int i = 0; i < children.size(); i++) {
++            renderedViews.add(buildChild(appContext, i));
++        }
++    }
++
++    /** The list's own size, needed before a row can be built. */
++    public void measure() throws Exception {
++        measureCollectionView();
++    }
++
++    public int getWidthInPx() {
++        return widthInPx;
++    }
++
++    public int getHeightInPx() {
++        return heightInPx;
++    }
++
++    public int size() {
++        return children.size();
++    }
++
++    /** Everything that decides how row i looks and what it does, as text. */
++    public String childKey(int i) {
++        return children.getMap(i).toHashMap().toString();
++    }
++
++    /** Row i, built and drawn (measure() first). Not added to getRenderedViews(). */
++    public CollectionViewItem buildChild(ReactApplicationContext appContext, int i) throws Exception {
++        {
+             ReadableMap childConfig = children.getMap(i);
+             ReadableMap configClone = Arguments.makeNativeMap(childConfig.toHashMap());
+ 
+@@ -68,19 +97,16 @@ public class CollectionView {
+             }
+ 
+             if (configClone.getMap("props").hasKey("clickAction")) {
+-                renderedViews.add(
+-                    new CollectionViewItem(
+-                        rootView,
+-                        bitmap,
+-                        clickableViews,
+-                        configClone.getMap("props").getString("clickAction"),
+-                        configClone.getMap("props").getMap("clickActionData"),
+-                        itemAccessibilityLabel
+-                    )
++                return new CollectionViewItem(
++                    rootView,
++                    bitmap,
++                    clickableViews,
++                    configClone.getMap("props").getString("clickAction"),
++                    configClone.getMap("props").getMap("clickActionData"),
++                    itemAccessibilityLabel
+                 );
+-            } else {
+-                renderedViews.add(new CollectionViewItem(rootView, bitmap, clickableViews, null, null, itemAccessibilityLabel));
+             }
++            return new CollectionViewItem(rootView, bitmap, clickableViews, null, null, itemAccessibilityLabel);
+         }
+     }
+ 
+diff --git a/android/src/main/java/com/reactnativeandroidwidget/builder/WidgetFactory.java b/android/src/main/java/com/reactnativeandroidwidget/builder/WidgetFactory.java
+index 78e37ac9689cf149caf6dbcb811fca26b29b2956..7906c0974c73d7ba8c71493729e706d10583dba1 100644
+--- a/android/src/main/java/com/reactnativeandroidwidget/builder/WidgetFactory.java
++++ b/android/src/main/java/com/reactnativeandroidwidget/builder/WidgetFactory.java
+@@ -38,6 +38,11 @@ public class WidgetFactory {
+     }
+ 
+     public static WidgetWithViews buildWidgetFromRoot(ReactApplicationContext context, ReadableMap config, int width, int height) throws Exception {
++        return buildWidgetFromRoot(context, config, width, height, true);
++    }
++
++    /** buildCollections false: the lists are found and measured, but their rows are left to the caller. */
++    public static WidgetWithViews buildWidgetFromRoot(ReactApplicationContext context, ReadableMap config, int width, int height, boolean buildCollections) throws Exception {
+         WidgetFactory widgetFactory = new WidgetFactory();
+ 
+         ReadableMap configClone = Arguments.makeNativeMap(config.toHashMap());
+@@ -50,8 +55,10 @@ public class WidgetFactory {
+ 
+         View view = widgetFactory.buildWidget(context, rootConfig, "0");
+ 
+-        for (int i = 0; i < widgetFactory.collectionViews.size(); i++) {
+-            widgetFactory.collectionViews.get(i).buildChildren(context);
++        if (buildCollections) {
++            for (int i = 0; i < widgetFactory.collectionViews.size(); i++) {
++                widgetFactory.collectionViews.get(i).buildChildren(context);
++            }
+         }
+ 
+         ResourceUtils.clear();
+diff --git a/android/src/main/java/com/reactnativeandroidwidget/builder/widget/utils/ResourceUtils.java b/android/src/main/java/com/reactnativeandroidwidget/builder/widget/utils/ResourceUtils.java
+index f693e2d753fd0942caad36d0d6a8519a6ae60212..84ff62acfcf4692013f16f3dde7c0f06dc8e5dd0 100644
+--- a/android/src/main/java/com/reactnativeandroidwidget/builder/widget/utils/ResourceUtils.java
++++ b/android/src/main/java/com/reactnativeandroidwidget/builder/widget/utils/ResourceUtils.java
+@@ -29,7 +29,6 @@ public class ResourceUtils {
+ 
+     public static void clear() {
+         resourceToIdMap.clear();
+-        fontNameToTypefaceMap.clear();
+     }
+ 
+     public static Bitmap getBitmap(ReactApplicationContext context, String source) throws IOException {
+diff --git a/android/src/oldarch/AndroidWidgetSpec.java b/android/src/oldarch/AndroidWidgetSpec.java
+index 60353c2ca66a8369cf8814268319b2a7cc66dee4..ec546daf1959e6b63228cfdc8f31f35274054803 100644
+--- a/android/src/oldarch/AndroidWidgetSpec.java
++++ b/android/src/oldarch/AndroidWidgetSpec.java
+@@ -16,6 +16,10 @@ abstract class AndroidWidgetSpec extends ReactContextBaseJavaModule {
+ 
+     public abstract void drawWidgetById(ReadableMap config, String widgetName, double widgetId);
+ 
++    public abstract void drawWidgetByIdAsync(ReadableMap config, String widgetName, double widgetId, ReadableMap options, Promise promise);
++
++    public abstract void sleep(double ms, Promise promise);
++
+     public abstract void createPreview(ReadableMap config, double width, double height, Promise promise);
+ 
+     public abstract void getWidgetInfo(String widgetName, Promise promise);
+diff --git a/app.plugin.js b/app.plugin.js
+index 4899b023acafa5d255ba467f3324ca561bcdab3a..661019e0190b8f0bc13650d5ba89c281241ad785 100644
+--- a/app.plugin.js
++++ b/app.plugin.js
+@@ -154,10 +154,15 @@ function withFonts(config, androidManifestConfig, fonts) {
+             if (fonts.length === 0) {
+                 return dangerousConfig;
+             }
+-            var fontsDir = path.join(androidManifestConfig.platformProjectRoot, 'android/app/src/main/assets/fonts');
++            // platformProjectRoot is already the android folder.
++            var fontsDir = path.join(dangerousConfig.modRequest.platformProjectRoot, 'app/src/main/assets/fonts');
+             fs.mkdirSync(fontsDir, { recursive: true });
+             fonts.forEach(function (font) {
+-                var fontAssetPath = path.resolve(androidManifestConfig.projectRoot, font);
++                var fontAssetPath = path.resolve(dangerousConfig.modRequest.projectRoot, font);
++                if (!fs.existsSync(fontAssetPath)) {
++                    console.warn('react-native-android-widget: font not found, left out: ' + font);
++                    return;
++                }
+                 var output = path.join(fontsDir, path.basename(fontAssetPath));
+                 fs.copyFileSync(fontAssetPath, output);
+             });
+diff --git a/src/NativeAndroidWidget.ts b/src/NativeAndroidWidget.ts
+index cdf2ab1cbde2dba57ec3fa8052a1b42f7611c120..662af3e4b20cc6a403da6990d892c464aac35e22 100644
+--- a/src/NativeAndroidWidget.ts
++++ b/src/NativeAndroidWidget.ts
+@@ -6,6 +6,13 @@ import type { WidgetInfo } from './api/types';
+ export interface Spec extends TurboModule {
+   drawWidget(config: Object, widgetName: string): void;
+   drawWidgetById(config: Object, widgetName: string, widgetId: number): void;
++  drawWidgetByIdAsync(
++    config: Object,
++    widgetName: string,
++    widgetId: number,
++    options: Object
++  ): Promise<Object>;
++  sleep(ms: number): Promise<void>;
+   createPreview(
+     config: Object,
+     width: number,

@@ -2,6 +2,7 @@ import { pauseAppAudio, setWidgetAudioStopper } from '@/lib/audioSolo';
 import { learningMediaUrl } from '@/lib/learningMedia';
 
 import type { WidgetAudio } from './model';
+import { wait } from './native';
 
 /**
  * Widget "Hoje" — the audio of Aprender, played from the home screen with the
@@ -296,7 +297,7 @@ function onStatus(entry: Live, status: Status): void {
   if (entry.phase !== before) changed();
 }
 
-const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+const sleep = wait;
 
 export type ListenStart =
   | 'playing'

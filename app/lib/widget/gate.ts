@@ -1,6 +1,9 @@
 import { Platform, TurboModuleRegistry } from 'react-native';
 
+import { holdPlainFetch } from '@/lib/supabase/plainFetch';
+
 import { WIDGET_ACTION } from './model';
+import { wait } from './native';
 
 /**
  * Widget "Hoje" (Android) — the GATE. Everything else in lib/widget is only
@@ -67,6 +70,8 @@ export function registerTodayWidget(): void {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const lib = require('react-native-android-widget') as typeof import('react-native-android-widget');
     lib.registerWidgetTaskHandler(async (props) => {
+      // From here on the event's requests must not wait on JS timers.
+      const release = holdPlainFetch();
       try {
         // A tap that asks for audio: the phone only lets the media service
         // start within a few seconds of the touch, and on a cold start most
@@ -85,6 +90,10 @@ export function registerTodayWidget(): void {
       } catch {
         // The task must always end: a rejection would leave the system
         // waiting for its 30-second limit with the widget frozen.
+      } finally {
+        // A little later: what the event sent last (its telemetry) may not
+        // have left yet.
+        void wait(5_000).then(release);
       }
     });
   } catch {
@@ -109,10 +118,15 @@ export function refreshTodayWidget(): void {
  * on the home screen, not in the app.
  */
 export async function refreshTodayWidgetNow(opts?: { keepUi?: boolean }): Promise<void> {
+  if (!widgetAvailable()) return;
+  // Often called as the person leaves the app, when JS timers stop.
+  const release = holdPlainFetch();
   try {
     await loadRuntime()?.refreshTodayWidget(opts);
   } catch {
     // The next change, or leaving the app, draws again.
+  } finally {
+    release();
   }
 }
 

@@ -74,6 +74,7 @@ import {
   type Who,
   type WidgetPrefs,
 } from './store';
+import { hasNativeTimer, nativeDraw, wait, type DrawTimings } from './native';
 import { WidgetView, type WidgetPage } from './WidgetView';
 
 /**
@@ -109,10 +110,44 @@ import { WidgetView, type WidgetPage } from './WidgetView';
  *
  * The system ends each event's task after 30 s, and stops the JS timers with
  * it: every wait here is counted against that (see timeLeft).
+ *
+ * Two ways of drawing, by what the binary can do (see ./native):
+ *   - patched (build 13 on): the picture is made on a thread of its own, the
+ *     list rows that did not change are kept, every wait is a native timer
+ *     and the drawing says when it is out. Nothing waits for anything.
+ *   - as published: the library's own call, which keeps the thread shared
+ *     by every native module busy while it draws (see READ_HEAD_START_MS).
  */
 
 type Store = Awaited<ReturnType<typeof widgetStore>>;
 type Render = WidgetTaskHandlerProps['renderWidget'];
+type Representation = Parameters<Render>[0];
+
+// The library's own step from JSX to what its native side draws; not part of
+// its public index, and with no types of its own.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { buildWidgetTree } = require('react-native-android-widget/src/api/build-widget-tree') as {
+  buildWidgetTree: (tree: React.JSX.Element) => object;
+};
+
+/** Keep the list rows that did not change between two drawings (patched
+ *  binary only). Off = every row is built and encoded again, as the library
+ *  itself does: the way back if a kept row ever shows wrong. Turned off for
+ *  the rest of this process by a drawing that fails with it on (see paint). */
+let keepRows = true;
+
+/** Why the last drawing on the patched path failed (the native exception's
+ *  class name, nothing else), for the tap's telemetry. */
+let drawFailure: string | null = null;
+
+function failureName(error: unknown): string {
+  const message = error instanceof Error ? error.message : '';
+  return /^[A-Za-z]{1,60}$/.test(message) ? message : 'unknown';
+}
+
+/** One drawing that reached the launcher: how long it took from here, and
+ *  what the native side says about it (patched binary only). */
+type Landed = { ms: number; native: DrawTimings | null };
 
 /** The app tabs that must be open before a page shows (lib/unlock). Perfil
  *  draws "Praticada", which has a door of its own behind the tab's. */
@@ -146,6 +181,9 @@ const TOGGLE_RECENT_MS = 20_000;
  * (the true one) is made instead of two. A read with a saved copy to show
  * only gets the time it takes to leave: most of the time the answer says
  * what the saved copy already does, and that copy is then the only picture.
+ *
+ * None of this applies on a patched binary: the picture is made on a thread
+ * of its own and holds nothing back, so nothing waits (see headStart).
  */
 const READ_HEAD_START_MS = 700;
 const READ_SENT_MS = 250;
@@ -190,6 +228,8 @@ const toggledAt = new Map<string, number>();
  *  it are not made yet (see landing). */
 const landedAt = new Map<number, number>();
 const making = new Map<number, number>();
+/** Each widget's latest picture on its way out (never rejects). */
+const lastLanding = new Map<number, Promise<unknown>>();
 
 /** Measured practices: the steps tapped but not yet answered, sent one after
  *  the other (a second "+" must not be lost, nor race the first). `lost`:
@@ -259,38 +299,101 @@ function signatureOf(page: WidgetPage, ui: WidgetUi, prefs: WidgetPrefs, info: W
 
 /**
  * Resolves once the picture just handed over for a widget has been made,
- * with how long that took (null: not known). The question travels the same
- * line as the drawing, so its answer only comes back after it.
+ * with how long that took (null: not known). `made` is the drawing's own
+ * word (patched binary); without it the question travels the same line as
+ * the library's drawing, so its answer only comes back after it.
  */
-function landing(widgetId: number): Promise<number | null> {
+function landing(widgetId: number, made?: Promise<DrawTimings>): Promise<Landed | null> {
   const asked = Date.now();
   making.set(widgetId, (making.get(widgetId) ?? 0) + 1);
-  const made = () => making.set(widgetId, Math.max(0, (making.get(widgetId) ?? 1) - 1));
-  return getWidgetInfo(TODAY_WIDGET).then(
-    () => {
-      made();
+  const over = () => making.set(widgetId, Math.max(0, (making.get(widgetId) ?? 1) - 1));
+  const out: Promise<DrawTimings | null> = made ?? getWidgetInfo(TODAY_WIDGET).then(() => null);
+  const landed = out.then(
+    (native) => {
+      over();
       const at = Date.now();
       landedAt.set(widgetId, at);
-      return at - asked;
+      return { ms: at - asked, native };
     },
     () => {
-      made();
+      over();
       return null;
     },
   );
+  lastLanding.set(widgetId, landed);
+  return landed;
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, Math.max(0, ms)));
+/**
+ * Hand a picture over for one widget; resolves when it is out (null: not
+ * known, or it failed). Patched binary: built here and drawn on the native
+ * side's own thread. Otherwise `legacy` (the library's call) draws it, on
+ * the thread every native module shares.
+ */
+function paint(widgetId: number, picture: Representation, legacy: Render): Promise<Landed | null> {
+  const fast = nativeDraw();
+  if (!fast) {
+    legacy(picture);
+    return landing(widgetId);
+  }
+  const config =
+    'light' in picture
+      ? { light: buildWidgetTree(picture.light), dark: picture.dark ? buildWidgetTree(picture.dark) : null }
+      : { light: buildWidgetTree(picture), dark: null };
+  const made = fast(config, TODAY_WIDGET, widgetId, { rowCache: keepRows })
+    .catch((error: unknown) => {
+      drawFailure = failureName(error);
+      if (!keepRows) throw error;
+      // Keeping rows is the new part: without it the native side draws as
+      // the library always has. This picture is made again that way, and so
+      // is every other one until the process ends.
+      keepRows = false;
+      return fast(config, TODAY_WIDGET, widgetId, { rowCache: false });
+    })
+    .catch((error: unknown) => {
+      drawFailure = failureName(error);
+      // Nothing reached the screen: the same picture must not be skipped as
+      // "already there" the next time it is asked for.
+      lastDrawn.delete(widgetId);
+      throw error;
+    });
+  return landing(widgetId, made);
+}
+
+/**
+ * Draw one widget with no event behind it (the app's refresh, the audio
+ * changing on its own). `render` says what to draw, or throws to draw
+ * nothing. Resolves when the picture has been handed over (not when it is
+ * out); rejects when nothing was drawn.
+ */
+async function update(info: WidgetInfo, render: (info: WidgetInfo) => Promise<Representation>): Promise<void> {
+  if (nativeDraw()) {
+    const picture = await render(info);
+    void paint(info.widgetId, picture, () => {});
+    return;
+  }
+  let drew = false;
+  await requestWidgetUpdateById({
+    widgetName: TODAY_WIDGET,
+    widgetId: info.widgetId,
+    renderWidget: async (given) => {
+      const picture = await render(given);
+      drew = true;
+      return picture;
+    },
+  });
+  if (drew) void landing(info.widgetId);
 }
 
 /** Wait for `work`, but no longer than `ms` (see READ_HEAD_START_MS). Never
- *  throws: whoever awaits the work itself hears how it went. */
+ *  throws: whoever awaits the work itself hears how it went. On a patched
+ *  binary a picture holds nothing back, so there is nothing to wait for. */
 function headStart(work: Promise<unknown>, ms: number): Promise<void> {
+  if (nativeDraw()) return Promise.resolve();
   return Promise.race([work.then(
     () => {},
     () => {},
-  ), sleep(ms)]);
+  ), wait(ms)]);
 }
 
 /** Thrown inside the library's render callback to draw nothing. */
@@ -399,7 +502,7 @@ async function freshState(
   let unsaved: PageData[WidgetTab] | null = null;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     // A write is on its way: let it land first, for a while.
-    while (guarded && inFlight > 0 && young()) await new Promise((r) => setTimeout(r, 200));
+    while (guarded && inFlight > 0 && young()) await wait(200);
     // Still on its way: a read now could only be thrown away, and the
     // write's own answer draws the truth. What is saved carries the change.
     if (guarded && inFlight > 0 && readPage(store, tab, who, dateKey)) return saved(false);
@@ -471,7 +574,7 @@ interface Session {
    *  handed over, and how long it then took to be made. */
   draws: number;
   firstDrawMs?: number;
-  firstLanding?: Promise<number | null>;
+  firstLanding?: Promise<Landed | null>;
 }
 
 /** Who is signed in — asked once per event, and never for longer than the
@@ -503,12 +606,11 @@ function draw(s: Session, page: WidgetPage): void {
   const signature = signatureOf(page, current, s.prefs, s.info, s.store, s.now);
   if (lastDrawn.get(s.info.widgetId) === signature) return;
   try {
-    s.render(represent(page, current, s.prefs, s.info, s.store, s.now));
+    const landed = paint(s.info.widgetId, represent(page, current, s.prefs, s.info, s.store, s.now), s.render);
     lastDrawn.set(s.info.widgetId, signature);
     lastPage.set(s.info.widgetId, page);
     s.draws += 1;
     s.firstDrawMs ??= Date.now() - s.startedAt;
-    const landed = landing(s.info.widgetId);
     s.firstLanding ??= landed;
   } catch {
     // A picture that could not be built must not stop what comes after it
@@ -644,39 +746,28 @@ async function redrawSaved(store: Store, prefs: WidgetPrefs, now: Date, except?:
   try {
     const widgets = await getWidgetInfo(TODAY_WIDGET);
     widgetCount = widgets.length;
-    const drew = new Set<number>();
     await Promise.all(
       widgets
         .filter((w) => w.widgetId !== except)
-        .map(({ widgetId }) =>
-          requestWidgetUpdateById({
-            widgetName: TODAY_WIDGET,
-            widgetId,
-            renderWidget: async (info) => {
-              const current = readUi(store, info.widgetId);
-              // A page that is never saved (signed out, locked) is drawn
-              // again as it last was: the bar of the audio is on it too.
-              // Not a list whose saved copy stopped applying (yesterday's
-              // practices): that waits for its own next event.
-              const drawn = lastPage.get(info.widgetId);
-              const page =
-                savedPage(store, current.tab, now) ??
-                (drawn && drawn.tab === current.tab && drawn.state.kind !== 'ready' ? drawn : null);
-              // Nothing to draw its page from: its next event reads it.
-              if (!page) throw NOTHING_NEW;
-              const signature = signatureOf(page, current, prefs, info, store, now);
-              if (lastDrawn.get(info.widgetId) === signature) throw NOTHING_NEW;
-              lastDrawn.set(info.widgetId, signature);
-              lastPage.set(info.widgetId, page);
-              drew.add(info.widgetId);
-              return represent(page, current, prefs, info, store, now);
-            },
-          }).then(
-            () => {
-              if (drew.has(widgetId)) void landing(widgetId);
-            },
-            () => {},
-          ),
+        .map((widget) =>
+          update(widget, async (info) => {
+            const current = readUi(store, info.widgetId);
+            // A page that is never saved (signed out, locked) is drawn
+            // again as it last was: the bar of the audio is on it too.
+            // Not a list whose saved copy stopped applying (yesterday's
+            // practices): that waits for its own next event.
+            const drawn = lastPage.get(info.widgetId);
+            const page =
+              savedPage(store, current.tab, now) ??
+              (drawn && drawn.tab === current.tab && drawn.state.kind !== 'ready' ? drawn : null);
+            // Nothing to draw its page from: its next event reads it.
+            if (!page) throw NOTHING_NEW;
+            const signature = signatureOf(page, current, prefs, info, store, now);
+            if (lastDrawn.get(info.widgetId) === signature) throw NOTHING_NEW;
+            lastDrawn.set(info.widgetId, signature);
+            lastPage.set(info.widgetId, page);
+            return represent(page, current, prefs, info, store, now);
+          }).catch(() => {}),
         ),
     );
   } catch {
@@ -1176,6 +1267,9 @@ export async function widgetTaskHandler(props: WidgetTaskHandlerProps, listened?
   const info = props.widgetInfo;
   const startedAt = Date.now();
   const age = jsAge();
+  // A patched binary stamps the event when the system hands it over.
+  const sentAt = (info as { sentAt?: unknown }).sentAt;
+  const lag = typeof sentAt === 'number' && sentAt > 0 ? Math.max(0, Math.round(startedAt - sentAt)) : null;
   const tap = props.widgetAction === 'WIDGET_CLICK';
   try {
     // Together: nothing can be drawn before both are in. A tap takes the
@@ -1222,20 +1316,36 @@ export async function widgetTaskHandler(props: WidgetTaskHandlerProps, listened?
         const shown = lastPage.get(info.widgetId);
         const rows = shown && shown.state.kind === 'ready' && 'rows' in shown.state.data ? shown.state.data.rows.length : null;
         const patience = Math.min(8_000, timeLeft(s) - 1_000);
-        const told = Promise.race([s.firstLanding ?? null, sleep(patience).then(() => null)]).then((drawMs) =>
+        const told = Promise.race([s.firstLanding ?? null, wait(patience).then(() => null)]).then((landed) => {
+          const n = landed?.native ?? null;
+          const ms = (value: number | undefined) => (typeof value === 'number' ? Math.round(value) : null);
           track('widget_tap', {
             // Only the names this file knows: never text from outside.
             action: action && KNOWN_ACTIONS.has(action) ? action.toLowerCase() : 'other',
             js_age_ms: age,
+            // From the system taking the tap to this code starting to run.
+            lag_ms: lag,
             first_draw_ms: s.firstDrawMs ?? null,
-            draw_ms: drawMs,
+            draw_ms: landed?.ms ?? null,
             total_ms: totalMs,
             draws: s.draws,
             tab: shown?.tab ?? null,
             rows,
             widgets: widgetCount,
-          }),
-        );
+            // What the binary can do, and how the first picture's time was
+            // spent on the native side (patched binary only).
+            fast: nativeDraw() != null,
+            timer: hasNativeTimer() ? 'native' : 'js',
+            n_wait_ms: ms(n?.queuedMs),
+            n_build_ms: ms(n?.buildMs),
+            n_root_ms: ms(n?.rootMs),
+            n_rows_ms: ms(n?.rowsMs),
+            n_out_ms: ms(n?.publishMs),
+            rows_kept: typeof n?.rowsKept === 'number' && typeof n?.rows === 'number' ? `${n.rowsKept}/${n.rows}` : null,
+            keep_rows: keepRows,
+            draw_err: drawFailure,
+          });
+        });
         if (BROWSING.has(action)) await prefetch(s);
         await told;
         break;
@@ -1269,6 +1379,15 @@ export async function widgetTaskHandler(props: WidgetTaskHandlerProps, listened?
     // event draws again.
   } finally {
     await widgetStoreSaved().catch(() => {});
+    // The library's own drawing holds everything behind it until it is done;
+    // the patched one does not, so the event waits for its last picture
+    // here, for a while (the system may put the app to sleep once the
+    // event's task ends).
+    const pending = lastLanding.get(info.widgetId);
+    if (pending && nativeDraw()) {
+      const room = Math.min(3_000, TASK_BUDGET_MS - (Date.now() - startedAt));
+      if (room > 0) await Promise.race([pending, wait(room)]);
+    }
   }
 }
 
@@ -1313,30 +1432,26 @@ export async function refreshTodayWidget(opts?: { keepUi?: boolean }): Promise<v
   // it old, as it is.
   for (const tab of WIDGET_TABS) agePage(store, tab);
   await Promise.all(
-    widgets.map(({ widgetId }) =>
-      requestWidgetUpdateById({
-        widgetName: TODAY_WIDGET,
-        widgetId,
-        renderWidget: async (info) => {
-          // The app just changed something, or the person is leaving it: a
-          // reward left armed and an undo left on offer no longer match.
-          if (!opts?.keepUi) forgetPending(store, info.widgetId, now);
-          const tab = readUi(store, info.widgetId).tab;
-          let page = await freshPage(store, tab, who, prefs, now, left);
-          if (left() <= 0) throw new Error('widget: refresh came back too late');
-          // A tap may have moved the widget to another page during the read:
-          // draw the page it is on (that tap brings its own fresh copy).
-          const current = readUi(store, info.widgetId);
-          if (current.tab !== tab) page = savedPage(store, current.tab, now) ?? loadingPage(current.tab);
-          // The same picture as the one already there: left alone (drawing
-          // it again would only send a list the person may be reading back
-          // to its top).
-          const signature = signatureOf(page, current, prefs, info, store, now);
-          if (lastDrawn.get(info.widgetId) === signature) throw NOTHING_NEW;
-          lastDrawn.set(info.widgetId, signature);
-          lastPage.set(info.widgetId, page);
-          return represent(page, current, prefs, info, store, now);
-        },
+    widgets.map((widget) =>
+      update(widget, async (info) => {
+        // The app just changed something, or the person is leaving it: a
+        // reward left armed and an undo left on offer no longer match.
+        if (!opts?.keepUi) forgetPending(store, info.widgetId, now);
+        const tab = readUi(store, info.widgetId).tab;
+        let page = await freshPage(store, tab, who, prefs, now, left);
+        if (left() <= 0) throw new Error('widget: refresh came back too late');
+        // A tap may have moved the widget to another page during the read:
+        // draw the page it is on (that tap brings its own fresh copy).
+        const current = readUi(store, info.widgetId);
+        if (current.tab !== tab) page = savedPage(store, current.tab, now) ?? loadingPage(current.tab);
+        // The same picture as the one already there: left alone (drawing
+        // it again would only send a list the person may be reading back
+        // to its top).
+        const signature = signatureOf(page, current, prefs, info, store, now);
+        if (lastDrawn.get(info.widgetId) === signature) throw NOTHING_NEW;
+        lastDrawn.set(info.widgetId, signature);
+        lastPage.set(info.widgetId, page);
+        return represent(page, current, prefs, info, store, now);
       }).catch(() => {}),
     ),
   );
