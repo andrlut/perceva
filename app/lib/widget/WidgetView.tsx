@@ -3,7 +3,13 @@
 //   file alone: the widget library calls these functions as plain functions
 //   to build its tree, with no React renderer behind them. No hooks here.
 
-import { FlexWidget, ListWidget, SvgWidget, TextWidget } from 'react-native-android-widget';
+import {
+  FlexWidget,
+  ListWidget,
+  SvgWidget,
+  TextWidget as SystemTextWidget,
+  type TextWidgetProps,
+} from 'react-native-android-widget';
 
 import { translate } from '@/lib/i18n';
 import { formatAmount, measureUnitLabel } from '@/lib/measure';
@@ -59,9 +65,32 @@ import {
  * scrolling lists. Sizes are in dp, tap targets at least 44.
  */
 
+/**
+ * The app's typeface (Manrope), one file per weight, shipped in the binary's
+ * assets/fonts from build 13 on (app.json, the widget plugin's `fonts`). A
+ * binary without the files draws the same text in the phone's own font: the
+ * native side falls back by itself, so the heights below hold for both.
+ *
+ * Manrope's line is taller than the system font's (a single line takes about
+ * 1.5x its size against 1.33x), and a little wider: every fixed height in
+ * this file is sized for it.
+ */
+const APP_FONT: Partial<Record<NonNullable<TextWidgetProps['style']>['fontWeight'] & string, string>> = {
+  '500': 'Manrope_500Medium',
+  '600': 'Manrope_600SemiBold',
+  '700': 'Manrope_700Bold',
+  '800': 'Manrope_800ExtraBold',
+};
+
+/** The library's text, in the app's typeface for the weight asked. */
+function TextWidget(props: TextWidgetProps) {
+  const family = props.style?.fontWeight ? APP_FONT[props.style.fontWeight] : undefined;
+  return <SystemTextWidget {...props} style={family ? { ...props.style, fontFamily: family } : props.style} />;
+}
+
 const PAD = 10;
 const GAP = 6;
-const HEADER = 34;
+const HEADER = 40;
 const TABS = 44;
 const NOTICE = 20;
 /** The bar of the audio playing from the widget, above the tabs. */
@@ -151,7 +180,7 @@ export function WidgetView({
   // Cards grow with the text up to a point (past it a second line of a row
   // would cost more of a small widget than it gives), and never past the
   // room there is: one whole card always shows.
-  const card = Math.min(Math.round(CARD * Math.min(1.5, textScale)), Math.max(CARD, room));
+  const card = Math.min(Math.round(CARD * Math.min(1.7, textScale)), Math.max(CARD, room));
   const wantsNotice = ui.notice != null;
   // "Fits" = one whole list card is still there under it. The bar of the
   // audio comes first: it is the only way to pause from a page that does not
@@ -686,7 +715,7 @@ function ProfileCard({ ctx, data }: { ctx: Ctx; data: ProfileData }) {
   // the least important up, when the height cannot hold them (heights are
   // for normal-size text, so they grow with the phone's font size).
   const hex = Math.round(Math.max(20, Math.min(inner, (width - PAD * 2) * 0.46, 176)));
-  const roomy = inner >= 30 * textScale;
+  const roomy = inner >= 32 * textScale;
 
   // The 6 / 12 pill, like the one on the app's hexagons: it shows the count
   // on screen now, and a tap flips it. Its own tap area, on top of the
@@ -698,7 +727,7 @@ function ProfileCard({ ctx, data }: { ctx: Ctx; data: ProfileData }) {
   const xpText = `${formatNumber(data.xp30, language)} XP`;
   const column = width - PAD * 2 - 16 - hex - 8;
   const textWidth = (size: number) => xpText.length * size * 0.56 * textScale;
-  const lineOf = (size: number) => Math.round(size * 1.35 * textScale);
+  const lineOf = (size: number) => Math.round(size * 1.55 * textScale);
   let xpSize = roomy ? 20 : 15;
   let pillAt: 'beside' | 'below' | null = pill ? 'beside' : null;
   if (pill && textWidth(xpSize) > column - PILL_WIDTH) {
@@ -711,7 +740,7 @@ function ProfileCard({ ctx, data }: { ctx: Ctx; data: ProfileData }) {
   // What the pill adds to the height of the lines.
   const extra = pillAt === 'below' ? PILL_ROW : pillAt === 'beside' ? Math.max(0, 24 - lineOf(xpSize)) : 0;
   const fits = (height: number) => inner >= height * textScale + extra;
-  const showTrend = fits(46);
+  const showTrend = fits(48);
 
   // 12 points only when the saved copy carries them (one saved by an older
   // version of the widget does not: it draws 6 until the next read).
@@ -745,7 +774,7 @@ function ProfileCard({ ctx, data }: { ctx: Ctx; data: ProfileData }) {
   // the six dimensions, two per line, whose colours the dots carry anyway.
   const subLegend = subs != null && fits(176);
   const dimLegend = !subLegend && fits(124);
-  const showCaption = !subLegend && fits(60);
+  const showCaption = !subLegend && fits(64);
   const pairs = [0, 2, 4].map((i) => [DIMENSION_IDS[i], DIMENSION_IDS[i + 1]] as const);
   const subName = (id: (typeof SUB_IDS)[number]) =>
     id === 'circle' ? t('profile.circleShort') : translate(`subs.${id}.label`, { locale: language });
@@ -753,7 +782,7 @@ function ProfileCard({ ctx, data }: { ctx: Ctx; data: ProfileData }) {
 
   // Beside the figure, the pill's tap area is as tall as the height left
   // over allows (up to 40): the lines chosen above need at most `need`.
-  const need = subLegend ? 176 : dimLegend ? 124 : showCaption ? 60 : showTrend ? 46 : roomy ? 30 : 20;
+  const need = subLegend ? 176 : dimLegend ? 124 : showCaption ? 64 : showTrend ? 48 : roomy ? 32 : 24;
   const spare = Math.max(0, Math.floor(inner - need * textScale - extra));
   const pillHeight = Math.min(40, Math.max(24, lineOf(xpSize)) + spare);
   const pillView = (height: number, padLeft: number, padRight: number) => (
@@ -815,7 +844,7 @@ function ProfileCard({ ctx, data }: { ctx: Ctx; data: ProfileData }) {
         ) : (
           <TextWidget
             text={t('profile.empty')}
-            maxLines={Math.max(1, Math.min(4, Math.floor((inner - (dimLegend ? 54 * textScale : 0)) / (17 * textScale))))}
+            maxLines={Math.max(1, Math.min(4, Math.floor((inner - (dimLegend ? 60 * textScale : 0)) / (17 * textScale))))}
             truncate="END"
             style={{ fontSize: 12, fontWeight: '600', color: p.mid }}
           />
@@ -1021,7 +1050,7 @@ function NowPlaying({ ctx, audio }: { ctx: Ctx; audio: WidgetAudio }) {
 function TabBar({ ctx, active }: { ctx: Ctx; active: WidgetTab }) {
   const { p, t, width } = ctx;
   // Four names side by side need the width; a narrow widget keeps the icons.
-  const labels = width >= 290;
+  const labels = width >= 304;
   const icon = labels ? 16 : 22;
   return (
     <FlexWidget
