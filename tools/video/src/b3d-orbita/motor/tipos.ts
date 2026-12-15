@@ -158,6 +158,7 @@ export type Vec3 = [number, number, number];
  *  - alvoL / alvoR: alvo da mão (centro do punho) no espaço da CABEÇA — o motor resolve o braço (IK) com as medidas do corpo.
  *  - pesoL / pesoR: [peso do alvo 0..1, mão vazia: 1 = punho, 0 = relaxada, −1 = ESPALMADA, quanto o objeto desliza na mão (+ = a mão
  *    segura mais embaixo)].
+ *  - dicaL / dicaR: pra onde vai o cotovelo no IK do alvo (espaço da espinha, lado L). Sem ela, o padrão.
  *  - bebeL / bebeR: [peso do braço, peso da inclinação, inclinação (rad acima da horizontal)] — GOLE: o
  *    motor leva a ponta do objeto (tampa/bico/borda/canudo) à boca, cotovelo pra fora e pra cima.
  */

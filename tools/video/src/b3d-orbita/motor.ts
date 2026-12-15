@@ -385,7 +385,7 @@ function centroMundo(I: Interno, S: 'L' | 'R', out: THREE.Vector3) {
  * vai pra fora e pra cima. A inclinação é no MUNDO (a cabeça pode ir pra trás à vontade); a direção
  * horizontal segue pra onde a cabeça olha. Quem segura a metade de baixo é a pose (pesoX[2]).
  */
-function gole(b: Boneco, I: Interno, p: Pose3D, S: 'L' | 'R', bebe: Vec3) {
+function gole(b: Boneco, I: Interno, p: Pose3D, S: 'L' | 'R', bebe: Vec3, de?: THREE.Vector3, pesoDe = 0) {
   const r = b.rig,
     m = I.maos![S];
   const P = PEGADAS[m.atual as Exclude<Prop, 'nada'>];
@@ -425,6 +425,8 @@ function gole(b: Boneco, I: Interno, p: Pose3D, S: 'L' | 'R', bebe: Vec3) {
   const cv = P.gole?.cotovelo;
   const dica = cv ? new THREE.Vector3(cv[0], cv[1], cv[2]) : new THREE.Vector3(1, 0.15, -0.05); // cotovelo pra fora e um pouco pra cima
   const inicio = centroMundo(I, S, new THREE.Vector3()); // a mão onde a pose (FK) a deixou
+  // a pose ainda tem a mão num alvo (ex.: no copo que mexia): o gole parte de lá, sem estalo
+  if (de && pesoDe > 0) inicio.lerp(de, clamp(pesoDe, 0, 1));
   const tenta = (alvo: THREE.Vector3) => {
     r['sh' + S].quaternion.copy(fk.sh);
     r['el' + S].quaternion.copy(fk.el);
@@ -480,12 +482,28 @@ export function posa(b: Boneco, p: Pose3D, t = 0, historia?: (t: number) => Pose
   // ---- IK + pegada (duas passadas: a pegada gira o punho e mexe o centro do punho)
   for (const S of I.maos ? LADOS : []) {
     const bebe = vec(p, 'bebe' + S);
-    if (bebe && bebe[0] > 0 && I.maos![S].atual !== 'nada') {
-      gole(b, I, p, S, bebe);
-      continue;
-    }
     const alvo = vec(p, 'alvo' + S);
     const peso = vec(p, 'peso' + S)?.[0] ?? 0;
+    if (bebe && bebe[0] > 0 && I.maos![S].atual !== 'nada') {
+      // o gole é IK cheio e o braço sem gole é FK (ou o alvo): em w→0 os dois não coincidem e o braço
+      // estalava num quadro no começo e no fim do gole. Nos primeiros/últimos 30% do peso, o braço sai
+      // do resultado sem gole e vai pro do gole aos poucos. Sempre parte do braço sem gole (o mesmo ponto
+      // de partida em todo w: sem degrau em w = 0,3).
+      const x = clamp(bebe[0] / 0.3, 0, 1);
+      const k = x * x * (3 - 2 * x);
+      const js = [b.rig['sh' + S], b.rig['el' + S], b.rig['wr' + S]];
+      semGole(S, alvo, peso);
+      const antes = k < 1 ? js.map((o) => o.quaternion.clone()) : undefined;
+      gole(b, I, p, S, bebe, alvo && peso > 0 ? b.rig.head.localToWorld(new THREE.Vector3(alvo[0], alvo[1], alvo[2])) : undefined, peso);
+      if (antes) {
+        js.forEach((o, i) => o.quaternion.copy(antes[i].clone().slerp(o.quaternion, k)));
+        b.rig['sh' + S].updateMatrixWorld(true);
+      }
+      continue;
+    }
+    semGole(S, alvo, peso);
+  }
+  function semGole(S: 'L' | 'R', alvo: Vec3 | undefined, peso: number) {
     if (alvo && peso > 0) {
       const alvoW = b.rig.head.localToWorld(new THREE.Vector3(alvo[0], alvo[1], alvo[2]));
       const fk = { sh: b.rig['sh' + S].quaternion.clone(), el: b.rig['el' + S].quaternion.clone() };
@@ -495,7 +513,8 @@ export function posa(b: Boneco, p: Pose3D, t = 0, historia?: (t: number) => Pose
         b.rig['el' + S].quaternion.copy(fk.el);
         b.rig['wr' + S].rotation.set(...(vec(p, 'wr' + S) ?? [0, 0, 0]));
         b.rig['sh' + S].updateMatrixWorld(true);
-        ikBraco(b, I, p, S, alvoAj, peso);
+        const dv = vec(p, 'dica' + S); // pra onde vai o cotovelo (sem ela, o padrão do IK)
+        ikBraco(b, I, p, S, alvoAj, peso, dv ? new THREE.Vector3(dv[0], dv[1], dv[2]) : undefined);
         b.rig['sh' + S].updateMatrixWorld(true);
         pegada(b, I, p, S);
         const c = centroMundo(I, S, _v);
@@ -540,8 +559,10 @@ export function posa(b: Boneco, p: Pose3D, t = 0, historia?: (t: number) => Pose
   // ---- rosto
   if (I.cab) {
     const fech = (vec(p, 'olhosFechados')?.[0] ?? 0) > 0.5;
-    const tex = I.cab.texDe(p.ex ?? b.look.expr, fech || piscando(t));
-    I.cab.extra?.(p.ex ?? b.look.expr, fech || piscando(t));
+    // `piscaT`: o piscar decide pelo quadro inteiro (no meio das passadas do desfoque o olho virava um anel)
+    const pisca = fech || piscando(num(p, 'piscaT', t));
+    const tex = I.cab.texDe(p.ex ?? b.look.expr, pisca);
+    I.cab.extra?.(p.ex ?? b.look.expr, pisca);
     const mat = I.cab.rosto.material as THREE.MeshToonMaterial;
     if (mat.map !== tex) {
       mat.map = tex;

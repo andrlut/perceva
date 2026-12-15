@@ -1,0 +1,327 @@
+<!--só-artefato-->
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>Editor do boneco</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Manrope:wght@500;600;700;800&display=swap">
+<!--/só-artefato-->
+<!-- No protótipo do claude.ai (build.mjs) sai o que está entre só-app; no app (app.mjs) sai o que está entre
+     só-artefato, e o app.mjs põe a moldura (doctype, head, body), troca as fontes pelas do sistema e embute as
+     imagens. As cores do app vêm do tema dele (tema.ts põe as variáveis de :root). -->
+<style>
+/* Layout: uma coluna de celular. No editor a altura é a da tela (só as opções rolam): topo, palco, abas, opções,
+   rodapé. As outras duas telas são páginas comuns, que rolam inteiras (assim o teclado nunca cobre o campo).
+   No protótipo, um tema só, de propósito: a noite do Perceva. No app, as cores de :root vêm do tema do app. */
+:root {
+  --bg: #0A0E26; --surface: #151A3D; --surface2: #1D2350; --line: #2A3068; --line2: #5A619E;
+  --fg: #EEEAFB; --muted: #B4B1D8; --violet: #7B5CFF; --violet-deep: #6F51F0; --violet-soft: #B3A3FF;
+  --gold: #F2BE48; --gold-ink: #2a1d00; --rose: #FF8FA3; --mint: #7FE0C2; --tinta: #2B2350;
+  --stage-a: #F6F2FF; --stage-b: #D9CFFF;
+  --display: "Fraunces", Georgia, "Times New Roman", serif;
+  --body: "Manrope", "Segoe UI", system-ui, sans-serif;
+  --lado-e: max(16px, env(safe-area-inset-left, 0px)); --lado-d: max(16px, env(safe-area-inset-right, 0px));
+  color-scheme: dark;
+}
+*, *::before, *::after { box-sizing: border-box; }
+/* `hidden` sempre esconde, mesmo com display no CSS (no claude.ai a moldura da publicação já fazia isso; no app não há moldura) */
+[hidden] { display: none !important; }
+html { height: 100%; background: var(--bg); overscroll-behavior: none; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { height: 100%; background: var(--bg); color: var(--fg); font: 500 16px/1.45 var(--body); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+h1, h2, h3, p { margin: 0; }
+h1:focus { outline: none; }
+h1, h2 { font-family: var(--display); font-weight: 700; letter-spacing: -.01em; text-wrap: balance; }
+h1 { font-size: 1.75rem; line-height: 1.12; }
+h2 { font-size: 1.3rem; line-height: 1.2; }
+button, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:is(button, summary, textarea, [tabindex="0"]):focus-visible { outline: 3px solid var(--violet-soft); outline-offset: 2px; }
+.so-leitor { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+#app { width: 100%; max-width: 430px; min-height: 100%; margin-inline: auto; display: flex; flex-direction: column; }
+#app[data-tela="editor"] { height: 100%; min-height: 380px; }
+.topo { flex: none; display: grid; grid-template-columns: 48px minmax(0, 1fr) 48px; align-items: center; min-height: 52px; padding-left: calc(var(--lado-e) - 10px); padding-right: calc(var(--lado-d) - 10px); }
+.topo b { grid-column: 2; text-align: center; font-weight: 800; font-size: 1.02rem; }
+.volta { width: 48px; height: 48px; border: 0; border-radius: 50%; background: none; display: grid; place-items: center; }
+.volta svg { width: 24px; height: 24px; }
+svg.traco { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------------- botões e recados */
+.ouro, .contorno, .texto { min-height: 50px; border-radius: 999px; padding: 10px 20px; font-weight: 800; font-size: 1rem; line-height: 1.2; }
+.ouro { border: 0; background: var(--gold); color: var(--gold-ink); }
+.contorno { border: 1.5px solid var(--line2); background: none; color: var(--fg); }
+.texto { border: 0; background: none; color: var(--violet-soft); text-decoration: underline; text-underline-offset: 4px; }
+:is(.ouro, .contorno):is(:disabled, [aria-disabled="true"]) { background: var(--surface2); color: var(--muted); border-color: transparent; cursor: default; }
+.volta[aria-disabled="true"] { opacity: .35; cursor: default; }
+.recado { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; border-radius: 14px; padding: 10px 14px; background: var(--surface2); border: 1px solid var(--line2); font-size: .92rem; font-weight: 600; line-height: 1.35; }
+.recado span { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
+.recado button { min-height: 44px; border: 0; background: none; padding: 6px 2px; font-weight: 800; color: var(--violet-soft); text-decoration: underline; text-underline-offset: 4px; }
+.recado[data-tom="erro"] { border-color: var(--rose); background: color-mix(in srgb, var(--rose) 16%, var(--surface)); }
+.recado[data-tom="erro"] button { color: var(--fg); }
+
+/* ---------------- começar */
+.pagina { flex: 1; display: flex; flex-direction: column; gap: 18px; padding-left: var(--lado-e); padding-right: var(--lado-d); padding-block: 4px 0; }
+.abre { display: grid; gap: 4px; text-align: center; }
+.abre p { color: var(--muted); }
+.gente { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 10px; }
+.pessoa { position: relative; display: grid; gap: 5px; text-align: center; font-weight: 700; font-size: .9rem; line-height: 1.2; cursor: pointer; }
+/* o corpo inteiro, do tamanho que couber com o Continuar à vista (--fora = o resto da tela, com ou sem recado); em
+   tela baixa, a foto para logo abaixo das mãos */
+#inicio { --fora: 316px; }
+#inicio:has(> .recado:not([hidden])) { --fora: 404px; }
+.pessoa i { position: relative; display: block; height: clamp(104px, calc((100vh - var(--fora)) / 3), 208px); border-radius: 18px; overflow: hidden; background: radial-gradient(ellipse at 50% 40%, var(--stage-a), var(--stage-b) 85%); }
+.pessoa i u { position: absolute; left: 50%; top: 0; height: max(100%, 150px); aspect-ratio: 320 / 528; transform: translateX(-50%); background: url("m/pessoas.webp") calc(var(--i) * 12.5%) 0 / 900% 100% no-repeat; }
+.espera { flex: 1; display: grid; place-content: center; justify-items: center; gap: 14px; min-height: 240px; color: var(--muted); font-weight: 700; text-align: center; }
+.roda { width: 34px; height: 34px; border-radius: 50%; border: 4px solid var(--line); border-top-color: var(--violet-soft); animation: roda 1s linear infinite; }
+@keyframes roda { to { transform: rotate(1turn); } }
+.pe { position: sticky; bottom: 0; margin-top: auto; padding-block: 12px calc(12px + env(safe-area-inset-bottom, 0px)); margin-bottom: calc(-1 * env(safe-area-inset-bottom, 0px)); background: linear-gradient(transparent, var(--bg) 14px); display: grid; }
+
+/* ---------------- a marca do que está escolhido: contorno violeta E o sinal de certo */
+:is(.pessoa, .op, .cor, .resposta) > input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.certo { position: absolute; display: none; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--violet-deep); color: #fff; border: 2px solid #fff; pointer-events: none; }
+.certo svg { width: 12px; height: 12px; stroke-width: 4; }
+input:checked ~ .certo { display: grid; }
+:is(.pessoa i, .mini, .bola) { outline: 0 solid transparent; outline-offset: 2px; }
+input:checked ~ :is(i, .mini, .bola) { outline: 3px solid var(--violet-soft); }
+input:focus-visible ~ :is(i, .mini, .bola, .cx) { box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px #fff; }
+.pessoa .certo { right: 8px; top: 8px; }
+
+/* ---------------- editor */
+#editor { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: clamp(104px, calc(62% - 178px), 400px) auto minmax(0, 1fr) auto; }
+#palco { position: relative; margin-left: var(--lado-e); margin-right: var(--lado-d); border-radius: 24px; overflow: hidden; background: radial-gradient(ellipse at 50% 40%, var(--stage-a), var(--stage-b) 82%); color: var(--tinta); }
+#giro { position: absolute; inset: 0; touch-action: pan-y; cursor: grab; border-radius: inherit; -webkit-user-select: none; user-select: none; }
+#giro:active { cursor: grabbing; }
+#giro:focus-visible { outline-color: var(--violet-deep); outline-offset: -4px; }
+#giro canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#dica { position: absolute; left: 10px; bottom: 10px; display: flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 999px; background: rgba(255, 255, 255, .86); font-size: .78rem; font-weight: 800; white-space: nowrap; pointer-events: none; }
+#dica svg { width: 16px; height: 16px; }
+#sem3d { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 12px 22px; text-align: center; background: var(--stage-b); border-radius: inherit; font-weight: 700; font-size: .95rem; line-height: 1.35; }
+#sem3d .roda { border-color: rgba(43, 35, 80, .2); border-top-color: var(--violet-deep); }
+#sem3d button { min-height: 44px; border: 0; border-radius: 999px; padding: 8px 20px; background: var(--tinta); color: #fff; font-weight: 800; }
+#sem3d button:focus-visible { outline-color: var(--violet-deep); }
+#abas { display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); gap: 4px; margin: 10px var(--lado-d) 0 var(--lado-e); padding: 4px; border-radius: 999px; background: var(--surface); }
+#abas button { min-height: 44px; min-width: 0; border: 0; border-radius: 999px; padding-inline: 4px; background: none; color: var(--muted); font-weight: 800; }
+#abas button[aria-selected="true"] { background: var(--violet-deep); color: #fff; }
+#abas button:focus-visible { outline-offset: -1px; }
+#opcoes { position: relative; overflow-y: auto; overscroll-behavior: contain; padding: 14px var(--lado-d) 20px var(--lado-e); scrollbar-width: thin; scrollbar-color: var(--line2) transparent; }
+.aba { display: grid; gap: 20px; }
+.grupo { display: grid; gap: 10px; min-width: 0; border: 0; margin: 0; padding: 0; }
+.grupo.segue { margin-top: -8px; }
+.grupo h3 { display: flex; flex-wrap: wrap; column-gap: 7px; font: 800 .98rem/1.3 var(--body); }
+.grupo h3 span { color: var(--violet-soft); font-weight: 700; }
+.grupo h3 span:not(:empty)::before { content: "·"; margin-right: 7px; color: var(--muted); }
+.grupo p { color: var(--muted); font-size: .92rem; }
+.minis { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 10px; }
+.op { position: relative; display: block; cursor: pointer; }
+.mini { display: block; aspect-ratio: 1; border-radius: 14px; overflow: hidden; background: radial-gradient(ellipse at 50% 40%, var(--stage-a), var(--stage-b) 90%); }
+.mini u { display: block; width: 100%; height: 100%; background: url("m/minis.webp") 0 0 / 800% 1200% no-repeat; }
+.mini.espelho u { transform: scaleX(-1); }
+/* o corpo e as pernas: em pé, cinco por linha; os corpos, que são parecidos, levam o nome embaixo */
+.em-pe { gap: 10px 8px; }
+.em-pe .mini { aspect-ratio: 3 / 4; }
+.em-pe .mini u { width: calc(100% * 4 / 3); margin-left: calc(-100% / 6); }
+.legenda { display: block; margin-top: 5px; font-size: .73rem; font-weight: 700; line-height: 1.15; text-align: center; }
+.op .certo { right: -5px; top: -5px; }
+/* as Premium: o selo dourado no canto (cadeado sem a assinatura, estrela com ela) */
+.selo { position: absolute; left: -5px; top: -5px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--gold); color: var(--gold-ink); border: 2px solid var(--bg); pointer-events: none; }
+.selo svg { width: 13px; height: 13px; }
+.selo[data-estado="fechada"] svg { width: 12px; height: 12px; margin-top: -1px; }
+/* as bolinhas: 6 ou 8 numa linha, cada toque com 44 px (9 viram 5 + 4; nas telas mais estreitas, 8 viram 4 + 4) */
+.bolas { display: grid; grid-template-columns: repeat(var(--n), minmax(44px, 1fr)); }
+.cor { position: relative; display: grid; place-items: center; min-height: 48px; cursor: pointer; }
+.bola { width: 34px; height: 34px; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 1.5px rgba(238, 234, 251, .42); }
+input:focus-visible ~ .bola { box-shadow: 0 0 0 4px var(--bg), 0 0 0 7px #fff; }
+.cor .certo { right: calc(50% - 22px); top: calc(50% - 22px); width: 20px; height: 20px; }
+.bolas[data-n="9"] { grid-template-columns: repeat(5, minmax(44px, 1fr)); }
+@media (max-height: 720px) { .gente { gap: 8px 10px; } #inicio { gap: 12px; } #inicio h1 { font-size: 1.5rem; } }
+@media (max-width: 383px) { .bolas[data-n="8"] { grid-template-columns: repeat(4, minmax(44px, 1fr)); } }
+#rodape { display: grid; gap: 10px; padding: 10px var(--lado-d) 12px var(--lado-e); border-top: 1px solid var(--line); background: var(--bg); }
+.dupla { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 10px; }
+.dupla .contorno { padding-inline: 10px; }
+@media (max-height: 520px) { #abas { margin-top: 6px; } #rodape { padding-top: 6px; } #opcoes { padding-top: 10px; } #dica { display: none; } }
+
+/* ---------------- folha (dialog) */
+dialog { width: 100%; max-width: 430px; max-height: 92%; margin: auto auto 0; overflow-y: auto; border: 0; border-radius: 26px 26px 0 0; padding: 24px var(--lado-d) calc(18px + env(safe-area-inset-bottom, 0px)) var(--lado-e); background: var(--surface); color: var(--fg); }
+dialog::backdrop { background: rgba(5, 7, 26, .74); }
+dialog[open] { display: grid; gap: 14px; }
+dialog p { color: var(--fg); }
+dialog .botoes { display: grid; gap: 8px; margin-top: 4px; }
+.etiqueta { justify-self: start; border: 1.5px dashed var(--gold); border-radius: 10px; padding: 5px 11px; color: var(--gold); font-size: .86rem; font-weight: 800; line-height: 1.3; }
+
+/* ---------------- como ele aparece */
+.abre .situacao { color: var(--mint); }
+.situacao { display: flex; justify-content: center; align-items: center; gap: 8px; font-weight: 800; font-size: .95rem; }
+.situacao svg { width: 18px; height: 18px; flex: none; }
+.fones { display: grid; gap: 22px; justify-items: center; }
+.fones figure { margin: 0; width: 100%; display: grid; gap: 10px; justify-items: center; }
+.fones figcaption { font-weight: 800; color: var(--muted); }
+.fone { width: 100%; max-width: 300px; border: 6px solid #05071A; outline: 1px solid var(--line2); border-radius: 30px; overflow: hidden; background: var(--bg); padding: 12px; display: grid; gap: 12px; font-size: .86rem; }
+.fone .nome { text-align: center; font-weight: 800; font-size: .95rem; }
+.eu { display: flex; align-items: center; gap: 12px; }
+.eu b { font: 700 1.2rem/1.1 var(--display); }
+.foto { display: block; flex: none; border-radius: 50%; object-fit: cover; background: radial-gradient(circle at 50% 40%, var(--stage-a), var(--stage-b) 85%); }
+i.foto { display: grid; place-items: center; color: var(--violet-deep); }
+.foto svg { width: 56%; height: 56%; margin: 0; stroke-width: 1.8; }
+.eu .foto { width: 84px; height: 84px; }
+.pilares { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 3px; border-radius: 999px; background: var(--surface); text-align: center; font-weight: 800; font-size: .76rem; color: var(--muted); }
+.pilares span { padding: 6px 0; border-radius: 999px; }
+.pilares .on { background: var(--surface2); color: var(--fg); }
+.vazio { display: grid; gap: 8px; padding: 14px; border-radius: 16px; background: var(--surface); }
+.vazio u { display: block; height: 10px; border-radius: 9px; background: var(--line); }
+.barra4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 8px 2px; border-radius: 18px; background: var(--surface); text-align: center; font-weight: 800; font-size: .72rem; color: var(--muted); }
+.barra4 span { display: grid; justify-items: center; align-content: end; gap: 4px; }
+.barra4 span > svg { width: 22px; height: 22px; margin: 4px 0; stroke-width: 2; }
+.barra4 .foto { width: 30px; height: 30px; outline: 2px solid var(--violet-soft); }
+.barra4 .on { color: var(--violet-soft); }
+/* o tamanho já é o final antes de a foto chegar: nada embaixo muda de lugar */
+.pulo { position: relative; display: grid; place-items: center; aspect-ratio: 10 / 11; border-radius: 20px; overflow: hidden; background: radial-gradient(ellipse at 50% 40%, var(--stage-a), var(--stage-b) 85%); color: var(--tinta); font-weight: 700; text-align: center; }
+.pulo img { position: absolute; top: 0; left: 50%; height: 100%; width: auto; max-width: none; transform: translateX(-50%); }
+.fechada { text-align: center; font: 700 1.25rem/1.2 var(--display); }
+.pares { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.pares button { padding-inline: 6px; }
+.cartao { display: grid; gap: 14px; padding: 18px 16px; border-radius: 22px; background: var(--surface); border: 1px solid var(--line); }
+.cartao p { color: var(--muted); }
+#parecer { display: grid; gap: 14px; }
+.respostas { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: 8px; }
+.resposta { position: relative; display: block; }
+.cx { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 10px 14px; border-radius: 14px; border: 1.5px solid var(--line2); background: var(--surface2); font-weight: 800; }
+.cx::before { content: ""; flex: none; width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--muted); }
+input:checked ~ .cx { border-color: var(--violet-soft); background: color-mix(in srgb, var(--violet) 28%, var(--surface2)); }
+input:checked ~ .cx::before { border: 6px solid #fff; background: var(--violet-deep); }
+.campo { display: grid; gap: 8px; font-weight: 800; }
+textarea { width: 100%; min-height: 104px; resize: vertical; border-radius: 14px; border: 1.5px solid var(--line2); background: var(--bg); color: var(--fg); font: 500 1rem/1.5 var(--body); padding: 12px 14px; }
+textarea::placeholder { color: var(--muted); }
+#p-estado { font-size: .92rem; font-weight: 700; text-align: center; scroll-margin-block: 20px; }
+#p-estado:empty { margin-top: -14px; }
+#p-estado[data-tom="erro"] { color: var(--rose); } #p-estado[data-tom="certo"] { color: var(--mint); }
+details { color: var(--muted); font-size: .86rem; padding-bottom: 24px; }
+summary { min-height: 44px; display: flex; align-items: center; justify-content: center; list-style: none; cursor: pointer; font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
+summary::-webkit-details-marker { display: none; }
+details p { text-align: center; }
+
+/* ---------------- o boneco vivo (app, modo 'vivo'): só o palco, no fundo do tema */
+body.vivo { overflow: hidden; }
+#vivo { position: fixed; inset: 0; touch-action: manipulation; -webkit-user-select: none; user-select: none; cursor: pointer; }
+#vivo canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#vivo:focus-visible { outline: 3px solid var(--violet-soft); outline-offset: -3px; }
+
+@media (min-width: 600px) and (min-height: 700px) {
+  body { display: grid; }
+  #app { border-inline: 1px solid var(--line); }
+  #app[data-tela="editor"] { height: min(100%, 900px); align-self: center; border: 1px solid var(--line); border-radius: 34px; overflow: hidden; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } .roda { border-color: var(--violet-soft); } }
+@media (forced-colors: active) { input:checked ~ :is(i, .mini, .bola) { outline: 3px solid Highlight; } .bola { forced-color-adjust: none; } }
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="s-pessoa" viewBox="0 0 24 24"><circle cx="12" cy="9" r="4"/><path d="M4.5 21c.8-4 3.700-6 7.500-6s6.700 2 7.500 6"/></symbol>
+  <symbol id="s-certo" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+</svg>
+
+<div id="app" data-tela="inicio">
+  <header class="topo">
+    <button class="volta" id="volta" type="button" aria-label="Voltar" data-t-rotulo="voltar" hidden><svg class="traco" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <b data-t="titulo">Meu boneco</b>
+  </header>
+
+  <main class="pagina" id="inicio">
+    <div class="abre">
+      <h1 id="t-inicio" tabindex="-1" data-t="comece">Comece por alguém</h1>
+      <p data-t="depois">Depois você muda quase tudo.</p>
+    </div>
+    <div class="espera" id="procurando" role="status"><span class="roda" aria-hidden="true"></span><span data-t="procurando">Procurando seu boneco…</span></div>
+    <div class="recado" id="r-retoma-inicio" role="status" hidden><span></span><button type="button" hidden></button></div>
+    <div class="recado" id="r-inicio" role="status" hidden><span></span><button type="button" hidden></button></div>
+    <fieldset class="gente" id="gente" aria-labelledby="t-inicio" hidden></fieldset>
+    <div class="pe" id="pe-inicio" hidden><button class="ouro" id="continuar" type="button" disabled data-t="continuar">Continuar</button></div>
+  </main>
+
+  <main id="editor" aria-label="Montar o boneco" data-t-rotulo="montar" hidden>
+    <div id="palco">
+      <div id="giro" tabindex="0" role="slider" aria-label="Seu boneco. Arraste de lado, ou use as setas, pra girar" data-t-rotulo="giro" aria-valuemin="-180" aria-valuemax="180" aria-valuenow="20" aria-orientation="horizontal"></div>
+      <div id="dica" aria-hidden="true"><svg class="traco" viewBox="0 0 24 24"><path d="M8 8l-4 4 4 4M16 8l4 4-4 4M4 12h16"/></svg><span data-t="arraste">Arraste pra girar</span></div>
+      <div id="sem3d" role="status"><span class="roda" aria-hidden="true"></span><span id="sem3d-t">Abrindo seu boneco…</span><button id="de-novo-3d" type="button" hidden data-t="deNovo">Tentar de novo</button></div>
+    </div>
+    <div id="abas" role="tablist" aria-label="O que mudar" data-t-rotulo="oQueMudar"></div>
+    <div id="opcoes"></div>
+    <div id="rodape">
+      <div class="recado" id="r-editor" role="status" hidden><span></span><button type="button" hidden></button></div>
+      <div class="dupla">
+        <button class="contorno" id="desfazer" type="button" aria-disabled="true" data-t="desfazer">Desfazer</button>
+        <button class="ouro" id="salvar" type="button">Salvar</button>
+      </div>
+    </div>
+  </main>
+
+  <!--só-artefato-->
+  <main class="pagina" id="aparece" hidden>
+    <div class="abre">
+      <p class="situacao" id="situacao" role="status"><svg class="traco" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-certo"/></svg><span></span></p>
+      <h1 id="t-aparece" tabindex="-1">Como ele aparece</h1>
+      <p>No fim, diga se pode ir pro app.</p>
+    </div>
+    <div class="recado" id="r-aparece" role="status" hidden><span></span><button type="button" hidden></button></div>
+    <div class="recado" id="r-retoma-aparece" role="status" hidden><span></span><button type="button" hidden></button></div>
+    <div class="recado" id="r-foto" role="status" hidden><span>A foto do boneco não saiu neste aparelho.</span><button id="de-novo-foto" type="button">Tentar de novo</button></div>
+    <div class="pares">
+      <button class="contorno" id="mudar" type="button">Mudar de novo</button>
+      <button class="texto" id="recomecar" type="button">Começar de novo</button>
+    </div>
+    <div class="fones">
+      <figure>
+        <figcaption>Exemplo: na aba Perfil</figcaption>
+        <div class="fone" role="img" aria-label="Exemplo da aba Perfil: a foto do seu boneco no topo e no ícone Perfil da barra de baixo">
+          <span class="nome">Perfil</span>
+          <div class="eu"><img class="foto" data-foto="rosto" alt="" hidden><i class="foto" data-sem="rosto"><svg class="traco" viewBox="0 0 24 24"><use href="#s-pessoa"/></svg></i><b>Seu nome</b></div>
+          <div class="pilares"><span>Percebida</span><span class="on">Praticada</span><span>Desejada</span></div>
+          <div class="vazio"><u style="width:46%"></u><u></u><u style="width:78%"></u></div>
+          <div class="barra4">
+            <span><svg class="traco" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>Práticas</span>
+            <span class="on"><img class="foto" data-foto="rosto" alt="" hidden><i class="foto" data-sem="rosto"><svg class="traco" viewBox="0 0 24 24"><use href="#s-pessoa"/></svg></i>Perfil</span>
+            <span><svg class="traco" viewBox="0 0 24 24"><path d="M12 6.5C10 5 7 4.5 4 4.5v13c3 0 6 .5 8 2 2-1.5 5-2 8-2v-13c-3 0-6 .5-8 2zm0 0v13"/></svg>Aprender</span>
+            <span><svg class="traco" viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg>Módulos</span>
+          </div>
+        </div>
+      </figure>
+      <figure>
+        <figcaption>Exemplo: no Resumo da semana</figcaption>
+        <div class="fone" role="img" aria-label="Exemplo do Resumo da semana: seu boneco sorrindo no ar, no meio de um pulo">
+          <span class="nome">Sua semana</span>
+          <div class="pulo"><img data-foto="pulo" alt="" width="600" height="760" hidden><span data-sem="pulo">Tirando a foto…</span></div>
+          <span class="fechada">Semana fechada!</span>
+          <div class="vazio"><u style="width:64%"></u><u></u></div>
+        </div>
+      </figure>
+    </div>
+    <section class="cartao" aria-labelledby="t-parecer">
+      <div>
+        <h2 id="t-parecer">O que você achou do editor?</h2>
+        <p>Sua resposta não publica nada.</p>
+      </div>
+      <div class="recado" id="r-parecer" hidden><span>Aqui a resposta não fica salva. Responda no chat: “Pode ir pro app” ou “Quero mudar”, e o quê.</span></div>
+      <form id="parecer" novalidate>
+        <fieldset class="respostas" aria-labelledby="t-parecer">
+          <label class="resposta"><input type="radio" name="resposta" id="resp-pode" value="pode-ir"><span class="cx">Pode ir pro app</span></label>
+          <label class="resposta"><input type="radio" name="resposta" id="resp-mudar" value="quero-mudar"><span class="cx">Quero mudar</span></label>
+        </fieldset>
+        <label class="campo" for="p-texto">Quer contar mais?<textarea id="p-texto" maxlength="2000" placeholder="O que ficou bom e o que mudar"></textarea></label>
+        <button class="ouro" id="p-enviar" type="submit">Enviar resposta</button>
+        <p id="p-estado" role="status"></p>
+      </form>
+    </section>
+    <details><summary>Detalhes</summary><p id="detalhes"></p></details>
+  </main>
+  <!--/só-artefato-->
+</div>
+
+<dialog id="folha" aria-labelledby="f-titulo" aria-describedby="f-texto">
+  <h2 id="f-titulo"></h2>
+  <p id="f-texto"></p>
+  <span class="etiqueta" id="f-etiqueta" hidden></span>
+  <div class="botoes">
+    <button class="ouro" id="f-ouro" type="button"></button>
+    <button class="contorno" id="f-outro" type="button"></button>
+  </div>
+</dialog>
+
+<script>/*__JS__*/</script>
