@@ -31,6 +31,8 @@ import { OtaUpdateGate } from '@/components/OtaUpdateGate';
 import { InstrumentTeaserHost } from '@/components/premium/InstrumentTeaserHost';
 import { LimitReachedHost } from '@/components/premium/LimitReachedHost';
 import { useRecoveryStore, useRegisterRecoveryListener, useSession } from '@/lib/auth';
+import { AutoFillSync } from '@/lib/autofill/AutoFillSync';
+import { AvisoSync } from '@/lib/notifications/AvisoSync';
 import { TaskRemindersSync } from '@/lib/notifications/TaskRemindersSync';
 import { useNotificationsSetup } from '@/lib/notifications/useNotificationsSetup';
 import { usePurchasesSetup } from '@/lib/purchases';
@@ -185,6 +187,10 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <QueryClientProvider client={queryClient}>
         <TaskRemindersSync />
+        {/* Perceva Dev only (each gates itself): the automatic practices and
+            the on-screen notice. Render nothing. */}
+        <AvisoSync />
+        <AutoFillSync />
         <ThemeProvider
           value={
             // The app's palette is our own boot-time choice (ACTIVE_THEME),

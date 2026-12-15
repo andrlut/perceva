@@ -28,6 +28,7 @@ import { DIMENSION_META } from '@/theme/dimensions';
 import { SubColoredPips } from '@/components/SubColoredPips';
 import { useMetaLookup } from '@/lib/i18n/meta';
 
+import type { CardAuto } from './autofill/useAutoCards';
 import type { CardMeasure } from './practices/useMeasureCards';
 import { CoinMultiplierBadge } from './CoinMultiplierBadge';
 import { ProgressBar } from './ProgressBar';
@@ -58,6 +59,12 @@ interface Props {
    * sheet (`onOpen`) — `onComplete` / `onSwipeComplete` are not used.
    */
   measure?: CardMeasure;
+  /**
+   * Prática automática (lib/autofill, Perceva Dev only): what the phone read
+   * for this day, under the meta row. The card itself does not change — the
+   * check still completes by hand when the source missed the day.
+   */
+  auto?: CardAuto;
 }
 
 const SWIPE_COMMIT = 96;
@@ -102,6 +109,7 @@ export function TaskCard({
   onSwipeComplete,
   isCompleting,
   measure,
+  auto,
 }: Props) {
   const { t, locale } = useT();
   // Prática medida: the button adds one step ("+") instead of completing,
@@ -356,6 +364,24 @@ export function TaskCard({
                 </Text>
               </View>
             )}
+            {auto && (
+              <View style={styles.autoRow}>
+                <Ionicons name="flash" size={12} color={tokens.brand.violet2} />
+                <Text style={styles.autoText} numberOfLines={1}>
+                  {auto.text}
+                </Text>
+                {auto.progress != null && (
+                  <View style={styles.autoBar}>
+                    <ProgressBar
+                      value={auto.progress}
+                      max={1}
+                      color={auto.over ? tokens.semantic.danger : accent}
+                      height={4}
+                    />
+                  </View>
+                )}
+              </View>
+            )}
           </Pressable>
 
           <Animated.View style={[styles.completeShadow, buttonAnimStyle]}>
@@ -550,6 +576,18 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   measureBar: { flex: 1 },
+  autoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  autoText: {
+    fontFamily: 'Manrope_700Bold',
+    fontSize: 12,
+    color: tokens.brand.violet2,
+    flexShrink: 1,
+  },
+  autoBar: { flex: 1, minWidth: 40 },
   measureText: {
     fontFamily: 'Manrope_700Bold',
     fontSize: 12,

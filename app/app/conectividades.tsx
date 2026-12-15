@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Stack, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { Stack, useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -20,6 +20,8 @@ import { ScreenInfoButton } from '@/components/guide/ScreenInfoButton';
 import { ConnectGuide, useConnectGuidePrompt } from '@/components/guide/screens/ConnectGuide';
 import { InfoSheet } from '@/components/InfoSheet';
 import { ScreenBackground } from '@/components/ScreenBackground';
+import { requestAutoFill } from '@/lib/autofill/AutoFillSync';
+import { autoFillLiberado } from '@/lib/autofill/flags';
 import { useConnectRefresh, useRefreshConnectOnFocus, useTodayKey } from '@/lib/connect/hooks';
 import { useT } from '@/lib/i18n';
 import { useRequireModule } from '@/lib/modules';
@@ -47,6 +49,13 @@ export default function ConectividadesScreen() {
   const refresh = useConnectRefresh();
   const pull = usePullToRefresh(refresh);
   useRefreshConnectOnFocus();
+  // Prática automática (Perceva Dev): opening the screen also fills the
+  // automatic practices from what it reads (lib/autofill/AutoFillSync).
+  useFocusEffect(
+    useCallback(() => {
+      if (autoFillLiberado()) requestAutoFill();
+    }, []),
+  );
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>

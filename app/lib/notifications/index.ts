@@ -16,9 +16,11 @@ import {
   scheduleLetterReturns,
   scheduleNightlyCheckin,
   scheduleWeeklySummary,
+  syncAvisos,
   syncTaskReminders,
 } from './scheduler';
 import type { NotificationLocale } from './constants';
+import { avisoLiberado, planAvisos, type AvisoInput } from './aviso';
 import { planTaskReminders, type TaskReminderSource } from './taskReminders';
 
 export {
@@ -39,6 +41,7 @@ export {
 } from './scheduler';
 export { NOTIFICATION_IDS, type NotificationLocale } from './constants';
 export { canHaveReminder } from './taskReminders';
+export { scheduleAvisoTest } from './scheduler';
 
 /** Per-type notification toggles + times from Settings (the master switch is
  *  handled separately). Each maps to a real scheduled notification. */
@@ -118,6 +121,22 @@ async function applyTaskReminders(): Promise<void> {
   );
 }
 
+// ─── Aviso na tela (aviso.ts) — same "unknown touches nothing" rule ──────
+
+let avisoInput: AvisoInput = { known: false };
+let avisoLocale: NotificationLocale = 'pt-BR';
+
+/** Runs INSIDE the chain only, BEFORE the practice reminders: they count
+ *  what is already pending to size their room under the OS limit. */
+async function applyAvisos(): Promise<void> {
+  if (!avisoLiberado()) return;
+  const input = avisoInput;
+  if (!input.known) return;
+  const plan = planAvisos(input, new Date());
+  if (plan.length > 0 && !(await hasNotificationPermission())) return;
+  await syncAvisos(plan, avisoLocale);
+}
+
 function enqueue(step: () => Promise<void>): Promise<void> {
   const run = setupChain.then(step);
   // Never let one failed run poison the chain for every later one.
@@ -137,6 +156,21 @@ export function setTaskReminders(
   taskReminderInput = input;
   taskReminderLocale = locale;
   return enqueue(applyTaskReminders);
+}
+
+/** Tell the notification system what the on-screen notices should be. */
+export function setAvisos(input: AvisoInput, locale: NotificationLocale): Promise<void> {
+  avisoInput = input;
+  avisoLocale = locale;
+  return enqueue(applyAvisos);
+}
+
+/** Re-plan the notices from what is known (back to the front: the 7-day
+ *  window moves forward). */
+export function refreshAvisos(): Promise<void> {
+  // The store app never queues anything for the notice.
+  if (!avisoLiberado()) return Promise.resolve();
+  return enqueue(applyAvisos);
 }
 
 /** Re-plan from what is already known (the app came back to the front: the
@@ -174,8 +208,10 @@ export function setupNotifications(
 
     await registerAppOpen();
 
-    // Last, and in the same critical section: the fixed ones above are now
-    // counted in the room the practice reminders have.
+    // Last, and in the same critical section: the fixed ones above (and the
+    // on-screen notices) are now counted in the room the practice reminders
+    // have.
+    await applyAvisos();
     await applyTaskReminders();
   });
 }

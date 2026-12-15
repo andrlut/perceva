@@ -1,4 +1,5 @@
 import * as Notifications from 'expo-notifications';
+import { Platform } from 'react-native';
 
 import { LETTER_RETURN_HOUR, LETTER_RETURNS } from '@/lib/letter';
 
@@ -7,6 +8,15 @@ import {
   isTaskReminderData,
   type PlannedTaskReminder,
 } from './taskReminders';
+import {
+  AVISO_CHANNEL_ID,
+  AVISO_ROUTE,
+  AVISO_TEST_ID,
+  AVISO_TEST_SECONDS,
+  avisoMessage,
+  isAvisoData,
+  type PlannedAviso,
+} from './aviso';
 
 import {
   CHECKPOINT_HOUR,
@@ -260,7 +270,9 @@ export async function cancelFixedNotifications(): Promise<void> {
   const scheduled = await Notifications.getAllScheduledNotificationsAsync();
   await Promise.all(
     scheduled
-      .filter((n) => !isTaskReminder(n))
+      // The on-screen notices (aviso.ts) follow the same rule as practice
+      // reminders: they need the day's list, owned by syncAvisos alone.
+      .filter((n) => !isTaskReminder(n) && !isAvisoData(n.content.data))
       .map((n) => Notifications.cancelScheduledNotificationAsync(n.identifier)),
   );
 }
@@ -332,6 +344,104 @@ export async function syncTaskReminders(
       }),
     ),
   );
+}
+
+// ─── Aviso na tela ────────────────────────────────────────────────────────
+
+const AVISO_CHANNEL_NAME: Record<NotificationLocale, string> = {
+  'pt-BR': 'Aviso na tela',
+  'en-US': 'On-screen notice',
+};
+
+/**
+ * Android: the channel of HIGH importance that makes a notification drop
+ * over the app in use (heads-up). Idempotent; the person may lower it in the
+ * system settings, and the app never raises it back (Android does not let it).
+ */
+async function ensureAvisoChannel(locale: NotificationLocale): Promise<void> {
+  if (Platform.OS !== 'android') return;
+  await Notifications.setNotificationChannelAsync(AVISO_CHANNEL_ID, {
+    name: AVISO_CHANNEL_NAME[locale],
+    importance: Notifications.AndroidImportance.HIGH,
+    vibrationPattern: [0, 250, 200, 250],
+    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+    sound: 'default',
+  });
+}
+
+function avisoContent(id: string, msg: { title: string; body: string }, at?: number) {
+  return {
+    title: msg.title,
+    body: msg.body,
+    priority: Notifications.AndroidNotificationPriority.HIGH,
+    data: { id, route: AVISO_ROUTE, ...(at != null ? { at } : {}) },
+  };
+}
+
+/**
+ * Make the pending on-screen notices match `plan`, touching only what
+ * differs (same approach as syncTaskReminders). Only from the setup chain.
+ * The "Testar agora" notice is left alone.
+ */
+export async function syncAvisos(
+  plan: readonly PlannedAviso[],
+  locale: NotificationLocale,
+): Promise<void> {
+  const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+  const mine = scheduled.filter(
+    (n) =>
+      isAvisoData(n.content.data) &&
+      (n.content.data as { id?: string }).id !== AVISO_TEST_ID,
+  );
+  const wanted = new Map<string, PlannedAviso>();
+  for (const p of plan) {
+    const msg = avisoMessage(locale, p.fireAt);
+    wanted.set(reminderSignature(p.id, p.fireAt.getTime(), msg.title, msg.body), p);
+  }
+  const stale: string[] = [];
+  for (const n of mine) {
+    const data = n.content.data as { id: string; at?: unknown };
+    const sig = reminderSignature(
+      data.id,
+      Number(data.at),
+      n.content.title ?? '',
+      n.content.body ?? '',
+    );
+    if (wanted.delete(sig)) continue;
+    stale.push(n.identifier);
+  }
+  await Promise.all(
+    stale.map((identifier) => Notifications.cancelScheduledNotificationAsync(identifier)),
+  );
+  if (wanted.size === 0) return;
+  await ensureAvisoChannel(locale);
+  await Promise.all(
+    [...wanted.values()].map((p) =>
+      Notifications.scheduleNotificationAsync({
+        content: avisoContent(p.id, avisoMessage(locale, p.fireAt), p.fireAt.getTime()),
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.DATE,
+          date: p.fireAt,
+          channelId: AVISO_CHANNEL_ID,
+        },
+      }),
+    ),
+  );
+}
+
+/** "Testar agora": one notice in a few seconds, so the person can switch to
+ *  another app and watch it drop over it. */
+export async function scheduleAvisoTest(locale: NotificationLocale): Promise<void> {
+  await ensureAvisoChannel(locale);
+  await cancelById(AVISO_TEST_ID);
+  await Notifications.scheduleNotificationAsync({
+    content: avisoContent(AVISO_TEST_ID, avisoMessage(locale, new Date())),
+    trigger: {
+      type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+      seconds: AVISO_TEST_SECONDS,
+      channelId: AVISO_CHANNEL_ID,
+    },
+  });
 }
 
 /** Nuke every Perceva notification (and any other scheduled ones for
