@@ -1663,6 +1663,11 @@ const en = {
           body: 'Tap the emblem or your name to open the full profile.',
           ai: 'The emblem sums up the last 30 days: the rings are XP, the gold arms are the instruments done, the glow is the materials read and the center is your most practiced sub-area. In the full profile you can customize your title and take the 6 self-knowledge instruments: Big Five, Schwartz, ECR-R, DISC, Strengths and Types.',
         },
+        boneco: {
+          title: 'Your character',
+          body: "Build a 3D character in the full profile. Its face takes the emblem's place at the top and on the bar icon.",
+          ai: 'The character is built and edited in the full profile (tap the photo or your name): "Build your character" while there is none, "Edit character" after. Saving keeps its face as the photo at the top of Profile and on the bar icon, and the full profile shows it live; a tap on it opens the editor. 18 pieces are free; the others carry a gold padlock and are part of Premium. If the subscription ends, the character keeps what it wears but only changes to free pieces. Without a character, the emblem stays. For now the character is saved only on this device.',
+        },
         legend: {
           title: 'Legend',
           body: 'Tap a series to show or hide it.',
@@ -1789,6 +1794,34 @@ const en = {
       },
       bigFiveTop: '{{trait}} is what sets your pattern apart',
       bigFiveBalanced: 'Balanced across all five traits',
+    },
+  },
+
+  /** The boneco — the 3D character (components/boneco, app/boneco.tsx).
+   *  "Character" in English, as in weekSummary.videoTitle. Only the app's
+   *  frame lives here: the editor's own words ship inside its page. */
+  boneco: {
+    editor: {
+      title: 'Your character',
+    },
+    cta: {
+      title: 'Build your character',
+      body: 'A 3D you that stands here, with its face at the top of Profile.',
+      a11y: 'Build your character',
+    },
+    edit: {
+      label: 'Edit character',
+      a11y: 'Edit your character',
+    },
+    live: {
+      a11y: 'Your character. Double-tap to edit it.',
+    },
+    photo: {
+      a11y: 'Your character',
+    },
+    unavailable: {
+      title: "Your character didn't open here",
+      body: "This device couldn't draw the 3D right now. Try again later.",
     },
   },
 

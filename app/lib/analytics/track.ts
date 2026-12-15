@@ -105,7 +105,20 @@ export type AppEventName =
    * screen_time) ONLY, plus the envelope — never a value read from the source.
    */
   | 'connect_on'
-  | 'connect_off';
+  | 'connect_off'
+  /*
+   * Boneco (the 3D avatar, components/boneco). Only counts, origins and
+   * reasons: never the look, never a piece name, nothing from the inclusion
+   * items, no free text.
+   */
+  /** The editor opened (`source` = perfil_cta | perfil_pill | perfil_live | direct). */
+  | 'avatar_editor_opened'
+  /** A Salvar was kept (`premium_pieces` = how many Premium pieces worn, `first`). */
+  | 'avatar_saved'
+  /** A Premium piece was tapped without the subscription (the paywall opens). */
+  | 'avatar_piece_locked_tapped'
+  /** The 3D page could not run here (`reason`), once per account and reason. */
+  | 'avatar_live_unavailable';
 
 export type AppEventProps = Record<string, string | number | boolean | null>;
 

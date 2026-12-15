@@ -26,6 +26,16 @@ export const PURCHASES_ENABLED: boolean = true;
  */
 export const PREMIUM_LEARN_ENABLED: boolean = true;
 
+/**
+ * Boneco Premium pieces (2026-12-14): 18 pieces are free, the other 35 are
+ * Premium — everyone sees them with a gold padlock, and without the
+ * subscription a tap opens /premium?source=boneco. A lapsed subscription
+ * keeps what the avatar is wearing; only putting on another Premium piece
+ * asks again. The page enforces it (lib/boneco/protocolo.ts); this flag is
+ * the kill-switch (false = the 35 pieces do not even show, via OTA).
+ */
+export const PREMIUM_AVATAR_ENABLED: boolean = true;
+
 export type PlanId = 'annual' | 'monthly';
 
 export interface PremiumPlan {
@@ -93,7 +103,9 @@ export type PremiumSource =
   /** The partner campaign's Perceva Premium discount (`/campaign/[id]`). */
   | 'partner'
   /** The AI observations card of the week in review (`/week`). */
-  | 'week';
+  | 'week'
+  /** A Premium piece tapped in the boneco editor (`/boneco`). */
+  | 'boneco';
 
 const PREMIUM_SOURCES: readonly PremiumSource[] = [
   'limit-modal',
@@ -104,6 +116,7 @@ const PREMIUM_SOURCES: readonly PremiumSource[] = [
   'modules',
   'partner',
   'week',
+  'boneco',
 ] as const;
 
 export function normalizePremiumSource(

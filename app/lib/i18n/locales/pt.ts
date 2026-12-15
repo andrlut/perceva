@@ -1680,6 +1680,11 @@ const pt: Translations = {
           body: 'Toque no emblema ou no nome pra abrir o perfil completo.',
           ai: 'O emblema resume os últimos 30 dias: os anéis são o XP, os braços dourados são os instrumentos feitos, o brilho são os materiais lidos e o centro é a sub-área mais praticada. No perfil completo dá pra personalizar o título e fazer os 6 instrumentos de autoconhecimento: Big Five, Schwartz, ECR-R, DISC, Strengths e Tipos.',
         },
+        boneco: {
+          title: 'Seu boneco',
+          body: 'Monte um boneco 3D no perfil completo. O rosto dele fica no lugar do emblema, no topo e no ícone da barra.',
+          ai: 'O boneco se monta e se edita no perfil completo (toque na foto ou no nome): "Monte o seu boneco" enquanto não existe, "Editar boneco" depois. Salvar guarda o rosto dele como a foto do topo do Perfil e do ícone da barra, e o perfil completo mostra ele ao vivo; um toque nele abre o editor. 18 peças são grátis; as outras têm cadeado dourado e fazem parte do Premium. Se a assinatura acabar, o boneco fica com o que está vestindo, mas só troca por peças grátis. Sem boneco, o emblema continua. Por enquanto o boneco fica salvo só neste aparelho.',
+        },
         legend: {
           title: 'Legenda',
           body: 'Toque numa série pra mostrar ou esconder.',
@@ -1806,6 +1811,34 @@ const pt: Translations = {
       },
       bigFiveTop: '{{trait}} é o traço que mais te distingue',
       bigFiveBalanced: 'Perfil equilibrado nos cinco traços',
+    },
+  },
+
+  /** The boneco — the 3D character (components/boneco, app/boneco.tsx).
+   *  Only the app's frame lives here: the editor's own words ship inside
+   *  its page. */
+  boneco: {
+    editor: {
+      title: 'Seu boneco',
+    },
+    cta: {
+      title: 'Monte o seu boneco',
+      body: 'Um você em 3D, de pé aqui, com o rosto no topo do Perfil.',
+      a11y: 'Montar o seu boneco',
+    },
+    edit: {
+      label: 'Editar boneco',
+      a11y: 'Editar o seu boneco',
+    },
+    live: {
+      a11y: 'Seu boneco. Toque duas vezes pra editar.',
+    },
+    photo: {
+      a11y: 'Seu boneco',
+    },
+    unavailable: {
+      title: 'O boneco não abriu aqui',
+      body: 'Este aparelho não conseguiu desenhar o 3D agora. Tente de novo mais tarde.',
     },
   },
 

@@ -22,6 +22,8 @@ import { PillarActions } from '@/components/pillars/PillarActions';
 import { useVidaSample } from '@/components/guide/screens/VidaGuide';
 import { VidaEntryCard } from '@/components/vida/VidaParts';
 import type { WindowSpec } from '@/lib/api/dedicacao';
+import { bonecoLiberado } from '@/lib/boneco/flags';
+import { bonecoWebViewAvailable } from '@/lib/boneco/webview';
 import type { DimensionId, SubId } from '@/lib/db/types';
 import { windowChipLabels } from '@/lib/dedicacao/windowLabel';
 import { screenGuidePrompt } from '@/lib/guide';
@@ -58,6 +60,7 @@ export const HERO_GUIDE_ITEMS = [
   'grain',
   'hexIcons',
   'profile',
+  'boneco',
   'gear',
   'legend',
   'cards',
@@ -101,6 +104,10 @@ function useVisibleKeys(): ItemKey[] {
       HERO_GUIDE_ITEMS.filter((k) => {
         // The gear exists in menu v2 only (lib/nav.ts).
         if (k === 'gear' && !NAV_V2_ENABLED) return false;
+        // The boneco only where its doors exist: this build shows it
+        // (lib/boneco/flags.ts) AND the binary can open the editor — the
+        // same gate as PerfilHero's "Build" / "Edit" doors.
+        if (k === 'boneco' && !(bonecoLiberado() && bonecoWebViewAvailable)) return false;
         const gate = GATES[k];
         return !gate || gate.some((m) => modules[m]);
       }),
@@ -168,6 +175,7 @@ export function HeroGuide() {
     { icon: keyof typeof Ionicons.glyphMap; iconColor?: string; replica?: React.ReactNode }
   > = {
     profile: { icon: 'person-circle-outline' },
+    boneco: { icon: 'body-outline' },
     gear: { icon: 'settings-outline' },
     legend: {
       icon: 'eye-outline',

@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { useEffect } from 'react';
 
+import { BonecoFoto } from '@/components/boneco/BonecoFoto';
 import { TourTarget } from '@/components/tour/TourTarget';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, {
@@ -13,6 +14,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { trackOnce } from '@/lib/analytics';
+import { useBonecoFoto } from '@/lib/boneco/store';
 import { useT } from '@/lib/i18n';
 import { NAV_VISIBLE_TABS, navActiveTab } from '@/lib/nav';
 import { TAB_FEATURE, UNLOCK_GATES_ENABLED, useUnlockStore } from '@/lib/unlock';
@@ -40,6 +42,9 @@ const BAR_HORIZONTAL_MARGIN = 12;
 const BAR_HEIGHT = 64;
 const INDICATOR_WIDTH = 32;
 const INDICATOR_HEIGHT = 3;
+/** The boneco's face on Perfil's item: the size of the glyph it replaces,
+ *  so the labels of the bar stay on one line. */
+const PHOTO_ICON = 22;
 
 export const TAB_BAR_HEIGHT = BAR_HEIGHT;
 
@@ -97,6 +102,9 @@ export function BottomNavBar({ state, navigation }: BottomTabBarProps) {
     return UNLOCK_GATES_ENABLED && unlockReady && feature != null && !unlocked[feature];
   };
   const tabWidth = (barWidth - 12) / tabCount; // 6px padding each side inside bar
+  // Perfil's icon is the boneco's face once one was saved (null while the
+  // boneco is off for this build): a round thumbnail in the glyph's slot.
+  const bonecoFoto = useBonecoFoto();
 
   // Animated indicator position: shared value follows the active tab.
   const indicatorX = useSharedValue(0);
@@ -172,11 +180,18 @@ export function BottomNavBar({ state, navigation }: BottomTabBarProps) {
                 accessibilityLabel={label}
               >
                 <View>
-                  <Ionicons
-                    name={iconName}
-                    size={22}
-                    color={isFocused ? tokens.brand.violet2 : tokens.text.dim}
-                  />
+                  <BonecoFoto
+                    foto={route.name === 'character' ? bonecoFoto : null}
+                    size={PHOTO_ICON}
+                    ringColor={isFocused ? tokens.brand.violet2 : tokens.text.dim}
+                    ringWidth={1.5}
+                  >
+                    <Ionicons
+                      name={iconName}
+                      size={22}
+                      color={isFocused ? tokens.brand.violet2 : tokens.text.dim}
+                    />
+                  </BonecoFoto>
                   {isLockedTab(route.name) ? (
                     <View style={styles.lockBadge}>
                       <Ionicons name="lock-closed" size={9} color={tokens.text.mid} />
