@@ -1666,7 +1666,7 @@ const en = {
         boneco: {
           title: 'Your character',
           body: "Build a 3D character in the full profile. Its face takes the emblem's place at the top and on the bar icon.",
-          ai: 'The character is built and edited in the full profile (tap the photo or your name): "Build your character" while there is none, "Edit character" after. Saving keeps its face as the photo at the top of Profile and on the bar icon, and the full profile shows it live; a tap on it opens the editor. 18 pieces are free; the others carry a gold padlock and are part of Premium. If the subscription ends, the character keeps what it wears but only changes to free pieces. Without a character, the emblem stays. For now the character is saved only on this device.',
+          ai: 'The character is built and edited in the full profile (tap the photo or your name): "Build your character" while there is none, "Edit character" after. Saving keeps its face as the photo at the top of Profile and on the bar icon, and the full profile shows it live; a tap on it opens the editor. 18 pieces are free; the others carry a gold padlock and are part of Premium. If the subscription ends, the character keeps what it wears but only changes to free pieces. Without a character, the emblem stays. The character is saved to your account and shows up on another phone. The photo and the arm and leg choices stay on this device only.',
         },
         legend: {
           title: 'Legend',
