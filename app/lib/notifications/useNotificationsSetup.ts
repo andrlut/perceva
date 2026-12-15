@@ -10,6 +10,7 @@ import { useLoadedSettings, useSettingsStore } from '@/lib/settings';
 import type { NotificationLocale } from './constants';
 import {
   configureNotificationHandler,
+  refreshAvisos,
   refreshTaskReminders,
   registerAppOpen,
   scheduleCheckpoint,
@@ -137,6 +138,7 @@ export function useNotificationsSetup(queryClient: QueryClient) {
       // Practice reminders reach 7 days ahead: every return to the app moves
       // that window forward, even when no practice changed.
       void refreshTaskReminders().catch(() => {});
+      void refreshAvisos().catch(() => {});
     };
     const sub = AppState.addEventListener('change', onChange);
     return () => sub.remove();

@@ -62,6 +62,14 @@ export interface AppSettings extends ClaudeLinkSettings {
   dayEndHour: number;
   dayEndMinute: number;
   /**
+   * "Aviso na tela" (lib/notifications/aviso.ts, Perceva Dev only for now):
+   * a notice that drops over the app in use at this time, on a day nothing
+   * was marked yet. Off by default.
+   */
+  avisoTela: boolean;
+  avisoHour: number;
+  avisoMinute: number;
+  /**
    * The AI buttons on the screens — the Perceva → Claude bridge
    * (lib/claudeBridge). Device-local on purpose: it only makes sense on a
    * phone that has the Claude app and the connector set up, so it lives
@@ -122,6 +130,9 @@ const DEFAULTS: AppSettings = {
   briefMinute: 0,
   dayEndHour: 21,
   dayEndMinute: 0,
+  avisoTela: false,
+  avisoHour: 20,
+  avisoMinute: 0,
   claudeShortcut: false,
   claudeTarget: '',
   claudePromptInLink: false,
@@ -174,6 +185,9 @@ export const useSettingsStore = create<Store>((set, get) => ({
           briefMinute: clampInt(parsed.briefMinute, 0, 59, DEFAULTS.briefMinute),
           dayEndHour: clampInt(parsed.dayEndHour, 0, 23, DEFAULTS.dayEndHour),
           dayEndMinute: clampInt(parsed.dayEndMinute, 0, 59, DEFAULTS.dayEndMinute),
+          avisoTela: parsed.avisoTela === true,
+          avisoHour: clampInt(parsed.avisoHour, 0, 23, DEFAULTS.avisoHour),
+          avisoMinute: clampInt(parsed.avisoMinute, 0, 59, DEFAULTS.avisoMinute),
           claudeShortcut: parsed.claudeShortcut === true,
           claudeTarget:
             typeof parsed.claudeTarget === 'string' ? parsed.claudeTarget : '',

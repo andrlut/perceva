@@ -18,6 +18,12 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/AppIcon';
+import {
+  AutoRuleFields,
+  autoDraftFrom,
+  ruleFromDraft,
+  type AutoDraft,
+} from '@/components/autofill/AutoRuleFields';
 import { CoinIcon } from '@/components/CoinIcon';
 import { InfoSheet } from '@/components/InfoSheet';
 import { IconPickerModal } from '@/components/IconPickerModal';
@@ -26,6 +32,9 @@ import { SectionLabel } from '@/components/SectionLabel';
 import { STAR_SCALE_LINES, SubPicker } from '@/components/SubPicker';
 import { TimePickerSheet } from '@/components/TimePickerSheet';
 import { track } from '@/lib/analytics/track';
+import { requestAutoFill } from '@/lib/autofill/AutoFillSync';
+import { autoFillLiberado } from '@/lib/autofill/flags';
+import { setRule, useAutoFill } from '@/lib/autofill/store';
 import { useT } from '@/lib/i18n';
 import { clockToSql, parseClock } from '@/lib/api/aboutMe';
 import { canHaveReminder, requestNotificationPermissions } from '@/lib/notifications';
@@ -125,6 +134,19 @@ export default function TaskFormScreen() {
   /** "Outra": the unit is the person's own text, not one of the chips. */
   const [customUnit, setCustomUnit] = useState(false);
   const [stepText, setStepText] = useState('');
+  // Prática automática (Perceva Dev only, lib/autofill): a Conectividades
+  // source completes the practice. The third type of the segment below;
+  // the binding is kept on this phone, never in the task row.
+  const autoAvailable = autoFillLiberado();
+  const autoFill = useAutoFill();
+  const [autoOn, setAutoOn] = useState(false);
+  const [autoDraft, setAutoDraft] = useState<AutoDraft | null>(null);
+  const savedRule = params.id ? autoFill.state.rules[params.id] : undefined;
+  useEffect(() => {
+    if (!autoAvailable || !autoFill.ready || autoDraft) return;
+    setAutoDraft(autoDraftFrom(savedRule, (n) => formatAmount(n, locale)));
+    if (savedRule) setAutoOn(true);
+  }, [autoAvailable, autoFill.ready, autoDraft, savedRule, locale]);
   // null = not asked in this visit. Asked when a reminder is switched on.
   const [osPermission, setOsPermission] = useState<boolean | null>(null);
   const settings = useLoadedSettings();
@@ -241,8 +263,11 @@ export default function TaskFormScreen() {
       ? { target, unit: unitForSave, step }
       : null;
   }, [targetText, stepText, unitForSave]);
-  // As it would be saved: null for a yes/no practice.
-  const measureForSave = measured ? measureDraft : null;
+  const practiceType: 'check' | 'measure' | 'auto' =
+    autoAvailable && autoOn ? 'auto' : measured ? 'measure' : 'check';
+  const autoRule = practiceType === 'auto' && autoDraft ? ruleFromDraft(autoDraft) : null;
+  // As it would be saved: null for a yes/no (or automatic) practice.
+  const measureForSave = practiceType === 'measure' ? measureDraft : null;
   const measureChanged =
     (measureForSave?.target ?? null) !== (existing.data?.measure_target ?? null) ||
     (measureForSave?.unit ?? null) !== (existing.data?.measure_unit ?? null) ||
@@ -330,11 +355,16 @@ export default function TaskFormScreen() {
       Alert.alert(t('taskForm.subRequired'), t('taskForm.subRequiredBody'));
       return;
     }
-    if (measured && !measureDraft) {
+    if (practiceType === 'auto' && !autoRule) {
+      Alert.alert(t('autofill.form.invalidTitle'), t('autofill.form.invalidBody'));
+      return;
+    }
+    if (practiceType === 'measure' && !measureDraft) {
       Alert.alert(t('measure.form.invalidTitle'), t('measure.form.invalidBody'));
       return;
     }
     try {
+      let savedId: string | undefined = params.id;
       if (isEdit && params.id) {
         await updateTask.mutateAsync({
           ...formInput,
@@ -346,7 +376,17 @@ export default function TaskFormScreen() {
           measureChanged,
         });
       } else {
-        await createTask.mutateAsync(formInput);
+        savedId = await createTask.mutateAsync(formInput);
+      }
+      // The automatic binding, on this phone. Saved after the practice, so a
+      // refused save never leaves a rule behind; a practice turned back into
+      // a plain one loses its rule here.
+      if (autoAvailable && autoFill.ready && savedId) {
+        const before = savedRule ?? null;
+        if (JSON.stringify(before) !== JSON.stringify(autoRule)) {
+          await setRule(autoFill.update, savedId, autoRule);
+          if (autoRule) requestAutoFill();
+        }
       }
       // Counts only: whether a reminder was switched on or off, never which
       // practice or at what time.
@@ -639,27 +679,46 @@ export default function TaskFormScreen() {
               icon="speedometer-outline"
               label={t('measure.form.label')}
               onInfo={() =>
-                setInfo({ title: t('measure.form.label'), body: t('measure.form.info') })
+                setInfo({
+                  title: t('measure.form.label'),
+                  body: autoAvailable
+                    ? `${t('measure.form.info')}\n\n${t('autofill.form.info')}`
+                    : t('measure.form.info'),
+                })
               }
             />
             <View style={styles.measureTypes}>
-              {([false, true] as const).map((value) => (
+              {(autoAvailable
+                ? (['check', 'measure', 'auto'] as const)
+                : (['check', 'measure'] as const)
+              ).map((value) => (
                 <Pressable
-                  key={String(value)}
-                  onPress={() => setMeasured(value)}
-                  style={[styles.measureChip, styles.measureType, measured === value && styles.measureChipOn]}
+                  key={value}
+                  onPress={() => {
+                    setMeasured(value === 'measure');
+                    setAutoOn(value === 'auto');
+                  }}
+                  style={[styles.measureChip, styles.measureType, practiceType === value && styles.measureChipOn]}
                   accessibilityRole="radio"
-                  accessibilityState={{ selected: measured === value }}
+                  accessibilityState={{ selected: practiceType === value }}
                 >
                   <Text
-                    style={[styles.measureChipText, measured === value && styles.measureChipTextOn]}
+                    style={[styles.measureChipText, practiceType === value && styles.measureChipTextOn]}
                   >
-                    {t(value ? 'measure.form.typeMeasure' : 'measure.form.typeCheck')}
+                    {value === 'auto' ? `⚡ ${t('autofill.form.typeAuto')}` : t(value === 'measure' ? 'measure.form.typeMeasure' : 'measure.form.typeCheck')}
                   </Text>
                 </Pressable>
               ))}
             </View>
-            {measured && (
+            {practiceType === 'auto' && autoDraft && (
+              <AutoRuleFields
+                draft={autoDraft}
+                onChange={setAutoDraft}
+                schedulable={canHaveReminder(recurrence)}
+                formatNumber={(n) => formatAmount(n, locale)}
+              />
+            )}
+            {practiceType === 'measure' && (
               <>
                 <Text style={styles.reminderLabel}>{t('measure.form.target')}</Text>
                 <TextInput

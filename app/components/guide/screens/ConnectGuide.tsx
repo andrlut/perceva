@@ -16,6 +16,7 @@ import { ExerciseList, SleepNight } from '@/components/connect/HealthParts';
 import { AppUsageList, ScreenTotal } from '@/components/connect/ScreenTimeParts';
 import { GuideFit } from '@/components/guide/GuideFit';
 import { GuideLabel, GuideStep } from '@/components/guide/GuideStep';
+import { autoFillLiberado } from '@/lib/autofill/flags';
 import { addDays } from '@/lib/connect/dates';
 import { CONNECT_PLATFORM, useScreenTimeSource, useTodayKey } from '@/lib/connect/hooks';
 import { screenTimeShownHere } from '@/lib/connect/screenTimeIOS';
@@ -53,6 +54,7 @@ export const CONNECT_GUIDE_ITEMS = [
   'apps',
   'chooseApps',
   'week',
+  'autofill',
   'disconnect',
   'privacy',
 ] as const;
@@ -67,13 +69,17 @@ function useConnectGuideKeys(): readonly Key[] {
   const screen = useScreenTimeSource(on);
   const iosReady = screen.availability === 'ready';
   return useMemo(() => {
-    if (CONNECT_PLATFORM !== 'ios') return CONNECT_GUIDE_ITEMS;
+    // Prática automática exists only in the Perceva Dev (lib/autofill/flags).
+    const all = autoFillLiberado()
+      ? CONNECT_GUIDE_ITEMS
+      : CONNECT_GUIDE_ITEMS.filter((k) => k !== 'autofill');
+    if (CONNECT_PLATFORM !== 'ios') return all;
     if (!screenTimeShownHere()) {
-      return CONNECT_GUIDE_ITEMS.filter(
+      return all.filter(
         (k) => k !== 'connectScreen' && !IOS_SCREEN_TIME_STEPS.includes(k),
       );
     }
-    return CONNECT_GUIDE_ITEMS.filter((k) =>
+    return all.filter((k) =>
       iosReady ? k !== 'week' : !IOS_SCREEN_TIME_STEPS.includes(k),
     );
   }, [iosReady]);
@@ -199,6 +205,7 @@ export function ConnectGuide() {
       replica: <ConnectButton label={t('conectividades.screen.chooseApps')} icon="apps-outline" />,
     },
     week: { icon: 'bar-chart-outline', replica: week(SAMPLE_SCREEN, 'screen') },
+    autofill: { icon: 'flash-outline' },
     disconnect: {
       icon: 'power-outline',
       replica: <ConnectLink label={t('conectividades.disconnect')} tone="danger" />,

@@ -19,6 +19,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useBottomNavClearance } from '@/components/BottomNavBar';
 import { CompleteTaskSheet } from '@/components/CompleteTaskSheet';
 import { useMeasureCards } from '@/components/practices/useMeasureCards';
+import { AutoFillBanner } from '@/components/autofill/AutoFillBanner';
+import { useAutoCards } from '@/components/autofill/useAutoCards';
+import { ScreenUseCard } from '@/components/aviso/ScreenUseCard';
 import { DayClearedCelebration } from '@/components/DayClearedCelebration';
 import { DaySeal } from '@/components/DaySeal';
 import { LaterPracticesLabel } from '@/components/LaterPracticesLabel';
@@ -662,6 +665,8 @@ export default function HomeScreen() {
 
   // Prática medida: on those cards the button adds a step, and the server
   // completes the practice when the day's sum reaches the target.
+  // Prática automática (Perceva Dev): the ⚡ line with the day's value.
+  const autoCard = useAutoCards(selectedKey);
   const measure = useMeasureCards({
     dateKey: selectedKey,
     tasks: dayOpen,
@@ -1098,6 +1103,7 @@ export default function HomeScreen() {
           router.push({ pathname: '/task-form', params: { id: task.id } })
         }
         measure={measure.cardMeasure(task)}
+        auto={autoCard(task)}
       />
     );
     // A tapped reminder rings its practice (see reminderFocus above).
@@ -1251,6 +1257,8 @@ export default function HomeScreen() {
                         has not written (lib/letter.ts). Out of the way while
                         a tour step owns the screen. */}
                     <LetterHomeCard enabled={!activeTourStep && tourFinished} />
+                    <AutoFillBanner enabled={!activeTourStep} />
+                    <ScreenUseCard enabled={!activeTourStep && isToday} />
                     <NotificationOptInCard enabled={!activeTourStep} />
                     {/* Minha Semana — module-gated; renders nothing when off. */}
                     <WeekStrip />

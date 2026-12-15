@@ -49,6 +49,8 @@ import { TimePickerSheet } from '@/components/TimePickerSheet';
 import { useActiveTasks } from '@/lib/api/tasks';
 import { UsernameEditModal } from '@/components/UsernameEditModal';
 import { formatClock } from '@/lib/time';
+import { requestNotificationPermissions, scheduleAvisoTest } from '@/lib/notifications';
+import { avisoLiberado } from '@/lib/notifications/aviso';
 
 export default function SettingsScreen() {
   const router = useRouter();
@@ -67,7 +69,18 @@ export default function SettingsScreen() {
   const isPremium = profile?.subscription_tier === 'premium';
   const email = session.user?.email ?? '—';
   const [usernameOpen, setUsernameOpen] = useState(false);
-  const [timeSheet, setTimeSheet] = useState<'brief' | 'dayEnd' | null>(null);
+  const [timeSheet, setTimeSheet] = useState<'brief' | 'dayEnd' | 'aviso' | null>(null);
+  // "Aviso na tela" (Perceva Dev only, lib/notifications/aviso).
+  const avisoOn = avisoLiberado() && Platform.OS !== 'web';
+  const testAviso = async () => {
+    const granted = await requestNotificationPermissions().catch(() => false);
+    if (!granted) {
+      showInfo(t('aviso.settings.testDeniedTitle'), t('aviso.settings.testDeniedBody'));
+      return;
+    }
+    await scheduleAvisoTest(locale === 'en' ? 'en-US' : 'pt-BR');
+    showInfo(t('aviso.settings.testSentTitle'), t('aviso.settings.testSentBody'));
+  };
   // Lembrete por prática: read-only here, each practice owns its reminder.
   const activeTasks = useActiveTasks();
   const practiceReminders = (activeTasks.data ?? []).filter(
@@ -548,6 +561,33 @@ export default function SettingsScreen() {
             onChange={(v) => setSetting('weeklySummary', v)}
             disabled={!settings.notificationsEnabled}
           />
+          {avisoOn && (
+            <>
+              <Divider />
+              <ToggleRow
+                label={t('aviso.settings.toggle')}
+                description={t('aviso.settings.toggleDescription')}
+                value={settings.avisoTela}
+                onChange={(v) => setSetting('avisoTela', v)}
+                disabled={!settings.notificationsEnabled}
+              />
+              <ButtonRow
+                icon="phone-portrait-outline"
+                label={t('profile.notifications.time')}
+                value={formatClock(settings.avisoHour, settings.avisoMinute, locale)}
+                onPress={() => setTimeSheet('aviso')}
+                chevron
+                disabled={!settings.notificationsEnabled || !settings.avisoTela}
+              />
+              <ButtonRow
+                icon="flash-outline"
+                label={t('aviso.settings.test')}
+                onPress={() => void testAviso()}
+                disabled={!settings.notificationsEnabled}
+              />
+              <NoteText>{t('aviso.settings.note')}</NoteText>
+            </>
+          )}
           <Divider />
           <ButtonRow
             icon="alarm-outline"
@@ -608,15 +648,31 @@ export default function SettingsScreen() {
         title={
           timeSheet === 'brief'
             ? t('profile.notifications.daily')
-            : t('profile.notifications.mood')
+            : timeSheet === 'aviso'
+              ? t('aviso.settings.toggle')
+              : t('profile.notifications.mood')
         }
         description={
           timeSheet === 'brief'
             ? t('profile.notifications.dailyTimeHelp')
-            : t('profile.notifications.moodTimeHelp')
+            : timeSheet === 'aviso'
+              ? t('aviso.settings.timeHelp')
+              : t('profile.notifications.moodTimeHelp')
         }
-        hour={timeSheet === 'brief' ? settings.briefHour : settings.dayEndHour}
-        minute={timeSheet === 'brief' ? settings.briefMinute : settings.dayEndMinute}
+        hour={
+          timeSheet === 'brief'
+            ? settings.briefHour
+            : timeSheet === 'aviso'
+              ? settings.avisoHour
+              : settings.dayEndHour
+        }
+        minute={
+          timeSheet === 'brief'
+            ? settings.briefMinute
+            : timeSheet === 'aviso'
+              ? settings.avisoMinute
+              : settings.dayEndMinute
+        }
         minHour={timeSheet === 'brief' ? 4 : 12}
         maxHour={timeSheet === 'brief' ? 13 : 23}
         onCancel={() => setTimeSheet(null)}
@@ -628,7 +684,9 @@ export default function SettingsScreen() {
           await setSettings(
             timeSheet === 'brief'
               ? { briefHour: h, briefMinute: m }
-              : { dayEndHour: h, dayEndMinute: m },
+              : timeSheet === 'aviso'
+                ? { avisoHour: h, avisoMinute: m }
+                : { dayEndHour: h, dayEndMinute: m },
           );
           setTimeSheet(null);
         }}
