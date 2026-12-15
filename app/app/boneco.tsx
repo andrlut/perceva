@@ -14,6 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { BonecoWeb, type BonecoWebHandle } from '@/components/boneco/BonecoWeb';
 import { ScreenBackground } from '@/components/ScreenBackground';
 import { track } from '@/lib/analytics';
+import { useAvatarAccess, useSaveAvatar, type AvatarGravador } from '@/lib/api/avatar';
 import { bonecoLiberado } from '@/lib/boneco/flags';
 import type { DaPagina } from '@/lib/boneco/protocolo';
 import { useBonecoStore } from '@/lib/boneco/store';
@@ -27,7 +28,18 @@ import { tokens } from '@/theme';
  * (components/boneco/BonecoWeb, modo 'editor'); this route only frames it
  * with a thin header and answers what the page asks:
  *
- *   - 'grava'   → kept on the device for this account (lib/boneco/store);
+ *   - 'grava'   → kept on the device for this account (lib/boneco/store) and,
+ *                 when the account keeps the boneco (avatar_access), on the
+ *                 server too (the photo and the arm/leg inclusion choices
+ *                 never leave the device). A
+ *                 'premium_required' from the server opens the paywall, the
+ *                 same place as the lock, but only AFTER the editor is gone:
+ *                 the page answers 'fecha' ~650 ms after 'grava' (once per
+ *                 page), and a paywall pushed before that would be the
+ *                 screen that 'fecha' closes, leaving the editor with no way
+ *                 out. So an early answer waits for `leave`, and a late one
+ *                 (the save waited in the queue) only opens the paywall
+ *                 within PAYWALL_LATE_MS of the Salvar;
  *   - 'paywall' → /premium?source=boneco, over this screen (a normal push,
  *                 so the paywall modal can open on top of it);
  *   - 'fecha'   → back.
@@ -52,6 +64,14 @@ type PageState = 'loading' | 'ready' | 'failed';
 const ESCAPE_PRESSES = 3;
 const ESCAPE_WINDOW_MS = 4_000;
 
+/**
+ * A 'premium_required' that arrives after the editor left opens the paywall
+ * only this soon after the Salvar; later, the person is somewhere else and
+ * the look just goes back to the account's (lib/boneco/store.ts).
+ */
+const PAYWALL_LATE_MS = 3_000;
+const PAYWALL_HREF = '/premium?source=boneco';
+
 /** Where the editor was opened from — `avatar_editor_opened.source`. */
 const SOURCES = ['perfil_cta', 'perfil_pill', 'perfil_live'] as const;
 type EditorSource = (typeof SOURCES)[number] | 'direct';
@@ -66,22 +86,43 @@ export default function BonecoScreen() {
   const router = useRouter();
 
   const leavingRef = useRef(false);
+  // the server asked for Premium while the editor was still up (header comment)
+  const paywallAfterLeave = useRef(false);
   const leave = useCallback(() => {
     if (leavingRef.current) return;
     leavingRef.current = true;
     if (router.canGoBack()) router.back();
     else router.replace('/');
+    if (paywallAfterLeave.current) {
+      paywallAfterLeave.current = false;
+      router.push(PAYWALL_HREF);
+    }
   }, [router]);
+
+  const askPaywall = useCallback(
+    (savedAt: number) => {
+      if (!leavingRef.current) paywallAfterLeave.current = true;
+      else if (Date.now() - savedAt < PAYWALL_LATE_MS) router.push(PAYWALL_HREF);
+    },
+    [router],
+  );
 
   useEffect(() => {
     if (!allowed) leave();
   }, [allowed, leave]);
 
   if (!allowed) return <View style={styles.safe} />;
-  return <BonecoEditor leave={leave} />;
+  return <BonecoEditor leave={leave} askPaywall={askPaywall} />;
 }
 
-function BonecoEditor({ leave }: { leave: () => void }) {
+function BonecoEditor({
+  leave,
+  askPaywall,
+}: {
+  leave: () => void;
+  /** the server refused a Salvar made at `savedAt` for Premium */
+  askPaywall: (savedAt: number) => void;
+}) {
   const { t } = useT();
   const router = useRouter();
   const params = useLocalSearchParams<{ source?: string }>();
@@ -135,15 +176,41 @@ function BonecoEditor({ leave }: { leave: () => void }) {
     }, [page, askPage]),
   );
 
-  const onGrava = useCallback(async (msg: Grava) => {
-    const kept = await useBonecoStore.getState().salva(msg);
-    if (kept) track('avatar_saved', { premium_pieces: msg.premium.length, first: kept.first });
-  }, []);
+  // A conta guarda o boneco? Sem resposta ainda, o Salvar fica 'pendente' e a
+  // conferência do useBoneco grava assim que a conta responder.
+  const naConta = useAvatarAccess(true).data?.enabled === true;
+  const { mutateAsync: gravaNaConta } = useSaveAvatar();
+  const gravador = useCallback<AvatarGravador>(
+    (uid, look, em) => gravaNaConta({ uid, look, em }),
+    [gravaNaConta],
+  );
+
+  const onGrava = useCallback(
+    async (msg: Grava) => {
+      const savedAt = Date.now();
+      const kept = await useBonecoStore.getState().salva(msg, naConta ? gravador : null);
+      if (!kept) return;
+      track('avatar_saved', { premium_pieces: msg.premium.length, first: kept.first });
+      // Só a recusa do Premium pede algo da pessoa (as outras ficam no
+      // store, sem aviso), e só a do Salvar mais recente: dois Salvar
+      // seguidos não abrem dois paywalls.
+      const res = await kept.envio;
+      if (
+        res &&
+        !res.ok &&
+        res.reason === 'premium_required' &&
+        useBonecoStore.getState().guardado?.em === msg.em
+      ) {
+        askPaywall(savedAt);
+      }
+    },
+    [naConta, gravador, askPaywall],
+  );
 
   const onPaywall = useCallback(() => {
     // Never the piece's name: only that a locked piece was tapped.
     track('avatar_piece_locked_tapped');
-    router.push('/premium?source=boneco');
+    router.push(PAYWALL_HREF);
   }, [router]);
 
   const onUnavailable = useCallback(() => setPage('failed'), []);

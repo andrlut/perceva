@@ -130,10 +130,13 @@ type Props = {
 /**
  * Waits for this account's saved boneco to load (the look goes into
  * BonecoAbre, which is fixed once the page boots), then mounts the page.
+ * The editor also waits for the account's copy to be checked against the
+ * device's (lib/boneco/store.ts, esperaContaSempre): its Salvar goes
+ * straight to the account, so it must start from the newest look.
  */
 export const BonecoWeb = forwardRef<BonecoWebHandle, Props>(function BonecoWeb(props, ref) {
   const uid = useAuthUserId();
-  const { ready, guardado } = useBoneco();
+  const { ready, guardado } = useBoneco({ esperaContaSempre: props.modo === 'editor' });
   if (!ready || !uid) {
     return <View style={[styles.box, props.style]}>{props.loading}</View>;
   }

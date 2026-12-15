@@ -16,7 +16,8 @@
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
     "dev": "expo start",
-    "icons": "node scripts/export-perceva-icons.mjs"
+    "icons": "node scripts/export-perceva-icons.mjs",
+    "test": "node --test lib/boneco/sincroniza.test.mjs"
   },
   "dependencies": {
     "@expo-google-fonts/abril-fatface": "^0.4.1",
