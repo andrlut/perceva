@@ -112,7 +112,14 @@ export type AppEventName =
    * (`on` = true | false). `task_reminder_open`: a reminder was tapped.
    */
   | 'task_reminder_set'
-  | 'task_reminder_open';
+  | 'task_reminder_open'
+  /**
+   * Prática medida. Counts only: never the amount, the unit or the practice.
+   * `measure_log`: an amount was logged. `measure_auto_complete`: a log
+   * reached the day's target and the server completed the practice.
+   */
+  | 'measure_log'
+  | 'measure_auto_complete';
 
 export type AppEventProps = Record<string, string | number | boolean | null>;
 

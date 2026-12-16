@@ -114,6 +114,52 @@ const pt: Translations = {
     archiveFailed: 'Falha ao arquivar',
   },
 
+  // Prática medida (lib/measure.ts): meta diária em quantidade.
+  measure: {
+    units: {
+      min: 'min',
+      h: 'h',
+      pages: 'páginas',
+      cups: 'copos',
+      l: 'L',
+      ml: 'ml',
+      km: 'km',
+      steps: 'passos',
+      times: 'vezes',
+      brl: 'reais',
+    },
+    card: {
+      stepA11y: 'Registrar {{step}} em {{title}}',
+      holdHintA11y: 'Segure pra registrar outro valor.',
+    },
+    sheet: {
+      eyebrow: 'Registrar',
+      amountA11y: 'Quantidade em {{unit}}',
+      logsLabel: 'Registros do dia',
+      undoA11y: 'Apagar este registro',
+      undoNote: 'Apagar um registro que deixa a soma abaixo da meta desfaz a conclusão e devolve o que ela pagou.',
+      submit: 'Registrar',
+    },
+    form: {
+      label: 'Como marcar',
+      typeCheck: 'Marcar feito',
+      typeMeasure: 'Medir quantidade',
+      target: 'Meta por dia',
+      unit: 'Unidade',
+      unitOther: 'Outra',
+      unitOtherPlaceholder: 'ex.: séries',
+      step: 'Quanto o + soma (opcional)',
+      stepHint: 'Um toque no + do cartão soma esse valor. Pra outro valor, segure o +.',
+      info: 'Marcar feito: um toque conclui a prática no dia.\n\nMedir quantidade: a prática tem uma meta por dia (2 L de água, 20 páginas, 10 minutos). Você registra aos poucos, e quando a soma do dia alcança a meta a prática conclui sozinha.\n\nRegistro parcial não dá XP nem moedas. Ao alcançar a meta, a prática paga o mesmo que pagaria marcada à mão, uma vez por dia. Passar da meta fica registrado, mas não paga mais.',
+      invalidTitle: 'Falta a meta',
+      invalidBody: 'Preencha a meta por dia com um número maior que zero e escolha a unidade.',
+    },
+    errors: {
+      log: 'Não deu pra registrar',
+      undo: 'Não deu pra apagar o registro',
+    },
+  },
+
   recurrencePicker: {
     increaseA11y: 'Aumentar',
     decreaseA11y: 'Diminuir',
@@ -2156,6 +2202,7 @@ const pt: Translations = {
       adjustCoins: 'Moedas',
       coinLevels: { none: 'Nada', half: 'Metade', same: 'Igual', double: 'Dobro' },
       sampleTitle: 'Meditar 10 minutos',
+      measureSampleTitle: 'Beber água',
       demoDone: 'Concluída: +{{xp}} XP e +{{coins}} moedas. Ela sairia da lista e iria pra "Feitas hoje".',
       demoSkipped: 'Pulada: sairia da lista sem XP e iria pra "Puladas".',
       demoEdit: 'Aqui abriria a edição da prática.',
@@ -2184,6 +2231,11 @@ const pt: Translations = {
           title: 'Segure a prática',
           body: 'Vai direto pra edição.',
           ai: 'A edição tem o título, as sub-áreas com as estrelas de cada uma e a frequência.',
+        },
+        measure: {
+          title: 'Prática com meta em quantidade',
+          body: 'Mostra quanto falta pra meta do dia. O + soma um passo; segure o + pra registrar outro valor.',
+          ai: 'É uma prática criada com Medir quantidade (meta por dia em litros, páginas, minutos etc.). O botão vira + e soma o passo escolhido; segurar o + ou arrastar pra direita abre a folha de registrar um valor exato e de apagar registros do dia. Quando a soma do dia alcança a meta, a prática conclui sozinha e paga XP e moedas uma vez. Registro parcial não paga; passar da meta fica registrado e não paga mais. Apagar um registro que deixa a soma abaixo da meta desfaz a conclusão.',
         },
         days: {
           title: 'Trocar de dia',

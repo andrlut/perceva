@@ -15,6 +15,7 @@ import {
   type CompletedItem,
 } from '@/components/CompletedBucket';
 import { CompleteTaskSheet } from '@/components/CompleteTaskSheet';
+import { useMeasureCards } from '@/components/practices/useMeasureCards';
 import { ScreenTip } from '@/components/guide/ScreenTip';
 import { TaskCard } from '@/components/TaskCard';
 import { XPCoinFloat } from '@/components/XPCoinFloat';
@@ -256,6 +257,20 @@ export function AllPracticesBody({ selectedDate }: { selectedDate: Date }) {
   // done for the day.
   const hasAny = (tasks.data ?? []).length > 0 || completedItems.length > 0;
 
+
+  // Prática medida: on those cards the button adds a step, and the server
+  // completes the practice when the day's sum reaches the target.
+  const measure = useMeasureCards({
+    dateKey: selectedKey,
+    tasks: tasks.data,
+    onAutoComplete: (done) => {
+      setFloats((prev) => [
+        ...prev,
+        { id: Date.now(), xp: done.xp_granted, coins: done.coins_granted },
+      ]);
+    },
+  });
+
   const renderCard = (task: TaskWithSubs) => (
     <TaskCard
       key={task.id}
@@ -264,6 +279,7 @@ export function AllPracticesBody({ selectedDate }: { selectedDate: Date }) {
       onLongPress={() => setSheetTask(task)}
       onSwipeComplete={() => setSheetTask(task)}
       onEdit={() => router.push({ pathname: '/task-form', params: { id: task.id } })}
+      measure={measure.cardMeasure(task)}
     />
   );
 
@@ -328,6 +344,8 @@ export function AllPracticesBody({ selectedDate }: { selectedDate: Date }) {
           onDone={() => setFloats((prev) => prev.filter((x) => x.id !== f.id))}
         />
       ))}
+
+      {measure.sheet}
 
       <CompleteTaskSheet
         visible={sheetTask !== null}
