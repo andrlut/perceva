@@ -21,6 +21,7 @@ import { LETTER_ENABLED, LETTER_YEAR, letterDoors } from '@/lib/letter';
 import { MODULE_REGISTRY, type ModuleKey } from '@/lib/modules';
 import { HUB_TOGETHER_CARD_ENABLED } from '@/lib/nav';
 import { useIsPremium } from '@/lib/premium';
+import { widgetAvailable } from '@/lib/widget/gate';
 import { tokens } from '@/theme';
 
 /**
@@ -39,7 +40,9 @@ import { tokens } from '@/theme';
  * Two items depend on the plan and leave the sheet AND the prompt with it:
  * "Desligar" is for who can switch a module on (Premium); "Premium" is for
  * who cannot yet (free). "Carta pra 2027" is only listed while its card is
- * on the screen (lib/letter.ts decides).
+ * on the screen (lib/letter.ts decides). "Widget" follows its card too: it
+ * is listed only where the binary has the home-screen widget (Android,
+ * lib/widget/gate.ts).
  */
 
 const HELP = 'hub.help';
@@ -50,6 +53,7 @@ export const MODULES_GUIDE_ITEMS = [
   'spotlight',
   'rewards',
   'ai',
+  'widget',
   'letter',
   'together',
   'turnOff',
@@ -82,7 +86,10 @@ function useModulesGuideKeys(): readonly ItemKey[] {
               ? HUB_TOGETHER_CARD_ENABLED
               : k === 'letter'
                 ? letterCard
-                : true,
+                : k === 'widget'
+                  ? // cached and synchronous: fixed for the life of the binary
+                    widgetAvailable()
+                  : true,
       ),
     [isPremium, letterCard],
   );
@@ -167,6 +174,17 @@ export function ModulesGuide() {
           icon="chatbubbles-outline"
           name={t('hub.cards.ai.name')}
           line={t('hub.cards.ai.credits', { left: 38, month: 40 })}
+        />,
+      ),
+    },
+    widget: {
+      icon: 'phone-portrait-outline',
+      replica: half(
+        <HubCard
+          icon="phone-portrait-outline"
+          name={t('hub.cards.widget.name')}
+          line={t('hub.cards.widget.line')}
+          tag={{ label: t('hub.cards.widget.onTag'), tone: 'on' }}
         />,
       ),
     },

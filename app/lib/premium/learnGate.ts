@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 
-import { PREMIUM_LEARN_ENABLED } from './constants';
+import { isMaterialLockedFor } from './constants';
 import { useIsPremium } from './useIsPremium';
 
 /**
@@ -21,19 +21,11 @@ import { useIsPremium } from './useIsPremium';
  * Enforcement v1 é no cliente (o conteúdo é público no bucket); RLS por
  * `released_at` fica mapeado pra uma fase futura. `PREMIUM_LEARN_ENABLED`
  * é o kill-switch: desligado, nada tranca — via OTA se preciso.
+ *
+ * A regra em si (`isMaterialLockedFor`) mora em constants.ts, sem imports,
+ * pra o widget do Android aplicar exatamente a mesma.
  */
-const FREE_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
-
-export function isMaterialLockedFor(
-  releasedAt: string | null | undefined,
-  isPremium: boolean,
-  sponsored = false,
-): boolean {
-  if (!PREMIUM_LEARN_ENABLED || isPremium || sponsored || !releasedAt) return false;
-  const released = new Date(releasedAt).getTime();
-  if (Number.isNaN(released)) return false;
-  return Date.now() - released > FREE_WINDOW_MS;
-}
+export { isMaterialLockedFor };
 
 /** Hook: devolve o predicado de tranca já amarrado ao tier do usuário.
  *  Estável entre renders (useCallback) — listas memoizadas dependem disso. */

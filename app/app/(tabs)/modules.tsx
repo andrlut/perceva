@@ -1,10 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
-import { Redirect, useRouter, type Href } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { Redirect, useFocusEffect, useRouter, type Href } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import {
   AccessibilityInfo,
+  AppState,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -25,6 +26,7 @@ import { ModulePreviewSheet } from '@/components/hub/ModulePreviewSheet';
 import { MODULE_HOME, MODULE_ICON } from '@/components/hub/moduleMeta';
 import { pickSpotlight } from '@/components/hub/spotlight';
 import { useModuleLines } from '@/components/hub/useModuleLines';
+import { WidgetSheet } from '@/components/hub/WidgetSheet';
 import { InfoSheet } from '@/components/InfoSheet';
 import { PremiumBadge } from '@/components/PremiumBadge';
 import { ScreenBackground } from '@/components/ScreenBackground';
@@ -59,6 +61,7 @@ import { usePendingPartnerCoupons } from '@/lib/partnerPending';
 import { useIsPremium } from '@/lib/premium';
 import { UNLOCK_TRIGGERS, useIsLocked } from '@/lib/unlock';
 import { usePullToRefresh } from '@/lib/usePullToRefresh';
+import { todayWidgetCount, widgetAvailable } from '@/lib/widget/gate';
 import { tokens } from '@/theme';
 
 /** How long the "ligado · Desfazer" notice stays up. */
@@ -74,8 +77,10 @@ type Toast = { kind: 'on' | 'failed' | 'undoFailed'; key: ModuleKey };
  *
  *   Em cartaz        one wide gold card: what is worth opening now
  *                    (components/hub/spotlight.ts decides)
- *   Sempre com você  Recompensas, Sua IA, the year-end letter while its
- *                    door is up (lib/letter.ts) and Juntos (coming)
+ *   Sempre com você  Recompensas, Sua IA, the home-screen widget where the
+ *                    binary has one (Android, lib/widget/gate.ts), the
+ *                    year-end letter while its door is up (lib/letter.ts)
+ *                    and Juntos (coming)
  *   Seus módulos     one card per MODULE_REGISTRY key — the Premium modules
  *                    and the free ones (Conectividades)
  *
@@ -145,6 +150,35 @@ function ModulesScreenContent() {
   // The invitation would lead "em cartaz" once the answer arrives: hold the
   // card's place until then, so its content does not swap under the thumb.
   const letterPending = letter.isLoading && letterDoors(false).invite;
+
+  // ── Widget (Android) ────────────────────────────────────────────────────
+  // The card only exists where the binary carries the widget: iOS and the
+  // store builds older than it never see the card, the sheet or the count.
+  const hasWidget = widgetAvailable();
+  const [widgetOpen, setWidgetOpen] = useState(false);
+  // How many are on the home screen: only the card's "na tela" tag and one
+  // line of the sheet hang on it, so it starts at 0 and nothing waits for it.
+  const [widgetCount, setWidgetCount] = useState(0);
+  const refreshWidgetCount = useCallback(() => {
+    if (!hasWidget) return;
+    // Never rejects (the gate answers 0). A late answer after leaving the
+    // tab only sets a number on a screen that stays mounted.
+    void todayWidgetCount().then(setWidgetCount);
+  }, [hasWidget]);
+  // A widget is added and removed OUTSIDE the app (the home screen, or the
+  // launcher's own window over this one), so the count is read again when
+  // the tab gains focus and when the app comes back to the foreground with
+  // the tab still in front.
+  useFocusEffect(
+    useCallback(() => {
+      if (!hasWidget) return;
+      refreshWidgetCount();
+      const sub = AppState.addEventListener('change', (state) => {
+        if (state === 'active') refreshWidgetCount();
+      });
+      return () => sub.remove();
+    }, [hasWidget, refreshWidgetCount]),
+  );
 
   const [helpOpen, setHelpOpen] = useState(false);
   const guidePrompt = useModulesGuidePrompt();
@@ -300,6 +334,20 @@ function ModulesScreenContent() {
     tap();
     trackNav('sua-ia', 'hub');
     router.push('/sua-ia' as Href);
+  };
+
+  // No screen behind this card: it opens the sheet that says what a widget
+  // is and how to put it on the home screen.
+  const openWidget = () => {
+    tap();
+    trackNav('widget', 'hub');
+    setWidgetOpen(true);
+  };
+
+  const closeWidget = () => {
+    setWidgetOpen(false);
+    // The launcher may have added one while the sheet was up.
+    refreshWidgetCount();
   };
 
   // ── Module cards ────────────────────────────────────────────────────────
@@ -475,6 +523,20 @@ function ModulesScreenContent() {
                   }
                   onPress={openAi}
                 />
+                {hasWidget ? (
+                  <HubCard
+                    icon="phone-portrait-outline"
+                    name={t('hub.cards.widget.name')}
+                    line={t('hub.cards.widget.line')}
+                    tag={
+                      widgetCount > 0
+                        ? { label: t('hub.cards.widget.onTag'), tone: 'on' }
+                        : undefined
+                    }
+                    onPress={openWidget}
+                    a11yHint={t('hub.a11y.widget')}
+                  />
+                ) : null}
                 {letterDoor.hubCard ? (
                   <HubCard
                     icon={hasLetter ? 'mail' : 'mail-outline'}
@@ -536,6 +598,11 @@ function ModulesScreenContent() {
         onClose={() => setPreview(null)}
         onSeePremium={seePremium}
       />
+
+      {/* The Widget card's sheet: what a widget is and how to add it. */}
+      {hasWidget ? (
+        <WidgetSheet visible={widgetOpen} onClose={closeWidget} count={widgetCount} />
+      ) : null}
     </SafeAreaView>
   );
 }

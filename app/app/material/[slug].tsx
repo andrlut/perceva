@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Stack, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { IdeasMaterialScreen } from '@/components/learning/IdeasMaterialScreen';
@@ -26,11 +27,47 @@ import { tokens } from '@/theme';
  * Exception (Recanto em ideias): a material whose `ideas` is a non-empty
  * array renders IdeasMaterialScreen instead — the legacy screen stays
  * byte-identical for everything else.
+ *
+ * "Tap to listen" (`/material/<slug>?listen=1`, the home-screen widget):
+ * the param is only handed down to the two screens, which open on the
+ * audio and start it when the material has one. It never gets past the
+ * states owned here — loading, not found and the lock all return before a
+ * player exists, so a locked material shows the lock and stays silent.
+ * Any other value of `listen` (or none) is the normal open.
+ *
+ * The same link tapped AGAIN while this material is already the open screen
+ * changes no param, so nothing would happen; `listenNonce` counts those
+ * arrivals and the screens treat each as a new request.
  */
+
+/** Is `url` a "tap to listen" link for this material? */
+function isListenLinkFor(url: string, slug: string): boolean {
+  const match = /\/material\/([^/?#]+)\?([^#]*)/.exec(url);
+  if (!match) return false;
+  let linked = match[1];
+  try {
+    linked = decodeURIComponent(linked);
+  } catch {
+    // Not a valid escape: compare it as it came.
+  }
+  return linked === slug && match[2].split('&').includes('listen=1');
+}
+
 export default function MaterialDetailScreen() {
   const router = useRouter();
   const { t } = useT();
-  const params = useLocalSearchParams<{ slug: string }>();
+  const params = useLocalSearchParams<{ slug: string; listen?: string }>();
+  const autoListen = params.listen === '1';
+  const navigation = useNavigation();
+  const [listenNonce, setListenNonce] = useState(0);
+  useEffect(() => {
+    const sub = Linking.addEventListener('url', ({ url }) => {
+      // Only the screen in front: with another one on top, the link opens a
+      // new screen of its own.
+      if (navigation.isFocused() && isListenLinkFor(url, params.slug)) setListenNonce((n) => n + 1);
+    });
+    return () => sub.remove();
+  }, [navigation, params.slug]);
   const material = useLearningMaterial(params.slug);
   const isLocked = useMaterialLock();
 
@@ -94,10 +131,29 @@ export default function MaterialDetailScreen() {
     );
   }
 
+  // Keyed by slug, so one screen instance never carries a material's state
+  // (its open mode, an audio player that already spent its one autoplay)
+  // over to another. A link for the SAME material that arrives while it is
+  // the focused route swaps the params in place; a link for another material
+  // pushes a new screen on top — AudioPane makes sure only one of them plays.
   if (material.data.ideas && material.data.ideas.length > 0) {
-    return <IdeasMaterialScreen detail={material.data} />;
+    return (
+      <IdeasMaterialScreen
+        key={material.data.slug}
+        detail={material.data}
+        autoListen={autoListen}
+        listenNonce={listenNonce}
+      />
+    );
   }
-  return <MaterialMediaScreen detail={material.data} />;
+  return (
+    <MaterialMediaScreen
+      key={material.data.slug}
+      detail={material.data}
+      autoListen={autoListen}
+      listenNonce={listenNonce}
+    />
+  );
 }
 
 const styles = StyleSheet.create({

@@ -3,8 +3,9 @@ import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, useRouter } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import {
+  type LayoutChangeEvent,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -101,9 +102,20 @@ function categoryLabel(
 
 interface Props {
   detail: LearningMaterialDetail;
+  /**
+   * The screen was opened by a "tap to listen" link
+   * (`/material/<slug>?listen=1`, the home-screen widget): open with the
+   * deep-dive player showing and let it start by itself. Ignored when the
+   * material has no audio for this person — the screen then opens exactly
+   * as usual.
+   */
+  autoListen?: boolean;
+  /** Bumped when another "tap to listen" link for this material arrives
+   *  while the screen is open: the same request, made again. */
+  listenNonce?: number;
 }
 
-export function IdeasMaterialScreen({ detail: m }: Props) {
+export function IdeasMaterialScreen({ detail: m, autoListen = false, listenNonce = 0 }: Props) {
   const router = useRouter();
   const { t, locale: appLocale } = useT();
   const locale: IdeaLocale = appLocale === 'pt' ? 'pt' : 'en';
@@ -122,8 +134,12 @@ export function IdeasMaterialScreen({ detail: m }: Props) {
   const [sheetRating, setSheetRating] = useState<-1 | 1 | null>(null);
   // Player mounts on the first tap of the deep-dive row and stays mounted
   // (hidden) afterwards so collapsing the row never interrupts playback.
-  const [audioMounted, setAudioMounted] = useState(false);
-  const [audioVisible, setAudioVisible] = useState(false);
+  // A "tap to listen" link stands for that first tap — when there is an
+  // audio for this person (the same pick as `audioPick` below).
+  const [audioMounted, setAudioMounted] = useState(
+    () => autoListen && !!pickMedia(m.media, ['audio'], locale),
+  );
+  const [audioVisible, setAudioVisible] = useState(audioMounted);
   const [textOpen, setTextOpen] = useState(false);
 
   // ── Ideas + progress ─────────────────────────────────────────────────────
@@ -182,6 +198,59 @@ export function IdeasMaterialScreen({ detail: m }: Props) {
     audioMinutes != null
       ? `${t('learning.ideas.deepDive')} · ${t('learning.media.listenMin', { count: audioMinutes })}`
       : t('learning.ideas.deepDive');
+
+  // ── "Tap to listen" link (`?listen=1`) ───────────────────────────────────
+  const listenRequested = autoListen && !!audioPick;
+
+  // The link can also land on a screen that is ALREADY open: when this
+  // material is the focused route, the navigator reuses it and only swaps
+  // the params, so the initial state above never runs again. Catch the
+  // request arriving (off → on, or the same link tapped again) and open the
+  // player like the first tap does. The other direction changes nothing: a
+  // plain link to the material the person is listening to must not hide or
+  // stop the audio.
+  const listenRequest = listenRequested ? listenNonce + 1 : 0;
+  const [seenListenRequest, setSeenListenRequest] = useState(listenRequest);
+  if (listenRequest !== seenListenRequest) {
+    setSeenListenRequest(listenRequest);
+    if (listenRequested) {
+      setAudioMounted(true);
+      setAudioVisible(true);
+    }
+  }
+
+  // The deep-dive row sits below the hero, the rail and the idea list —
+  // off screen on arrival. Someone who asked to listen would hear the audio
+  // start with no pause button in sight, so bring the row up once, as soon
+  // as the three measures are in. Spent on that first jump: the person's
+  // own scrolling is never fought afterwards. The target is clamped to the
+  // end of the content by hand because iOS does not clamp scrollTo — a
+  // short page would be left hanging past its last row.
+  const scrollRef = useRef<ScrollView>(null);
+  const audioScroll = useRef({ done: false, rowY: -1, viewH: 0, contentH: 0 });
+  const scrollToAudioOnce = () => {
+    const a = audioScroll.current;
+    if (!listenRequested || a.done) return;
+    if (a.rowY < 0 || a.viewH <= 0 || a.contentH <= 0) return;
+    a.done = true;
+    const maxY = Math.max(0, a.contentH - a.viewH);
+    scrollRef.current?.scrollTo({
+      y: Math.min(Math.max(0, a.rowY - tokens.space[3]), maxY),
+      animated: false,
+    });
+  };
+  const onScrollViewLayout = (e: LayoutChangeEvent) => {
+    audioScroll.current.viewH = e.nativeEvent.layout.height;
+    scrollToAudioOnce();
+  };
+  const onScrollContentSize = (_w: number, h: number) => {
+    audioScroll.current.contentH = h;
+    scrollToAudioOnce();
+  };
+  const onAudioSectionLayout = (e: LayoutChangeEvent) => {
+    audioScroll.current.rowY = e.nativeEvent.layout.y;
+    scrollToAudioOnce();
+  };
 
   const toggleAudio = () => {
     Haptics.selectionAsync().catch(() => {});
@@ -244,7 +313,12 @@ export function IdeasMaterialScreen({ detail: m }: Props) {
       <ScreenBackground>
         <Stack.Screen options={{ headerShown: false }} />
 
-        <ScrollView contentContainerStyle={styles.scroll}>
+        <ScrollView
+          ref={scrollRef}
+          contentContainerStyle={styles.scroll}
+          onLayout={onScrollViewLayout}
+          onContentSizeChange={onScrollContentSize}
+        >
           {/* Hero — full-bleed portrait cover when there is real art;
              the legacy generated banner otherwise (see JSDoc). The back
              button and type pill overlay both the same way. */}
@@ -369,7 +443,7 @@ export function IdeasMaterialScreen({ detail: m }: Props) {
 
           {/* Deep dive — the long Notebook audio, if the material has one */}
           {audioPick && (
-            <View style={styles.sectionGap}>
+            <View style={styles.sectionGap} onLayout={onAudioSectionLayout}>
               <Pressable
                 onPress={toggleAudio}
                 accessibilityRole="button"
@@ -404,6 +478,8 @@ export function IdeasMaterialScreen({ detail: m }: Props) {
                     langBadge={
                       audioPick.isFallback ? audioPick.media.locale.toUpperCase() : null
                     }
+                    autoPlay={autoListen}
+                    autoPlayNonce={listenNonce}
                   />
                 </View>
               )}
