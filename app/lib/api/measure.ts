@@ -10,7 +10,7 @@ import { type CompleteTaskResult, invalidateCompletionSurfaces, taskKeys } from 
 
 /**
  * Prática medida — the network half (rules: lib/measure.ts; server:
- * migration 20261211000002_task_measure).
+ * migration 20261215000003_task_measure).
  *
  * The app never decides that a measured practice is done. It logs an amount
  * (log_task_measure) and the SERVER completes the practice when the day's
