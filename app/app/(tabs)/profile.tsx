@@ -46,6 +46,7 @@ import { reloadForTheme } from '@/theme/useThemeSystemSync';
 
 import { PremiumBadge } from '@/components/PremiumBadge';
 import { TimePickerSheet } from '@/components/TimePickerSheet';
+import { useActiveTasks } from '@/lib/api/tasks';
 import { UsernameEditModal } from '@/components/UsernameEditModal';
 import { formatClock } from '@/lib/time';
 
@@ -67,6 +68,11 @@ export default function SettingsScreen() {
   const email = session.user?.email ?? '—';
   const [usernameOpen, setUsernameOpen] = useState(false);
   const [timeSheet, setTimeSheet] = useState<'brief' | 'dayEnd' | null>(null);
+  // Lembrete por prática: read-only here, each practice owns its reminder.
+  const activeTasks = useActiveTasks();
+  const practiceReminders = (activeTasks.data ?? []).filter(
+    (task) => task.reminder_time != null,
+  ).length;
   const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
   const bottomClearance = useBottomNavClearance();
 
@@ -542,6 +548,19 @@ export default function SettingsScreen() {
             onChange={(v) => setSetting('weeklySummary', v)}
             disabled={!settings.notificationsEnabled}
           />
+          <Divider />
+          <ButtonRow
+            icon="alarm-outline"
+            label={t('profile.notifications.practices')}
+            value={
+              activeTasks.data
+                ? t('profile.notifications.practicesCount', { count: practiceReminders })
+                : undefined
+            }
+            onPress={() => router.push('/tasks')}
+            chevron
+          />
+          <NoteText>{t('profile.notifications.practicesHelp')}</NoteText>
           {/* About Android's battery saver: the iPhone never sees it. */}
           {Platform.OS === 'android' && (
             <NoteText>{t('profile.notifications.footnote')}</NoteText>

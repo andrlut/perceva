@@ -105,7 +105,14 @@ export type AppEventName =
    * screen_time) ONLY, plus the envelope — never a value read from the source.
    */
   | 'connect_on'
-  | 'connect_off';
+  | 'connect_off'
+  /**
+   * Lembrete por prática. Counts only: never the practice's title or id.
+   * `task_reminder_set`: a practice was saved with its reminder switched
+   * (`on` = true | false). `task_reminder_open`: a reminder was tapped.
+   */
+  | 'task_reminder_set'
+  | 'task_reminder_open';
 
 export type AppEventProps = Record<string, string | number | boolean | null>;
 
