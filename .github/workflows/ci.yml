@@ -41,6 +41,10 @@ jobs:
       - name: Lint (app)
         run: pnpm --filter app lint
 
+      # node --test, no dependency: Node 22.18+ reads the .ts it imports
+      - name: Test (app)
+        run: pnpm --filter app test
+
   # The RevenueCat webhook decides who gets Premium, so its TypeScript rules
   # run on every PR. The credit rules live in SQL and are checked by hand:
   # supabase/tests/ai_credit_purchase.sql. Own job: publish-ota only waits

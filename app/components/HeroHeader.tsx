@@ -3,12 +3,14 @@ import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 
+import { BonecoFoto } from '@/components/boneco/BonecoFoto';
 import { Emblema } from '@/components/Emblema';
 import { ScreenGearButton } from '@/components/guide/ScreenGearButton';
 import { ScreenInfoButton } from '@/components/guide/ScreenInfoButton';
 import { NAV_V2_ENABLED } from '@/lib/nav';
 import { PercevaGlyph } from '@/components/PercevaGlyph';
 import { useCharacter } from '@/lib/api/character';
+import { useBonecoFoto } from '@/lib/boneco/store';
 import { useEmblemaState } from '@/lib/emblema';
 import { resolvePalette, useActiveTitle } from '@/lib/identity';
 import { useT } from '@/lib/i18n';
@@ -42,6 +44,9 @@ export function HeroHeader({ onInfo }: { onInfo?: () => void } = {}) {
   const blend = useDiscBlend();
   const emblema = useEmblemaState();
   const active = useActiveTitle();
+  // The boneco's face, once one was saved (null while the boneco is off
+  // for this build, or before this account's record loads).
+  const foto = useBonecoFoto();
 
   const totalXp = character.data?.character.total_xp ?? 0;
   const lp = levelProgress(totalXp);
@@ -93,13 +98,22 @@ export function HeroHeader({ onInfo }: { onInfo?: () => void } = {}) {
         accessibilityRole="button"
         accessibilityLabel={t('hero.perfilA11y')}
       >
-        <Emblema
-          state={emblema}
+        {/* The boneco's still photo takes the Emblema's place once there is
+            one; still look-only, inside the same tap that opens /perfil. */}
+        <BonecoFoto
+          foto={foto}
           size={EMBLEM}
-          rings={3}
-          palette={resolvePalette(character.data?.profile.identity?.palette)}
-          idSuffix="hero"
-        />
+          ringColor={tokens.brand.violet2}
+          ringWidth={2}
+        >
+          <Emblema
+            state={emblema}
+            size={EMBLEM}
+            rings={3}
+            palette={resolvePalette(character.data?.profile.identity?.palette)}
+            idSuffix="hero"
+          />
+        </BonecoFoto>
 
         {/* Coluna de texto — parte do mesmo alvo de toque. */}
         <View style={styles.textCol}>

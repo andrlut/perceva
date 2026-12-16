@@ -10,6 +10,11 @@ import { supabase } from '@/lib/supabase';
  * with an OLDER runtime, so "there's a newer build in the store" has to come
  * from outside the bundle: this table is that outside.
  *
+ * The app reads only the keys its read policy lists (`app_config_public_read`,
+ * since migration 20261215000001: android_release and ios_release). Every
+ * other row is server-only. A new key the app must read = a migration that
+ * rewrites that list, starting from its LAST definition.
+ *
  * One row per store, both read the same way:
  *   android_release  {"version": "1.5.0", "package": "perceva.app", "min_os": 26}
  *   ios_release      {"version": "1.5.0", "app_id": "6800913672"}

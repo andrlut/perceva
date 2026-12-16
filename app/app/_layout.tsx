@@ -306,6 +306,10 @@ export default function RootLayout() {
             />
             <Stack.Screen name="insights" options={{ headerShown: false }} />
             <Stack.Screen name="perfil" options={{ headerShown: false }} />
+            {/* The boneco editor: a normal push (the paywall modal opens over
+                it). No iOS swipe-back: leaving goes through the page, which
+                may ask "leave without saving?", and edge drags turn the 3D. */}
+            <Stack.Screen name="boneco" options={{ headerShown: false, gestureEnabled: false }} />
             <Stack.Screen name="vida" options={{ headerShown: false }} />
             <Stack.Screen name="vida-form" options={{ headerShown: false }} />
             <Stack.Screen name="conectividades" options={{ headerShown: false }} />
