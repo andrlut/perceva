@@ -56,6 +56,12 @@ import {
 import { RewardsPill } from '@/components/RewardsPill';
 import { TodayHeader } from '@/components/TodayHeader';
 import { LetterHomeCard } from '@/components/letter/LetterHomeCard';
+import { DayBoxDoor } from '@/components/presence/DayBoxDoor';
+import { DayBoxModal } from '@/components/presence/DayBoxModal';
+import { FlameMilestoneModal, usePendingMilestone } from '@/components/presence/FlameMilestoneModal';
+import { PresenceStrip } from '@/components/presence/PresenceStrip';
+import { boxWaiting, usePresenceStatus } from '@/lib/api/presence';
+import { useAuthUserId } from '@/lib/auth';
 import { RecantoCard } from '@/components/unlock/RecantoCard';
 import { useIsFirstDay } from '@/lib/unlock/useFirstDay';
 import { XPCoinFloat } from '@/components/XPCoinFloat';
@@ -884,6 +890,37 @@ export default function HomeScreen() {
   //   - no active tour step (tour owns the overlay layer)
   const [dayClearedStats, setDayClearedStats] =
     useState<DayClearedStats | null>(null);
+  // Presença (Perceva Dev): a faixa da Chama, a caixa do dia e os marcos.
+  // usePresenceStatus é null fora do Perceva Dev e pra conta sem acesso.
+  const presence = usePresenceStatus();
+  const presenceUid = useAuthUserId();
+  const [boxSheet, setBoxSheet] = useState<{ ready: boolean } | null>(null);
+  const flameMilestone = usePendingMilestone(presence, presenceUid);
+  // O marco espera a lista do dia assentar: a conclusão que acende o marco
+  // pode ser a mesma que fecha o dia, e a comemoração do dia vem primeiro
+  // (depois dela, a caixa; o marco por último). Depois de aparecer ele fica
+  // até fechar: uma leitura nova da lista não o faz piscar.
+  const [milestoneShown, setMilestoneShown] = useState<number | null>(null);
+  const milestoneReady =
+    isFocused &&
+    !activeTourStep &&
+    !buckets.isFetching &&
+    dayClearedStats === null &&
+    boxSheet === null;
+  useEffect(() => {
+    if (milestoneShown == null && milestoneReady && flameMilestone.milestone != null) {
+      setMilestoneShown(flameMilestone.milestone);
+    }
+  }, [milestoneShown, milestoneReady, flameMilestone.milestone]);
+  // A caixa que fechou abrindo: o prêmio chegou depois, a folha reabre
+  // quando nada mais estiver na frente.
+  const [boxLate, setBoxLate] = useState(false);
+  useEffect(() => {
+    if (boxLate && isFocused && !activeTourStep && boxSheet === null && dayClearedStats === null && milestoneShown === null) {
+      setBoxLate(false);
+      setBoxSheet({ ready: true });
+    }
+  }, [boxLate, isFocused, activeTourStep, boxSheet, dayClearedStats, milestoneShown]);
   // Days we've SEEN open work on this session. A Set, not a single slot: the
   // window between "list empties" and "modal fires" is a whole round-trip, so
   // a slot would be overwritten by any day the user arrows to meanwhile — and
@@ -1234,6 +1271,13 @@ export default function HomeScreen() {
                 );
               }}
             />
+            {isToday && presence ? (
+              <PresenceStrip
+                status={presence}
+                dayClosed={!isLoading && !hasError && dayOpen.length === 0}
+                onBox={(ready) => setBoxSheet({ ready })}
+              />
+            ) : null}
           </View>
         </DaySwipeZone>
 
@@ -1333,6 +1377,11 @@ export default function HomeScreen() {
               ) : (
                 dayOpen.map((task, idx) => renderTaskCard(task, idx === 0))
               )}
+
+              {/* A caixa do dia: abre com o dia fechado (Perceva Dev). */}
+              {isToday && dayOpen.length === 0 && presence && boxWaiting(presence) ? (
+                <DayBoxDoor onPress={() => setBoxSheet({ ready: true })} />
+              ) : null}
 
               {/* "Fechar o dia" — today only; bulk-skip everything still
                   waiting. Only when ≥2 remain (a single card is one swipe). */}
@@ -1538,7 +1587,28 @@ export default function HomeScreen() {
         skippedCount={dayClearedStats?.skipped ?? 0}
         xpToday={dayClearedStats?.xp ?? 0}
         dateLabel={dayClearedStats?.dateLabel}
-        onClose={() => setDayClearedStats(null)}
+        onClose={() => {
+          // Fechou o dia de hoje: a caixa do dia vem logo em seguida.
+          const todayCleared = dayClearedStats != null && dayClearedStats.dateLabel == null;
+          setDayClearedStats(null);
+          if (todayCleared && presence && boxWaiting(presence)) setBoxSheet({ ready: true });
+        }}
+      />
+
+      <DayBoxModal
+        visible={boxSheet !== null}
+        status={presence}
+        ready={boxSheet?.ready ?? false}
+        onClose={() => setBoxSheet(null)}
+        onLatePrize={() => setBoxLate(true)}
+      />
+
+      <FlameMilestoneModal
+        milestone={isFocused ? milestoneShown : null}
+        onClose={() => {
+          flameMilestone.markSeen(milestoneShown);
+          setMilestoneShown(null);
+        }}
       />
 
       <MoodCheckinPrompt enabled={tourFinished && !activeTourStep && isFocused && !firstDay} />

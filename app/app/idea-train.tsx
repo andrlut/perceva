@@ -32,6 +32,7 @@ import {
   type IdeaLocale,
 } from '@/lib/ideas';
 import { PREMIUM_LEARN_ENABLED, useIsPremium } from '@/lib/premium';
+import { usePresenceRecanto } from '@/lib/api/presence';
 import { tokens } from '@/theme';
 
 /**
@@ -129,6 +130,9 @@ export default function IdeaTrainScreen() {
     }));
   }
   const deck = deckRef.current;
+  // Treinar (o baralho na tela) é a fonte Recanto da moeda de presença
+  // (Perceva Dev); a tela de progresso, com menos de 5 favoritas, não paga.
+  usePresenceRecanto(deck !== null && deck.length > 0);
   const [offset, setOffset] = useState(0);
 
   const back = useCallback(() => router.back(), [router]);

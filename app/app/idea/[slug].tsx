@@ -7,6 +7,7 @@ import { IdeaScreen } from '@/components/ideas/IdeaScreen';
 import { ScreenBackground } from '@/components/ScreenBackground';
 import { useLearningMaterial } from '@/lib/api/learning';
 import { useT } from '@/lib/i18n';
+import { usePresenceRecanto } from '@/lib/api/presence';
 import { tokens } from '@/theme';
 
 /**
@@ -33,6 +34,8 @@ export default function IdeaRoute() {
 
   const data = material.data;
   const hasIdeas = !!data?.ideas && data.ideas.length > 0;
+  // Uma ideia aberta na tela é a fonte Recanto da moeda de presença (Perceva Dev).
+  usePresenceRecanto(hasIdeas);
 
   useEffect(() => {
     if (data && !hasIdeas) {
