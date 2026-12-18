@@ -89,7 +89,9 @@ const REMINDER_DEFAULT_HOUR = 8;
 export default function TaskFormScreen() {
   const router = useRouter();
   const { t, locale } = useT();
-  const params = useLocalSearchParams<{ id?: string; from_template?: string }>();
+  // `type=meals`: a new practice that opens already on the Refeições type
+  // (Comer bem; the Missões "Comer bem" mission sends people here).
+  const params = useLocalSearchParams<{ id?: string; from_template?: string; type?: string }>();
 
   const isEdit = !!params.id;
   const fromTemplateId = params.from_template;
@@ -171,8 +173,8 @@ export default function TaskFormScreen() {
   useEffect(() => {
     if (!mealsAvailable || !meals.ready || mealDraft) return;
     setMealDraft(mealDraftFrom(savedMeals, todayKey()));
-    if (savedMeals) setMealsOn(true);
-  }, [mealsAvailable, meals.ready, mealDraft, savedMeals]);
+    if (savedMeals || (!isEdit && params.type === 'meals')) setMealsOn(true);
+  }, [mealsAvailable, meals.ready, mealDraft, savedMeals, isEdit, params.type]);
   // null = not asked in this visit. Asked when a reminder is switched on.
   const [osPermission, setOsPermission] = useState<boolean | null>(null);
   const settings = useLoadedSettings();
