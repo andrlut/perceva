@@ -11,6 +11,8 @@
  * nunca uma falha silenciosa de runtime.
  */
 
+import { Platform } from 'react-native';
+
 export const MCP_CONNECTOR_URL =
   'https://uneqnpyzevosznwkmvvo.supabase.co/functions/v1/perceva-mcp';
 
@@ -27,6 +29,13 @@ export const CLAUDE_PROJECTS_URL = 'https://claude.ai/projects';
 /** Sign in / create an account. */
 export const CLAUDE_SIGNUP_URL = 'https://claude.ai/login';
 
-/** The Claude app on the Play Store (package com.anthropic.claude). */
-export const CLAUDE_APP_URL =
+/** The Claude app on Google Play (package com.anthropic.claude). */
+export const CLAUDE_APP_PLAY_URL =
   'https://play.google.com/store/apps/details?id=com.anthropic.claude';
+
+/** The Claude app on the App Store ("Claude by Anthropic", Anthropic PBC). */
+export const CLAUDE_APP_STORE_URL = 'https://apps.apple.com/app/claude-by-anthropic/id6473753684';
+
+/** The Claude app in this phone's own store: the iPhone never sees Google
+ *  Play (App Review 2.3.10), Android and the web keep the Play link. */
+export const CLAUDE_APP_URL = Platform.OS === 'ios' ? CLAUDE_APP_STORE_URL : CLAUDE_APP_PLAY_URL;

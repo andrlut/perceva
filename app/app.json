@@ -2,7 +2,7 @@
   "expo": {
     "name": "Perceva",
     "slug": "rpgtasks",
-    "version": "1.4.0",
+    "version": "1.5.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "rpgtasks",
@@ -14,8 +14,35 @@
       "buildNumber": "1",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
+        "NSPhotoLibraryAddUsageDescription": "O Perceva grava nas suas Fotos só a imagem que você pedir pra salvar, como o cartão da sua carta. Ele não lê as suas fotos.",
+        "NSPhotoLibraryUsageDescription": "O Perceva só usa as suas Fotos pra salvar a imagem que você pedir, como o cartão da sua carta. Ele não lê as suas fotos.",
         "UIBackgroundModes": [
           "audio"
+        ]
+      },
+      "associatedDomains": [
+        "applinks:perceva.app"
+      ],
+      "privacyManifests": {
+        "NSPrivacyAccessedAPITypes": [
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "CA92.1"
+            ]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryFileTimestamp",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "C617.1"
+            ]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategorySystemBootTime",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "35F9.1"
+            ]
+          }
         ]
       }
     },
@@ -31,12 +58,41 @@
       "predictiveBackGestureEnabled": false,
       "permissions": [
         "android.permission.RECEIVE_BOOT_COMPLETED",
-        "android.permission.SCHEDULE_EXACT_ALARM"
+        "android.permission.SCHEDULE_EXACT_ALARM",
+        "android.permission.health.READ_SLEEP",
+        "android.permission.health.READ_EXERCISE",
+        "android.permission.health.READ_STEPS"
+      ],
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "perceva.app",
+              "pathPrefix": "/c/"
+            },
+            {
+              "scheme": "https",
+              "host": "perceva.app",
+              "path": "/2027"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        }
       ]
     },
     "web": {
       "output": "single",
       "favicon": "./assets/images/favicon.png"
+    },
+    "locales": {
+      "pt": "./languages/pt.json",
+      "en": "./languages/en.json"
     },
     "plugins": [
       "expo-router",
@@ -62,6 +118,7 @@
       "expo-font",
       "expo-localization",
       "@react-native-google-signin/google-signin",
+      "expo-apple-authentication",
       "expo-video",
       [
         "expo-speech-recognition",
@@ -71,13 +128,32 @@
         }
       ],
       [
+        "@kingstinct/react-native-healthkit",
+        {
+          "NSHealthShareUsageDescription": "O Perceva lê o seu sono, os seus treinos e os seus passos no app Saúde pra mostrar ao lado das suas práticas.",
+          "NSHealthUpdateUsageDescription": "O Perceva não grava nada no app Saúde: ele só lê o sono, os treinos e os passos que você autorizar.",
+          "background": false
+        }
+      ],
+      [
         "expo-build-properties",
         {
           "ios": {
             "extraPods": [
-              { "name": "GoogleUtilities", "modular_headers": true },
-              { "name": "RecaptchaInterop", "modular_headers": true }
+              {
+                "name": "GoogleUtilities",
+                "modular_headers": true
+              },
+              {
+                "name": "RecaptchaInterop",
+                "modular_headers": true
+              }
             ]
+          },
+          "android": {
+            "minSdkVersion": 26,
+            "enableMinifyInReleaseBuilds": true,
+            "extraProguardRules": "-keep class expo.modules.notifications.** { *; }"
           }
         }
       ]

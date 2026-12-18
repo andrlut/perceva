@@ -5,6 +5,7 @@ import * as Updates from 'expo-updates';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -22,7 +23,7 @@ import { useCharacter } from '@/lib/api/character';
 import { useSession } from '@/lib/auth';
 import { useT } from '@/lib/i18n';
 import { NAV_V2_ENABLED, navBackHref } from '@/lib/nav';
-import { MODULE_REGISTRY, useModules, useSetModule } from '@/lib/modules';
+import { MODULE_REGISTRY, moduleTextKey, useModules, useSetModule } from '@/lib/modules';
 import {
   useLoadedSettings,
   useSettingsStore,
@@ -458,7 +459,9 @@ export default function SettingsScreen() {
             MODULE_REGISTRY — declaring a module there is what puts its
             switch here. Off = invisibility, never deletion (the footnote
             promises exactly that). Premium since 2026-10-13: on a free
-            profile every switch reads off and a flip opens the paywall. */}
+            profile every Premium switch reads off and a flip opens the
+            paywall; a free module (`premium: false`, Conectividades) flips
+            on every plan. */}
         <SectionHeader icon="apps-outline" label={t('profile.sections.modules')} />
         <Card>
           {MODULE_REGISTRY.map((def, i) => (
@@ -466,10 +469,10 @@ export default function SettingsScreen() {
               {i > 0 && <Divider />}
               <ToggleRow
                 label={t(`profile.modules.${def.key}`)}
-                description={t(`profile.modules.${def.key}Desc`)}
+                description={t(moduleTextKey(def.key, `profile.modules.${def.key}Desc`))}
                 value={modules[def.key]}
                 onChange={(v) =>
-                  isPremium
+                  isPremium || !def.premium
                     ? setModule.mutate({ key: def.key, value: v })
                     : router.push('/premium?source=modules')
                 }
@@ -539,7 +542,10 @@ export default function SettingsScreen() {
             onChange={(v) => setSetting('weeklySummary', v)}
             disabled={!settings.notificationsEnabled}
           />
-          <NoteText>{t('profile.notifications.footnote')}</NoteText>
+          {/* About Android's battery saver: the iPhone never sees it. */}
+          {Platform.OS === 'android' && (
+            <NoteText>{t('profile.notifications.footnote')}</NoteText>
+          )}
         </Card>
 
         {/* ───── ABOUT ───── */}

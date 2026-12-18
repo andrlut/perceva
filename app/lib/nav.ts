@@ -76,9 +76,10 @@ export function navBackHref(dest: NavHiddenRoute): Href {
  * It has its own switch because a "coming soon" card can read as
  * placeholder content in a store review: if that is the call before a
  * submission, turn it off here — for everyone, never per account. The card
- * opens nothing and collects nothing.
+ * opens nothing and collects nothing. Off since 1.5.0 (owner, 2026-12-08):
+ * it comes back when the Social opens.
  */
-export const HUB_TOGETHER_CARD_ENABLED: boolean = true;
+export const HUB_TOGETHER_CARD_ENABLED: boolean = false;
 
 /** Where a v2 shortcut was tapped — the baseline the old bar never measured. */
 export type NavSource = 'pill' | 'gear' | 'hub' | 'hub_spotlight';
