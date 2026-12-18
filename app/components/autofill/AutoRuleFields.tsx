@@ -1,5 +1,4 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import {
@@ -13,6 +12,7 @@ import {
 } from '@/lib/autofill/rules';
 import { useAutoFill } from '@/lib/autofill/store';
 import { CONNECT_PLATFORM, useHealthSource, useLaunchableApps, useScreenTimeSource } from '@/lib/connect/hooks';
+import { useOpenConectividades } from '@/lib/connect/useOpenConectividades';
 import { useConnectPrefs } from '@/lib/connect/store';
 import { useT } from '@/lib/i18n';
 import { useModuleEnabled } from '@/lib/modules';
@@ -60,8 +60,8 @@ interface Props {
  */
 export function AutoRuleFields({ draft, onChange, schedulable, formatNumber }: Props) {
   const { t } = useT();
-  const router = useRouter();
   const moduleOn = useModuleEnabled('conectividades');
+  const openConectividades = useOpenConectividades();
   const health = useHealthSource(moduleOn);
   const screen = useScreenTimeSource(moduleOn && CONNECT_PLATFORM === 'android');
   const { ready, state, update } = useAutoFill();
@@ -105,7 +105,7 @@ export function AutoRuleFields({ draft, onChange, schedulable, formatNumber }: P
     <View style={styles.wrap}>
       {!moduleOn || !anyConnected ? (
         <Pressable
-          onPress={() => router.push('/conectividades')}
+          onPress={() => void openConectividades()}
           style={({ pressed }) => [styles.connect, pressed && { opacity: 0.8 }]}
           accessibilityRole="button"
         >

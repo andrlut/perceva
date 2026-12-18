@@ -18,6 +18,7 @@ import {
   useAbandonQuest,
   useCompleteQuest,
   useLogChallengeProgress,
+  useDayQuestTemplates,
   useQuestTemplates,
   useQuests,
   useStartQuestFromTemplate,
@@ -28,7 +29,10 @@ import { useT } from '@/lib/i18n';
 import { useLocalizedPick } from '@/lib/i18n/catalog';
 import { useRequireAnyModule } from '@/lib/modules';
 import { getSubMeta, useMetaLookup } from '@/lib/i18n/meta';
+import { DAY_KIND, dayCells, dayProgress, isDayQuest, windowKeys } from '@/lib/quests/days';
 import { questProgressRatio } from '@/lib/quests/progress';
+import { DayDots } from '@/components/quests/DayDots';
+import { todayKey } from '@/lib/connect/dates';
 import { useKeyboardOverlap } from '@/lib/use-keyboard-height';
 import type {
   QuestTemplate,
@@ -64,6 +68,9 @@ export default function QuestDetailScreen() {
   const gate = useRequireAnyModule(['missoes', 'metas']);
   const quests = useQuests({ enabled: gate });
   const templates = useQuestTemplates({ enabled: gate });
+  // Day missions' templates only come through quest_catalog (the table read
+  // keeps hiding them from older apps).
+  const dayTemplates = useDayQuestTemplates({ enabled: gate });
   const tasks = useActiveTasks();
   const startTemplate = useStartQuestFromTemplate();
   const abandonQuest = useAbandonQuest();
@@ -83,15 +90,21 @@ export default function QuestDetailScreen() {
     }
     // Active quest case: look up its originating template (may be null for custom).
     if (quest?.quest.template_id) {
+      const tid = quest.quest.template_id;
       return (
-        (templates.data ?? []).find((tmpl) => tmpl.id === quest.quest.template_id) ??
+        (templates.data ?? []).find((tmpl) => tmpl.id === tid) ??
+        (dayTemplates.data ?? []).find((tmpl) => tmpl.id === tid) ??
         null
       );
     }
     return null;
-  }, [inferredKind, templates.data, id, quest]);
+  }, [inferredKind, templates.data, dayTemplates.data, id, quest]);
 
   const isLoading = quests.isLoading || templates.isLoading;
+  // Day mission: the window (first..last day) is the duration, and the
+  // template carries the title in both languages (the row stores pt).
+  const isDayMission = quest != null && isDayQuest(quest);
+  const dayWindow = quest?.requirements.find((r) => r.requirement.kind === DAY_KIND)?.dayWindow;
   const notFound = !isLoading && !quest && !template;
 
   // ── Resolve display values ────────────────────────────────────────────
@@ -100,12 +113,16 @@ export default function QuestDetailScreen() {
     : getQuestCategoryMeta('');
 
   const title = quest
-    ? quest.quest.title
+    ? isDayMission && template
+      ? pickCascade(template.title_en, template.title_pt, quest.quest.title)
+      : quest.quest.title
     : template
       ? pickCascade(template.title_en, template.title_pt, template.title)
       : '';
   const description = quest
-    ? quest.quest.description
+    ? isDayMission && template
+      ? pickCascadeNullable(template.description_en, template.description_pt, quest.quest.description)
+      : quest.quest.description
     : template
       ? pickCascadeNullable(
           template.description_en,
@@ -113,7 +130,9 @@ export default function QuestDetailScreen() {
           template.description,
         )
       : null;
-  const durationDays = template?.suggested_duration_days ?? totalDurationDays(quest);
+  const durationDays = dayWindow
+    ? windowKeys(dayWindow.firstDay, dayWindow.lastDay).length
+    : (template?.suggested_duration_days ?? totalDurationDays(quest));
   const allowPartial = quest?.quest.allow_partial ?? template?.allow_partial ?? false;
   const rewardXp = quest?.quest.reward_xp ?? template?.reward_xp ?? 0;
   const rewardCoins = quest?.quest.reward_coins ?? template?.reward_coins ?? 0;
@@ -141,12 +160,18 @@ export default function QuestDetailScreen() {
     (r) => r.requirement.kind === 'accumulate_sub_stars',
   );
   const isSubStars = !!subStarsReq;
+  // Day mission: "3 / 5" counts days; the dots show the window.
+  const dayReq = quest?.requirements.find((r) => r.requirement.kind === DAY_KIND);
   const isManualChallenge = isChallenge && !isSubStars && challengeTarget > 0;
 
   const progress = quest ? questProgressRatio(quest) : 0;
   const totalReqs = quest?.requirements.length ?? 0;
   const metReqs = quest?.requirements.filter((r) => r.isMet).length ?? 0;
-  const daysLeft = quest ? daysRemaining(quest.quest.deadline) : null;
+  const daysLeft = !quest
+    ? null
+    : dayWindow && dayReq
+      ? dayProgress(dayWindow, dayReq.requirement.target_count ?? 0, todayKey()).open
+      : daysRemaining(quest.quest.deadline);
 
   // Tasks linked rendering: for an active quest, use the resolved
   // task_id → user-task title; for a template, use the requirement's
@@ -361,7 +386,9 @@ export default function QuestDetailScreen() {
               <View style={styles.progHeader}>
                 <Text style={styles.progTitle}>{t('quests.detail.yourProgress')}</Text>
                 <Text style={styles.progNum}>
-                  {isSubStars
+                  {dayReq
+                    ? `${Math.min(dayReq.currentCount, Number(dayReq.requirement.target_count ?? 0))} / ${Number(dayReq.requirement.target_count ?? 0)}`
+                    : isSubStars
                     ? `${subStarsReq.currentCount} / ${Number(
                         subStarsReq.requirement.target_count ?? 0,
                       )} ⭐ · ${meta.sub(subStarsReq.requirement.sub_id!).label}`
@@ -370,14 +397,18 @@ export default function QuestDetailScreen() {
                       : `${metReqs} / ${totalReqs}`}
                 </Text>
               </View>
-              <View style={styles.progTrack}>
-                <View
-                  style={[
-                    styles.progFill,
-                    { width: `${Math.round(progress * 100)}%`, backgroundColor: cat.color },
-                  ]}
-                />
-              </View>
+              {dayReq?.dayWindow ? (
+                <DayDots cells={dayCells(dayReq.dayWindow, todayKey())} color={cat.color} />
+              ) : (
+                <View style={styles.progTrack}>
+                  <View
+                    style={[
+                      styles.progFill,
+                      { width: `${Math.round(progress * 100)}%`, backgroundColor: cat.color },
+                    ]}
+                  />
+                </View>
+              )}
               <View style={styles.progMeta}>
                 <Text style={styles.progMetaText}>
                   {quest.isComplete
@@ -618,6 +649,9 @@ function requirementLabel(
   }
   if (req.kind === 'accumulate_sub_stars') {
     return `${req.target_count ?? 0}⭐ · ${subLabel ?? req.sub_id ?? '?'}`;
+  }
+  if (req.kind === 'complete_task_n_days') {
+    return `${taskTitle ?? '?'} · ${req.target_count ?? 0}d`;
   }
   return req.kind;
 }

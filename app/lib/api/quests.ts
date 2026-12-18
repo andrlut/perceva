@@ -2,12 +2,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import type {
   Quest,
+  QuestDayWindow,
   QuestRequirement,
   QuestRequirementWithProgress,
   QuestTemplate,
   QuestWithProgress,
   SubId,
 } from '@/lib/db/types';
+import { DAY_KIND, QUEST_CATALOG_CLIENT, isDayTemplate } from '@/lib/quests/days';
 import { supabase } from '@/lib/supabase';
 
 import { characterKeys, type CharacterWithProfile } from './character';
@@ -16,6 +18,8 @@ export const questKeys = {
   all: ['quests'] as const,
   active: () => [...questKeys.all, 'active'] as const,
   templates: () => [...questKeys.all, 'templates'] as const,
+  /** The day-mission catalog (quest_catalog), apart from the legacy one. */
+  dayTemplates: () => [...questKeys.all, 'dayTemplates'] as const,
   /** Standalone progress for accumulate_sub_stars quests. */
   subStarsProgress: (questId: string, subId: SubId) =>
     [...questKeys.all, 'progress', questId, 'sub_stars', subId] as const,
@@ -156,6 +160,38 @@ export function useQuests(opts?: { enabled?: boolean }) {
         }
       }
 
+      // 2e. complete_task_n_days — the server counts the days (the same rule
+      //     complete_quest checks), one batched call for every day quest.
+      const dayWindowByReqId = new Map<string, QuestDayWindow>();
+      const dayQuestIds = [
+        ...new Set(
+          allReqs
+            .filter(({ requirement }) => requirement.kind === DAY_KIND)
+            .map(({ quest }) => quest.id),
+        ),
+      ];
+      if (dayQuestIds.length > 0) {
+        const { data: dayRows, error: dErr } = await supabase.rpc('quest_days', {
+          p_quest_ids: dayQuestIds,
+        });
+        if (!dErr) {
+          for (const row of (dayRows ?? []) as {
+            requirement_id: string;
+            first_day: string;
+            last_day: string;
+            done_days: string[] | null;
+          }[]) {
+            const doneDays = row.done_days ?? [];
+            dayWindowByReqId.set(row.requirement_id, {
+              firstDay: row.first_day,
+              lastDay: row.last_day,
+              doneDays,
+            });
+            progressByReqId.set(row.requirement_id, doneDays.length);
+          }
+        }
+      }
+
       // 3. Stitch into QuestWithProgress.
       return quests.map<QuestWithProgress>((q) => {
         const requirements: QuestRequirementWithProgress[] = q.quest_requirement
@@ -168,10 +204,12 @@ export function useQuests(opts?: { enabled?: boolean }) {
                 ? Number(r.min_value ?? 0)
                 : Number(r.target_count ?? 0);
             const isMet = count >= target;
+            const dayWindow = dayWindowByReqId.get(r.id);
             return {
               requirement: r,
               currentCount: count,
               isMet,
+              ...(dayWindow ? { dayWindow } : {}),
             };
           });
         const currentChallengeValue = maxByChallengeId.get(q.id) ?? 0;
@@ -229,6 +267,53 @@ export function useQuestTemplates(opts?: { enabled?: boolean }) {
         .order('sort_order', { ascending: true });
       if (error) throw error;
       return (data ?? []) as QuestTemplate[];
+    },
+  });
+}
+
+/**
+ * The day missions (Missões de saúde). They live in the same quest_template
+ * table but with `min_client` 1, so only quest_catalog hands them out: the
+ * store apps read the table directly and never see a mission they cannot
+ * start.
+ */
+export function useDayQuestTemplates(opts?: { enabled?: boolean }) {
+  return useQuery({
+    enabled: opts?.enabled ?? true,
+    queryKey: questKeys.dayTemplates(),
+    queryFn: async (): Promise<QuestTemplate[]> => {
+      const { data, error } = await supabase.rpc('quest_catalog', {
+        p_client: QUEST_CATALOG_CLIENT,
+      });
+      if (error) throw error;
+      return ((data ?? []) as QuestTemplate[]).filter(isDayTemplate);
+    },
+    staleTime: 5 * 60_000,
+  });
+}
+
+/**
+ * Start a day mission pointing at the practice that counts. `today` is the
+ * device's local day: the window is today + the template's span.
+ */
+export function useStartDayQuest() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (params: {
+      templateId: string;
+      taskId: string;
+      today: string;
+    }): Promise<string> => {
+      const { data, error } = await supabase.rpc('start_day_quest', {
+        p_template_id: params.templateId,
+        p_task_id: params.taskId,
+        p_today: params.today,
+      });
+      if (error) throw error;
+      return data as string;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: questKeys.active() });
     },
   });
 }
