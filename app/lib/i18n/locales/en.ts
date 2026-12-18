@@ -5147,7 +5147,7 @@ const en = {
       kcal: 'That’s about {{kcal}} kcal a day.',
       privacy: 'Your meals, dishes and numbers don’t go to Perceva: they stay on your phone and in its backup. Perceva only learns that the practice was done that day.',
       invalidTitle: 'Check the numbers',
-      invalidBody: 'The daily goal takes whole numbers only, in grams.',
+      invalidBody: 'For the daily goal, fill in all three in grams, whole numbers only, or leave all three blank.',
     },
     card: {
       swipe: 'Note',
@@ -5175,11 +5175,17 @@ const en = {
       questionYesterday: 'You didn’t note yesterday’s meals. Mark them all at once so you don’t lose it?',
       later: 'Not now',
       hint: 'Applies to the meals with no note.',
+      notedQuestion: 'Your meals on {{day}} are noted, but the practice was left open. Complete the day?',
+      notedQuestionYesterday: 'Yesterday’s meals are noted, but the practice was left open. Complete the day?',
+      close: 'Complete the day',
+      notedHint: 'It counts as done on that day.',
+      closeFailed: 'The meals are noted, but the practice couldn’t be completed right now. The day stays here so you can try again.',
     },
     errors: {
       note: 'Couldn’t save the note',
       closeTitle: 'Noted',
       closeBody: 'The meal is noted, but the practice couldn’t be completed right now. Tap the card’s button to try again.',
+      closeBodyPast: 'The meal is noted, but the practice couldn’t be completed right now. That day stays open: you can complete it from its card in the calendar or, if it was in the last week, here on Today.',
     },
   },
 

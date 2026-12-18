@@ -271,9 +271,9 @@ export const MEAL_FILL_DAYS = 7;
  * The days that can still be marked over, most recent first: the last
  * MEAL_FILL_DAYS days before today on which the practice is scheduled, not
  * before it became Refeições (or was created), not already completed or
- * skipped, not dismissed with "Agora não", and not already noted meal by
- * meal (a day the person undid after noting it stays undone: the card's
- * button is how they close it again).
+ * skipped, and not dismissed with "Agora não". A day already noted meal
+ * by meal is still in the list (its completion failed, or the person undid
+ * it): the caller offers only to complete it, never to note it again.
  */
 export function missedMealDays(args: {
   todayKey: string;
@@ -284,8 +284,6 @@ export function missedMealDays(args: {
   done: ReadonlySet<string>;
   skipped: ReadonlySet<string>;
   dismissed: ReadonlySet<string>;
-  /** Days whose every meal already has a note on this phone. */
-  noted: ReadonlySet<string>;
 }): string[] {
   // Keys are YYYY-MM-DD, so the latest is the greatest string.
   const from = [args.config.since, args.createdKey].reduce(
@@ -296,7 +294,6 @@ export function missedMealDays(args: {
   for (let k = addDays(args.todayKey, -1); k >= from; k = addDays(k, -1)) {
     if (!isScheduledOn(args.recurrence, noonOfDateKey(k))) continue;
     if (args.done.has(k) || args.skipped.has(k) || args.dismissed.has(k)) continue;
-    if (args.noted.has(k)) continue;
     out.push(k);
   }
   return out;

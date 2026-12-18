@@ -288,7 +288,7 @@ export async function cancelFixedNotifications(): Promise<void> {
     scheduled
       // The on-screen notices (aviso.ts) and the meal reminders
       // (mealReminders.ts) follow the same rule as practice reminders: they
-      // need the day's list, owned by syncAvisos / syncMealReminders alone.
+      // need the day's list, owned by syncAvisos / pruneMealReminders alone.
       .filter(
         (n) =>
           !isTaskReminder(n) &&
@@ -312,10 +312,13 @@ export async function cancelFixedNotifications(): Promise<void> {
 export async function syncTaskReminders(
   plan: readonly PlannedTaskReminder[],
   locale: NotificationLocale,
+  /** Slots kept free for notifications armed right after this run (the
+   *  new meal reminders, see pruneMealReminders). */
+  reserve = 0,
 ): Promise<void> {
   const scheduled = await Notifications.getAllScheduledNotificationsAsync();
   const mine = scheduled.filter(isTaskReminder);
-  const hardRoom = OS_PENDING_NOTIFICATION_LIMIT - (scheduled.length - mine.length);
+  const hardRoom = OS_PENDING_NOTIFICATION_LIMIT - (scheduled.length - mine.length) - reserve;
   const body = TASK_REMINDER_BODY[locale];
 
   const wanted = new Map<string, PlannedTaskReminder>();
@@ -511,18 +514,23 @@ function mealContent(
 }
 
 /**
- * Make the pending meal reminders match `plan`, touching only what differs
- * (same approach as syncTaskReminders). Only from the setup chain, and
- * always followed by the practice reminders: the meals size their room
- * WITHOUT the practice reminders still pending (those are re-fitted right
- * after, around the meals), so a full set of practice reminders can't leave
- * the meals with no room at all. Earliest first. The "Testar (10 s)" one is
- * left alone.
+ * Meal reminders, step 1 of 2: make the pending ones match `plan` by
+ * cancelling what no longer belongs, and return the ones still to arm
+ * (nothing is armed here). Only from the setup chain (index.ts runs: this,
+ * then the practice reminders with room reserved for what this returns,
+ * then `scheduleMealReminders`), so the pending total never goes over the OS
+ * limit even for a moment: iOS drops the farthest ones when it does, and
+ * those are the letter's returns.
+ *
+ * The room is sized WITHOUT the practice reminders still pending when they
+ * are re-fitted right after (`tasksRefit`), so a full set of practice
+ * reminders can't leave the meals with none. Earliest first. The
+ * "Testar (10 s)" one is left alone.
  */
-export async function syncMealReminders(
+export async function pruneMealReminders(
   plan: readonly ArmedMealReminder[],
-  locale: NotificationLocale,
-): Promise<void> {
+  tasksRefit: boolean,
+): Promise<ArmedMealReminder[]> {
   const scheduled = await Notifications.getAllScheduledNotificationsAsync();
   const mine = scheduled.filter(
     (n) =>
@@ -530,7 +538,9 @@ export async function syncMealReminders(
       (n.content.data as { id?: string }).id !== MEAL_TEST_ID,
   );
   const others = scheduled.filter(
-    (n) => !isMealReminderData(n.content.data) && !isTaskReminderData(n.content.data),
+    (n) =>
+      !isMealReminderData(n.content.data) &&
+      !(tasksRefit && isTaskReminderData(n.content.data)),
   ).length;
   const room = Math.max(0, OS_PENDING_NOTIFICATION_LIMIT - others - TASK_REMINDER_SAFETY_MARGIN);
   const wanted = new Map<string, ArmedMealReminder>();
@@ -552,11 +562,20 @@ export async function syncMealReminders(
   await Promise.all(
     stale.map((identifier) => Notifications.cancelScheduledNotificationAsync(identifier)),
   );
-  if (wanted.size === 0) return;
+  return [...wanted.values()];
+}
+
+/** Meal reminders, step 2 of 2: arm what `pruneMealReminders` returned,
+ *  once the practice reminders made room for them. */
+export async function scheduleMealReminders(
+  toArm: readonly ArmedMealReminder[],
+  locale: NotificationLocale,
+): Promise<void> {
+  if (toArm.length === 0) return;
   await ensureMealChannel(locale);
   await ensureMealCategory(locale);
   await Promise.all(
-    [...wanted.values()].map((p) =>
+    toArm.map((p) =>
       Notifications.scheduleNotificationAsync({
         content: mealContent(p.id, p, {
           taskId: p.taskId,

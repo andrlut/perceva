@@ -5181,7 +5181,7 @@ const pt: Translations = {
       kcal: 'Dá cerca de {{kcal}} kcal por dia.',
       privacy: 'Suas refeições, pratos e números não vão para o Perceva: ficam no seu celular e no backup dele. O Perceva só recebe que a prática foi feita no dia.',
       invalidTitle: 'Confira os números',
-      invalidBody: 'A meta do dia aceita só números inteiros, em gramas.',
+      invalidBody: 'Na meta do dia, preencha os três em gramas, só com números inteiros, ou deixe os três em branco.',
     },
     card: {
       swipe: 'Anotar',
@@ -5209,11 +5209,17 @@ const pt: Translations = {
       questionYesterday: 'Você não anotou as refeições de ontem. Quer marcar por cima pra não perder?',
       later: 'Agora não',
       hint: 'Vale para as refeições sem anotação.',
+      notedQuestion: 'As refeições de {{day}} estão anotadas, mas a prática ficou aberta. Concluir o dia?',
+      notedQuestionYesterday: 'As refeições de ontem estão anotadas, mas a prática ficou aberta. Concluir o dia?',
+      close: 'Concluir o dia',
+      notedHint: 'Conta como feita naquele dia.',
+      closeFailed: 'As refeições ficaram anotadas, mas não deu para concluir a prática agora. O dia continua aqui para você tentar de novo.',
     },
     errors: {
       note: 'Não deu para anotar',
       closeTitle: 'Anotado',
       closeBody: 'A refeição ficou anotada, mas não deu para concluir a prática agora. Toque no botão do cartão para tentar de novo.',
+      closeBodyPast: 'A refeição ficou anotada, mas não deu para concluir a prática agora. Esse dia fica aberto: dá para concluir pelo cartão dele no calendário ou, se for da última semana, aqui em Hoje.',
     },
   },
 
