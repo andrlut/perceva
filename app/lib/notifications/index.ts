@@ -115,9 +115,13 @@ let taskReminderInput: TaskReminderInput = { known: false };
 let taskReminderLocale: NotificationLocale = 'pt-BR';
 
 /** Runs INSIDE the chain only. Plans from the clock at run time, so the
- *  7-day window moves forward on every run. */
-async function applyTaskReminders(reserve = 0): Promise<void> {
-  const input = taskReminderInput;
+ *  7-day window moves forward on every run. `input` is passed when a run
+ *  already read it (applyMealsThenTasks), so both of its steps see one
+ *  value. */
+async function applyTaskReminders(
+  reserve = 0,
+  input: TaskReminderInput = taskReminderInput,
+): Promise<void> {
   if (!input.known) return;
   // Clearing needs no permission; arming without it is pointless.
   if (input.sources.length > 0 && !(await hasNotificationPermission())) return;
@@ -160,15 +164,30 @@ let mealLocale: NotificationLocale = 'pt-BR';
  * room for the new meal ones, then arm those.
  */
 async function applyMealsThenTasks(): Promise<void> {
-  const toArm = await pruneMeals();
-  await applyTaskReminders(toArm.length);
-  if (toArm.length > 0) await scheduleMealReminders(toArm, mealLocale);
+  // One reading of each input for the whole run: a setter that lands
+  // between the steps waits for the next run, it can't split this one.
+  const tasks = taskReminderInput;
+  const meals = mealInput;
+  const locale = mealLocale;
+  const toArm = await pruneMeals(meals, locale, tasks.known);
+  try {
+    await applyTaskReminders(toArm.length, tasks);
+  } finally {
+    // The meals still ring when the practice step fails. A reminder whose
+    // time passed while the steps ran is left out.
+    const now = Date.now();
+    const due = toArm.filter((p) => p.fireAt.getTime() > now);
+    if (due.length > 0) await scheduleMealReminders(due, locale);
+  }
 }
 
-/** Steps 1 of applyMealsThenTasks: what is left to arm (none while the
+/** Step 1 of applyMealsThenTasks: what is left to arm (none while the
  *  meals are unknown, or without permission to arm). */
-async function pruneMeals(): Promise<ArmedMealReminder[]> {
-  const input = mealInput;
+async function pruneMeals(
+  input: MealReminderInput,
+  locale: NotificationLocale,
+  tasksRefit: boolean,
+): Promise<ArmedMealReminder[]> {
   if (!input.known) return [];
   const now = new Date();
   // Today's meals already noted (or the whole practice closed today) leave
@@ -181,9 +200,9 @@ async function pruneMeals(): Promise<ArmedMealReminder[]> {
       return s.closedToday || (typeof d.slot === 'string' && s.notedToday.has(d.slot as never));
     }).catch(() => {});
   }
-  const plan = armMealReminders(input, mealLocale, now);
+  const plan = armMealReminders(input, locale, now);
   if (plan.length > 0 && !(await hasNotificationPermission())) return [];
-  return pruneMealReminders(plan, taskReminderInput.known);
+  return pruneMealReminders(plan, tasksRefit);
 }
 
 /** Tell the notification system what the meal reminders should be. */
@@ -219,7 +238,9 @@ export function setTaskReminders(
 ): Promise<void> {
   taskReminderInput = input;
   taskReminderLocale = locale;
-  return enqueue(applyTaskReminders);
+  // Wrapped: a bare `.then(applyTaskReminders)` would hand the previous
+  // run's value to it as `reserve`.
+  return enqueue(() => applyTaskReminders());
 }
 
 /** Tell the notification system what the on-screen notices should be. */
@@ -240,7 +261,9 @@ export function refreshAvisos(): Promise<void> {
 /** Re-plan from what is already known (the app came back to the front: the
  *  window moves forward even when no practice changed). */
 export function refreshTaskReminders(): Promise<void> {
-  return enqueue(applyTaskReminders);
+  // Wrapped: a bare `.then(applyTaskReminders)` would hand the previous
+  // run's value to it as `reserve`.
+  return enqueue(() => applyTaskReminders());
 }
 
 export function setupNotifications(

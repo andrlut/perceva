@@ -37,6 +37,7 @@ import { autoFillLiberado } from '@/lib/autofill/flags';
 import { setRule, useAutoFill } from '@/lib/autofill/store';
 import { todayKey } from '@/lib/connect/dates';
 import { mealsLiberado } from '@/lib/meals/flags';
+import { MACRO_MAX } from '@/lib/meals/rules';
 import { setMealConfig, useMeals } from '@/lib/meals/store';
 import { useT } from '@/lib/i18n';
 import { clockToSql, parseClock } from '@/lib/api/aboutMe';
@@ -433,7 +434,7 @@ export default function TaskFormScreen() {
       return;
     }
     if (practiceType === 'meals' && !mealConfig) {
-      Alert.alert(t('meals.form.invalidTitle'), t('meals.form.invalidBody'));
+      Alert.alert(t('meals.form.invalidTitle'), t('meals.form.invalidBody', { ...MACRO_MAX }));
       return;
     }
     try {
