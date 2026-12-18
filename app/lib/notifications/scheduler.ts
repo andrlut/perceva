@@ -2,6 +2,7 @@ import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 
 import { LETTER_RETURN_HOUR, LETTER_RETURNS } from '@/lib/letter';
+import type { MealSlotKey } from '@/lib/meals/rules';
 
 import {
   fitTaskReminders,
@@ -17,6 +18,20 @@ import {
   isAvisoData,
   type PlannedAviso,
 } from './aviso';
+import {
+  type ArmedMealReminder,
+  isMealReminderData,
+  isMealTestData,
+  MEAL_ACTION_TITLES,
+  MEAL_CATEGORY_ID,
+  MEAL_CHANNEL_ID,
+  MEAL_CHANNEL_NAME,
+  MEAL_REMINDER_ROUTE,
+  MEAL_TEST_ID,
+  MEAL_TEST_SECONDS,
+  mealReminderMessage,
+  type MealReminderData,
+} from './mealReminders';
 
 import {
   CHECKPOINT_HOUR,
@@ -33,6 +48,7 @@ import {
   pickRandom,
   TASK_REMINDER_BODY,
   TASK_REMINDER_ROUTE,
+  TASK_REMINDER_SAFETY_MARGIN,
   WEEKLY_SUMMARY_HOUR,
   WEEKLY_SUMMARY_MINUTE,
   WEEKLY_SUMMARY_ROUTE,
@@ -270,9 +286,15 @@ export async function cancelFixedNotifications(): Promise<void> {
   const scheduled = await Notifications.getAllScheduledNotificationsAsync();
   await Promise.all(
     scheduled
-      // The on-screen notices (aviso.ts) follow the same rule as practice
-      // reminders: they need the day's list, owned by syncAvisos alone.
-      .filter((n) => !isTaskReminder(n) && !isAvisoData(n.content.data))
+      // The on-screen notices (aviso.ts) and the meal reminders
+      // (mealReminders.ts) follow the same rule as practice reminders: they
+      // need the day's list, owned by syncAvisos / syncMealReminders alone.
+      .filter(
+        (n) =>
+          !isTaskReminder(n) &&
+          !isAvisoData(n.content.data) &&
+          !isMealReminderData(n.content.data),
+      )
       .map((n) => Notifications.cancelScheduledNotificationAsync(n.identifier)),
   );
 }
@@ -440,6 +462,156 @@ export async function scheduleAvisoTest(locale: NotificationLocale): Promise<voi
       type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
       seconds: AVISO_TEST_SECONDS,
       channelId: AVISO_CHANNEL_ID,
+    },
+  });
+}
+
+// ─── Comer bem: lembrete depois da refeição ──────────────────────────────
+
+/** Android: HIGH importance, so the reminder drops over the app in use with
+ *  its three buttons in reach. Idempotent. */
+async function ensureMealChannel(locale: NotificationLocale): Promise<void> {
+  if (Platform.OS !== 'android') return;
+  await Notifications.setNotificationChannelAsync(MEAL_CHANNEL_ID, {
+    name: MEAL_CHANNEL_NAME[locale],
+    importance: Notifications.AndroidImportance.HIGH,
+    vibrationPattern: [0, 200],
+    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
+    sound: 'default',
+  });
+}
+
+/** The three buttons (Bem · Mais ou menos · Mal). Each one opens the app,
+ *  which notes the meal (useNotificationsSetup → lib/meals/focus). Set on
+ *  every arm, so a language change re-labels them. */
+async function ensureMealCategory(locale: NotificationLocale): Promise<void> {
+  const titles = MEAL_ACTION_TITLES[locale];
+  await Notifications.setNotificationCategoryAsync(
+    MEAL_CATEGORY_ID,
+    (['good', 'ok', 'bad'] as const).map((rating) => ({
+      identifier: rating,
+      buttonTitle: titles[rating],
+      options: { opensAppToForeground: true },
+    })),
+  );
+}
+
+function mealContent(
+  id: string,
+  msg: { title: string; body: string },
+  extra: { taskId?: string; slot?: string; day?: string; at?: number; test?: boolean },
+) {
+  return {
+    title: msg.title,
+    body: msg.body,
+    categoryIdentifier: MEAL_CATEGORY_ID,
+    priority: Notifications.AndroidNotificationPriority.HIGH,
+    data: { id, route: MEAL_REMINDER_ROUTE, ...extra },
+  };
+}
+
+/**
+ * Make the pending meal reminders match `plan`, touching only what differs
+ * (same approach as syncTaskReminders). Only from the setup chain, and
+ * always followed by the practice reminders: the meals size their room
+ * WITHOUT the practice reminders still pending (those are re-fitted right
+ * after, around the meals), so a full set of practice reminders can't leave
+ * the meals with no room at all. Earliest first. The "Testar (10 s)" one is
+ * left alone.
+ */
+export async function syncMealReminders(
+  plan: readonly ArmedMealReminder[],
+  locale: NotificationLocale,
+): Promise<void> {
+  const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+  const mine = scheduled.filter(
+    (n) =>
+      isMealReminderData(n.content.data) &&
+      (n.content.data as { id?: string }).id !== MEAL_TEST_ID,
+  );
+  const others = scheduled.filter(
+    (n) => !isMealReminderData(n.content.data) && !isTaskReminderData(n.content.data),
+  ).length;
+  const room = Math.max(0, OS_PENDING_NOTIFICATION_LIMIT - others - TASK_REMINDER_SAFETY_MARGIN);
+  const wanted = new Map<string, ArmedMealReminder>();
+  for (const p of plan.slice(0, room)) {
+    wanted.set(reminderSignature(p.id, p.fireAt.getTime(), p.title, p.body), p);
+  }
+  const stale: string[] = [];
+  for (const n of mine) {
+    const data = n.content.data as { id: string; at?: unknown };
+    const sig = reminderSignature(
+      data.id,
+      Number(data.at),
+      n.content.title ?? '',
+      n.content.body ?? '',
+    );
+    if (wanted.delete(sig)) continue;
+    stale.push(n.identifier);
+  }
+  await Promise.all(
+    stale.map((identifier) => Notifications.cancelScheduledNotificationAsync(identifier)),
+  );
+  if (wanted.size === 0) return;
+  await ensureMealChannel(locale);
+  await ensureMealCategory(locale);
+  await Promise.all(
+    [...wanted.values()].map((p) =>
+      Notifications.scheduleNotificationAsync({
+        content: mealContent(p.id, p, {
+          taskId: p.taskId,
+          slot: p.slot,
+          day: p.dateKey,
+          at: p.fireAt.getTime(),
+        }),
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.DATE,
+          date: p.fireAt,
+          channelId: MEAL_CHANNEL_ID,
+        },
+      }),
+    ),
+  );
+}
+
+/**
+ * A meal noted in the app takes its reminder out of the tray too: a button
+ * pressed later on a stale one would answer a meal already answered.
+ */
+export async function dismissPresentedMealReminders(
+  answered: (data: MealReminderData) => boolean,
+): Promise<void> {
+  const presented = await Notifications.getPresentedNotificationsAsync();
+  await Promise.all(
+    presented
+      .filter((n) => {
+        const data = n.request.content.data;
+        return isMealReminderData(data) && !isMealTestData(data) && answered(data);
+      })
+      .map((n) => Notifications.dismissNotificationAsync(n.request.identifier)),
+  );
+}
+
+/**
+ * "Testar (10 s)": the reminder of one meal in a few seconds, buttons
+ * included, so the person sees it without waiting for the meal. It carries
+ * no practice: its buttons only confirm that they work.
+ */
+export async function scheduleMealTest(
+  locale: NotificationLocale,
+  test: { slot: MealSlotKey; name: string | null },
+): Promise<void> {
+  await ensureMealChannel(locale);
+  await ensureMealCategory(locale);
+  await cancelById(MEAL_TEST_ID);
+  await Notifications.scheduleNotificationAsync({
+    content: mealContent(MEAL_TEST_ID, mealReminderMessage(locale, test.slot, test.name), {
+      test: true,
+    }),
+    trigger: {
+      type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+      seconds: MEAL_TEST_SECONDS,
+      channelId: MEAL_CHANNEL_ID,
     },
   });
 }

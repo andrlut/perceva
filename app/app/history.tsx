@@ -29,6 +29,7 @@ import { CalendarListView } from '@/components/calendar/CalendarListView';
 import { CalendarSummary } from '@/components/calendar/CalendarSummary';
 import { CompleteTaskSheet } from '@/components/CompleteTaskSheet';
 import { useMeasureCards } from '@/components/practices/useMeasureCards';
+import { useMealCards } from '@/components/meals/useMealCards';
 import { FabStack, fabStackClearance, type FabSize } from '@/components/FabStack';
 import { RedeemPickerSheet } from '@/components/RedeemPickerSheet';
 import { ScreenBackground } from '@/components/ScreenBackground';
@@ -53,6 +54,7 @@ import {
   useUndoRedemption,
 } from '@/lib/api/rewards';
 import {
+  type CompleteTaskResult,
   useCompleteTask,
   useSkipTaskToday,
   useUndoCompletion,
@@ -452,16 +454,18 @@ export default function CalendarScreen() {
 
   // Prática medida: on those cards the button adds a step, and the server
   // completes the practice when the day's sum reaches the target.
+  const onAutoComplete = (done: CompleteTaskResult) =>
+    setFloats((prev) => [
+      ...prev,
+      { id: Date.now(), xp: done.xp_granted, coins: done.coins_granted },
+    ]);
   const measure = useMeasureCards({
     dateKey: dayKey,
     tasks: dayQuery.data && [...dayQuery.data.openTasks, ...dayQuery.data.laterTasks],
-    onAutoComplete: (done) => {
-      setFloats((prev) => [
-        ...prev,
-        { id: Date.now(), xp: done.xp_granted, coins: done.coins_granted },
-      ]);
-    },
+    onAutoComplete,
   });
+  // Comer bem (Perceva Dev): meal pills and the meal sheet, on the chosen day.
+  const meal = useMealCards({ dateKey: dayKey, onAutoComplete });
 
   const fireRetroCompletion = (
     task: TaskWithSubs,
@@ -976,6 +980,7 @@ export default function CalendarScreen() {
                 onRetroComplete={handleRetroComplete}
                 onSwipeComplete={setSheetTask}
                 cardMeasure={measure.cardMeasure}
+                cardMeal={meal.cardMeal}
                 onSkip={handleSkip}
                 onUnskip={handleUnskip}
                 onLongPress={setActionTask}
@@ -1065,6 +1070,7 @@ export default function CalendarScreen() {
       />
 
       {measure.sheet}
+      {meal.sheet}
 
       <CompleteTaskSheet
         visible={sheetTask !== null}
