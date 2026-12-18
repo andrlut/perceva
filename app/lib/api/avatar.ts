@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
+import { avatarOwnedKeys } from '@/lib/api/avatarOwned';
 import { useAuthUserId } from '@/lib/auth';
 import type { BonecoLook } from '@/lib/boneco/protocolo';
 import { instante } from '@/lib/boneco/sincroniza';
@@ -223,6 +224,8 @@ export function useSaveAvatar() {
       } else if (res.reason === 'premium_required' || res.reason === 'item_required') {
         // o aparelho volta pro look que a conta aceitou (lib/boneco/store.ts): a leitura nova é que leva
         void qc.invalidateQueries({ queryKey: avatarKeys.look(uid) });
+        // e a peça que saiu (a caixa daquele dia foi desfeita) deixa de aparecer como dela.
+        if (res.reason === 'item_required') void qc.invalidateQueries({ queryKey: avatarOwnedKeys.all });
       }
     },
   });

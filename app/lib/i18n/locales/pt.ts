@@ -1899,6 +1899,11 @@ const pt: Translations = {
       title: 'O boneco não abriu aqui',
       body: 'Este aparelho não conseguiu desenhar o 3D agora. Tente de novo mais tarde.',
     },
+    /** O servidor recusou uma peça ganha que saiu da conta (item_required). */
+    itemGone: {
+      title: 'Uma peça não é mais sua',
+      body: 'O dia em que a caixa deu essa peça foi desfeito, então o boneco não foi salvo com ela. Escolha outra e salve de novo.',
+    },
   },
 
   /** A screen's guide, the (i) sheet (components/guide). The AI door is the

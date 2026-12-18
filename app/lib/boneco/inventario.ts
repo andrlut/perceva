@@ -14,13 +14,19 @@ import { presencaLiberada } from '@/lib/presence/flags';
  *
  * O inventário vem de `useAvatarOwned` (lib/api/avatarOwned.ts) e a caixa de `presencaLiberada`
  * (lib/presence/flags.ts), que chegam com a presença.
+ *
+ * `pronto`: o editor só abre com o inventário lido (components/boneco/BonecoWeb). A página monta as
+ * opções UMA vez, ao abrir: uma peça ganha que ela não desenhou (de evento ou de parceria, ou qualquer
+ * fantasia sem a caixa) não aparece depois pela mensagem 'itens', que só destrava o que já está na tela.
+ * `isLoading` (e não `isPending`) porque a consulta desligada (boneco fora desta build) fica 'pending'
+ * pra sempre; com erro de leitura, o editor abre sem as ganhas (o servidor é quem confere).
  */
 
 /** a chave de uma linha do inventário, no formato que a página entende */
 export const chaveDoItem = (r: { part: string; field: string; value: string }) => `${r.part}.${r.field}:${r.value}`;
 
-export function useInventarioDoBoneco(): { itens: string[]; caixa: boolean } {
+export function useInventarioDoBoneco(): { itens: string[]; caixa: boolean; pronto: boolean } {
   const owned = useAvatarOwned();
   const itens = useMemo(() => (owned.data ?? []).map(chaveDoItem), [owned.data]);
-  return { itens, caixa: presencaLiberada() };
+  return { itens, caixa: presencaLiberada(), pronto: !owned.isLoading };
 }

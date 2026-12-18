@@ -3,6 +3,7 @@ import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-rou
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   BackHandler,
   Pressable,
   StyleSheet,
@@ -33,7 +34,9 @@ import { tokens } from '@/theme';
  *                 server too (the photo and the robotic arm/leg and
  *                 prosthesis pieces never leave the device). An
  *                 'item_required' (an earned piece outside the account's
- *                 inventory) just brings back the account's look. A
+ *                 inventory: the day its box gave it was undone) brings
+ *                 back the account's look, if it has one, and an alert
+ *                 says why, so the edit is never lost in silence. A
  *                 'premium_required' from the server opens the paywall, the
  *                 same place as the lock, but only AFTER the editor is gone:
  *                 the page answers 'fecha' ~650 ms after 'grava' (once per
@@ -193,20 +196,20 @@ function BonecoEditor({
       const kept = await useBonecoStore.getState().salva(msg, naConta ? gravador : null);
       if (!kept) return;
       track('avatar_saved', { premium_pieces: msg.premium.length, first: kept.first });
-      // Só a recusa do Premium pede algo da pessoa (as outras ficam no
-      // store, sem aviso), e só a do Salvar mais recente: dois Salvar
-      // seguidos não abrem dois paywalls.
+      // Só a recusa do Premium e a da peça ganha pedem algo da pessoa (as
+      // outras ficam no store, sem aviso), e só a do Salvar mais recente:
+      // dois Salvar seguidos não abrem dois paywalls nem dois avisos.
       const res = await kept.envio;
-      if (
-        res &&
-        !res.ok &&
-        res.reason === 'premium_required' &&
-        useBonecoStore.getState().guardado?.em === msg.em
-      ) {
+      if (!res || res.ok || useBonecoStore.getState().guardado?.em !== msg.em) return;
+      if (res.reason === 'premium_required') {
         askPaywall(savedAt);
+      } else if (res.reason === 'item_required') {
+        // sem isto, um look da conta que volta (ou um que fica recusado no aparelho,
+        // quando a conta não tem nenhum) apagaria a edição sem dizer por quê
+        Alert.alert(t('boneco.itemGone.title'), t('boneco.itemGone.body'));
       }
     },
-    [naConta, gravador, askPaywall],
+    [naConta, gravador, askPaywall, t],
   );
 
   const onPaywall = useCallback(() => {

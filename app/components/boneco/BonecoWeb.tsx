@@ -133,26 +133,32 @@ type Props = {
  * BonecoAbre, which is fixed once the page boots), then mounts the page.
  * The editor also waits for the account's copy to be checked against the
  * device's (lib/boneco/store.ts, esperaContaSempre): its Salvar goes
- * straight to the account, so it must start from the newest look.
+ * straight to the account, so it must start from the newest look. And it
+ * waits for the account's earned pieces (lib/boneco/inventario.ts): the page
+ * draws its options once, so a piece that arrives later could not show up.
  */
 export const BonecoWeb = forwardRef<BonecoWebHandle, Props>(function BonecoWeb(props, ref) {
   const uid = useAuthUserId();
-  const { ready, guardado } = useBoneco({ esperaContaSempre: props.modo === 'editor' });
-  if (!ready || !uid) {
+  const editor = props.modo === 'editor';
+  const { ready, guardado } = useBoneco({ esperaContaSempre: editor });
+  const { itens, caixa, pronto } = useInventarioDoBoneco();
+  if (!ready || !uid || (editor && !pronto)) {
     return <View style={[styles.box, props.style]}>{props.loading}</View>;
   }
-  return <BonecoPagina {...props} ref={ref} uid={uid} look={guardado?.look ?? null} />;
+  return <BonecoPagina {...props} ref={ref} uid={uid} look={guardado?.look ?? null} itens={itens} caixa={caixa} />;
 });
 
 /** The page itself, mounted with everything BonecoAbre needs already known. */
-const BonecoPagina = forwardRef<BonecoWebHandle, Props & { uid: string; look: BonecoLook | null }>(
+const BonecoPagina = forwardRef<
+  BonecoWebHandle,
+  Props & { uid: string; look: BonecoLook | null; itens: string[]; caixa: boolean }
+>(
   function BonecoPagina(
-    { modo, style, loading, fallback, uid, look, ...callbacks },
+    { modo, style, loading, fallback, uid, look, itens, caixa, ...callbacks },
     ref,
   ) {
     const { locale } = useT();
     const premium = useIsPremium();
-    const { itens, caixa } = useInventarioDoBoneco();
 
     // The package and the ~1.7 MB page (pure ASCII, so Hermes keeps it at 1 byte per char) are required here, on first mount, and
     // never at app boot (lib/boneco/webview.ts explains the guard).
@@ -250,8 +256,10 @@ const BonecoPagina = forwardRef<BonecoWebHandle, Props & { uid: string; look: Bo
       return () => clearTimeout(id);
     }, [failure, pronto, running]);
 
-    // A piece earned while the page is up (the inventory loaded late, or the
-    // box gave one) travels as a message; what the page already has never goes.
+    // A newer inventory while the page is up (re-read after 60 s, or after a
+    // refusal) travels as a message; what the page already has never goes. The
+    // page only unlocks options it drew when it opened (a locked box piece):
+    // one it never drew shows up the next time the editor opens.
     const sentItens = useRef(abre.itens);
     useEffect(() => {
       if (!pronto || failure || sentItens.current === itens) return;
