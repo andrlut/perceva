@@ -223,6 +223,10 @@ export function useSaveAvatar() {
       } else if (res.reason === 'premium_required' || res.reason === 'item_required') {
         // o aparelho volta pro look que a conta aceitou (lib/boneco/store.ts): a leitura nova é que leva
         void qc.invalidateQueries({ queryKey: avatarKeys.look(uid) });
+        // e a peça que saiu (a caixa daquele dia foi desfeita) deixa de aparecer como dela. A chave é a
+        // `avatarOwnedKeys.all` do inventário (lib/api/avatarOwned.ts, que chega com a presença); antes da
+        // junção nada a usa e isto não faz nada.
+        if (res.reason === 'item_required') void qc.invalidateQueries({ queryKey: ['avatar-owned'] });
       }
     },
   });

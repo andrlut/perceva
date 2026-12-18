@@ -14,7 +14,13 @@
  *
  *   const owned = useAvatarOwned();
  *   const itens = useMemo(() => (owned.data ?? []).map(chaveDoItem), [owned.data]);
- *   return { itens, caixa: presencaLiberada() };
+ *   return { itens, caixa: presencaLiberada(), pronto: !owned.isLoading };
+ *
+ * `pronto`: o editor só abre com o inventário lido (components/boneco/BonecoWeb). A página monta as
+ * opções UMA vez, ao abrir: uma peça ganha que ela não desenhou (de evento ou de parceria, ou qualquer
+ * fantasia sem a caixa) não aparece depois pela mensagem 'itens', que só destrava o que já está na tela.
+ * `isLoading` (e não `isPending`) porque a consulta desligada (boneco fora desta build) fica 'pending'
+ * pra sempre; com erro de leitura, o editor abre sem as ganhas (o servidor é quem confere).
  *
  * Até lá: nada ganho e sem caixa, então a página não mostra nenhuma peça ganha (nem a Fantasia).
  */
@@ -24,6 +30,6 @@ export const chaveDoItem = (r: { part: string; field: string; value: string }) =
 
 const NENHUM: string[] = [];
 
-export function useInventarioDoBoneco(): { itens: string[]; caixa: boolean } {
-  return { itens: NENHUM, caixa: false };
+export function useInventarioDoBoneco(): { itens: string[]; caixa: boolean; pronto: boolean } {
+  return { itens: NENHUM, caixa: false, pronto: true };
 }

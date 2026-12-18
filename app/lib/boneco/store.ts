@@ -47,9 +47,11 @@ import {
  *    batem com as da conta). O look recusado fica guardado na memória: se a assinatura chegar nesta sessão
  *    (comprou no paywall que o Salvar abriu), ele volta e sobe na hora (retomaPremium). Quem salvou no
  *    editor recebe a resposta (o editor abre o /premium).
- *  - 'item_required' (v4) = uma peça ganha fora do inventário da conta: como o premium_required, o look
- *    fica 'recusado' e sem `base` e o aparelho volta pro look da conta, mas nada espera na memória (não há
- *    assinatura que destrave: a peça vem da caixa, de um evento ou de uma parceria).
+ *  - 'item_required' (v4) = uma peça ganha fora do inventário da conta (o dia da caixa que a deu foi
+ *    desfeito): como o premium_required, o look fica 'recusado' e sem `base` e o aparelho volta pro look da
+ *    conta, mas nada espera na memória (não há assinatura que destrave). Quem salvou no editor recebe um
+ *    aviso (app/boneco.tsx). Se a conta não tem look nenhum, o do aparelho fica 'recusado' até um Salvar
+ *    sem a peça; o inventário é relido (lib/api/avatar.ts), então a peça aparece trancada da próxima vez.
  *  - A conta tem um look mais novo (outro aparelho), ou o aparelho não tem nenhum (celular novo,
  *    reinstalou): o aparelho passa a usar o da conta, SEM foto (a página no modo 'vivo' não devolve foto;
  *    o Perfil completo desenha o boneco ao vivo, e o topo e a barra mostram o Emblema até o próximo

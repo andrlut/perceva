@@ -1823,6 +1823,11 @@ const en = {
       title: "Your character didn't open here",
       body: "This device couldn't draw the 3D right now. Try again later.",
     },
+    /** The server refused an earned piece that left the account (item_required). */
+    itemGone: {
+      title: 'A piece is no longer yours',
+      body: 'The day whose box gave you this piece was undone, so your character was not saved with it. Pick another one and save again.',
+    },
   },
 
   /** A screen's guide, the (i) sheet (components/guide). The AI door is the
