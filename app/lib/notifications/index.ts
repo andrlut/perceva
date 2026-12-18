@@ -17,10 +17,18 @@ import {
   scheduleNightlyCheckin,
   scheduleWeeklySummary,
   syncAvisos,
+  pruneMealReminders,
+  scheduleMealReminders,
+  dismissPresentedMealReminders,
   syncTaskReminders,
 } from './scheduler';
 import type { NotificationLocale } from './constants';
 import { avisoLiberado, planAvisos, type AvisoInput } from './aviso';
+import {
+  type ArmedMealReminder,
+  armMealReminders,
+  type MealReminderInput,
+} from './mealReminders';
 import { planTaskReminders, type TaskReminderSource } from './taskReminders';
 
 export {
@@ -41,7 +49,8 @@ export {
 } from './scheduler';
 export { NOTIFICATION_IDS, type NotificationLocale } from './constants';
 export { canHaveReminder } from './taskReminders';
-export { scheduleAvisoTest } from './scheduler';
+export { scheduleAvisoTest, scheduleMealTest } from './scheduler';
+export type { MealReminderInput } from './mealReminders';
 
 /** Per-type notification toggles + times from Settings (the master switch is
  *  handled separately). Each maps to a real scheduled notification. */
@@ -106,9 +115,13 @@ let taskReminderInput: TaskReminderInput = { known: false };
 let taskReminderLocale: NotificationLocale = 'pt-BR';
 
 /** Runs INSIDE the chain only. Plans from the clock at run time, so the
- *  7-day window moves forward on every run. */
-async function applyTaskReminders(): Promise<void> {
-  const input = taskReminderInput;
+ *  7-day window moves forward on every run. `input` is passed when a run
+ *  already read it (applyMealsThenTasks), so both of its steps see one
+ *  value. */
+async function applyTaskReminders(
+  reserve = 0,
+  input: TaskReminderInput = taskReminderInput,
+): Promise<void> {
   if (!input.known) return;
   // Clearing needs no permission; arming without it is pointless.
   if (input.sources.length > 0 && !(await hasNotificationPermission())) return;
@@ -118,6 +131,7 @@ async function applyTaskReminders(): Promise<void> {
   await syncTaskReminders(
     planTaskReminders(input.sources, openToday, now),
     taskReminderLocale,
+    reserve,
   );
 }
 
@@ -135,6 +149,75 @@ async function applyAvisos(): Promise<void> {
   const plan = planAvisos(input, new Date());
   if (plan.length > 0 && !(await hasNotificationPermission())) return;
   await syncAvisos(plan, avisoLocale);
+}
+
+// ─── Comer bem (mealReminders.ts) — same "unknown touches nothing" rule ──
+
+let mealInput: MealReminderInput = { known: false };
+let mealLocale: NotificationLocale = 'pt-BR';
+
+/**
+ * Runs INSIDE the chain only, after the notices. The meals take their room
+ * before the practice reminders, in three steps so the pending total never
+ * passes the OS limit (iOS would drop the farthest, the letter's returns):
+ * cancel the stale meal reminders, re-fit the practice reminders leaving
+ * room for the new meal ones, then arm those.
+ */
+async function applyMealsThenTasks(): Promise<void> {
+  // One reading of each input for the whole run: a setter that lands
+  // between the steps waits for the next run, it can't split this one.
+  const tasks = taskReminderInput;
+  const meals = mealInput;
+  const locale = mealLocale;
+  const toArm = await pruneMeals(meals, locale, tasks.known);
+  try {
+    await applyTaskReminders(toArm.length, tasks);
+  } finally {
+    // The meals still ring when the practice step fails. A reminder whose
+    // time passed while the steps ran is left out.
+    const now = Date.now();
+    const due = toArm.filter((p) => p.fireAt.getTime() > now);
+    if (due.length > 0) await scheduleMealReminders(due, locale);
+  }
+}
+
+/** Step 1 of applyMealsThenTasks: what is left to arm (none while the
+ *  meals are unknown, or without permission to arm). */
+async function pruneMeals(
+  input: MealReminderInput,
+  locale: NotificationLocale,
+  tasksRefit: boolean,
+): Promise<ArmedMealReminder[]> {
+  if (!input.known) return [];
+  const now = new Date();
+  // Today's meals already noted (or the whole practice closed today) leave
+  // the tray as well. Dismissing needs no permission.
+  if (input.dayKey === dateKeyFromLocal(now)) {
+    const byTask = new Map(input.sources.map((s) => [s.taskId, s]));
+    await dismissPresentedMealReminders((d) => {
+      const s = d.taskId ? byTask.get(d.taskId) : undefined;
+      if (!s || d.day !== input.dayKey) return false;
+      return s.closedToday || (typeof d.slot === 'string' && s.notedToday.has(d.slot as never));
+    }).catch(() => {});
+  }
+  const plan = armMealReminders(input, locale, now);
+  if (plan.length > 0 && !(await hasNotificationPermission())) return [];
+  return pruneMealReminders(plan, tasksRefit);
+}
+
+/** Tell the notification system what the meal reminders should be. */
+export function setMealReminders(
+  input: MealReminderInput,
+  locale: NotificationLocale,
+): Promise<void> {
+  mealInput = input;
+  mealLocale = locale;
+  return enqueue(applyMealsThenTasks);
+}
+
+/** Re-plan the meal reminders (back to the front: the window moves). */
+export function refreshMealReminders(): Promise<void> {
+  return enqueue(applyMealsThenTasks);
 }
 
 function enqueue(step: () => Promise<void>): Promise<void> {
@@ -155,7 +238,9 @@ export function setTaskReminders(
 ): Promise<void> {
   taskReminderInput = input;
   taskReminderLocale = locale;
-  return enqueue(applyTaskReminders);
+  // Wrapped: a bare `.then(applyTaskReminders)` would hand the previous
+  // run's value to it as `reserve`.
+  return enqueue(() => applyTaskReminders());
 }
 
 /** Tell the notification system what the on-screen notices should be. */
@@ -176,7 +261,9 @@ export function refreshAvisos(): Promise<void> {
 /** Re-plan from what is already known (the app came back to the front: the
  *  window moves forward even when no practice changed). */
 export function refreshTaskReminders(): Promise<void> {
-  return enqueue(applyTaskReminders);
+  // Wrapped: a bare `.then(applyTaskReminders)` would hand the previous
+  // run's value to it as `reserve`.
+  return enqueue(() => applyTaskReminders());
 }
 
 export function setupNotifications(
@@ -212,7 +299,7 @@ export function setupNotifications(
     // on-screen notices) are now counted in the room the practice reminders
     // have.
     await applyAvisos();
-    await applyTaskReminders();
+    await applyMealsThenTasks();
   });
 }
 

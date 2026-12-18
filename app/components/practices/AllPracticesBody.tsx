@@ -16,6 +16,7 @@ import {
 } from '@/components/CompletedBucket';
 import { CompleteTaskSheet } from '@/components/CompleteTaskSheet';
 import { useMeasureCards } from '@/components/practices/useMeasureCards';
+import { useMealCards } from '@/components/meals/useMealCards';
 import { ScreenTip } from '@/components/guide/ScreenTip';
 import { TaskCard } from '@/components/TaskCard';
 import { XPCoinFloat } from '@/components/XPCoinFloat';
@@ -25,6 +26,7 @@ import {
   useDayDetail,
 } from '@/lib/api/history';
 import {
+  type CompleteTaskResult,
   useActiveTasks,
   useCompleteTask,
   useUndoCompletion,
@@ -260,16 +262,14 @@ export function AllPracticesBody({ selectedDate }: { selectedDate: Date }) {
 
   // Prática medida: on those cards the button adds a step, and the server
   // completes the practice when the day's sum reaches the target.
-  const measure = useMeasureCards({
-    dateKey: selectedKey,
-    tasks: tasks.data,
-    onAutoComplete: (done) => {
-      setFloats((prev) => [
-        ...prev,
-        { id: Date.now(), xp: done.xp_granted, coins: done.coins_granted },
-      ]);
-    },
-  });
+  const onAutoComplete = (done: CompleteTaskResult) =>
+    setFloats((prev) => [
+      ...prev,
+      { id: Date.now(), xp: done.xp_granted, coins: done.coins_granted },
+    ]);
+  const measure = useMeasureCards({ dateKey: selectedKey, tasks: tasks.data, onAutoComplete });
+  // Comer bem (Perceva Dev): meal pills and the meal sheet.
+  const meal = useMealCards({ dateKey: selectedKey, onAutoComplete });
 
   const renderCard = (task: TaskWithSubs) => (
     <TaskCard
@@ -280,6 +280,7 @@ export function AllPracticesBody({ selectedDate }: { selectedDate: Date }) {
       onSwipeComplete={() => setSheetTask(task)}
       onEdit={() => router.push({ pathname: '/task-form', params: { id: task.id } })}
       measure={measure.cardMeasure(task)}
+      meal={meal.cardMeal(task)}
     />
   );
 
@@ -346,6 +347,7 @@ export function AllPracticesBody({ selectedDate }: { selectedDate: Date }) {
       ))}
 
       {measure.sheet}
+      {meal.sheet}
 
       <CompleteTaskSheet
         visible={sheetTask !== null}
