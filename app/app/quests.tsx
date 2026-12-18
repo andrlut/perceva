@@ -464,8 +464,11 @@ export default function QuestBoardScreen() {
           </View>
         ) : (
           <>
-            {/* presence:DedicationCard — o cartão Dedicação (chat `presenca`)
-                entra aqui: topo da tela, acima de "Em andamento". */}
+            {/* presence:DedicationCard — o cartão Dedicação (chat `presenca`, PR #639)
+                entra aqui, no topo, acima de "Em andamento". Na integração, troque
+                este comentário por `<DedicationCard compact />` e importe
+                `{ DedicationCard }` de '@/components/presence/DedicationCard'.
+                Ele mesmo devolve null fora do Perceva Dev ou sem acesso. */}
 
             {/* ── Active section ────────────────────────────────────── */}
             {activeSorted.length > 0 ? (
