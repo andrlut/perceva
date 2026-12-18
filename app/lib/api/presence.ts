@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 
+import { avatarOwnedKeys } from '@/lib/api/avatarOwned';
 import { useAuthUserId } from '@/lib/auth';
 import { presencaLiberada } from '@/lib/presence/flags';
 import { supabase } from '@/lib/supabase';
@@ -234,6 +235,8 @@ export function useOpenBox() {
     },
     onSuccess: (r) => {
       qc.setQueryData(presenceKeys.status(uid), r.status);
+      // Peça nova: o editor do boneco relê o inventário.
+      if (r.prize.kind === 'item') qc.invalidateQueries({ queryKey: avatarOwnedKeys.all });
     },
     onError: () => {
       qc.invalidateQueries({ queryKey: presenceKeys.all });
