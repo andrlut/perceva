@@ -4,6 +4,7 @@ import type { MoodLog, MoodTag } from '@/lib/db/types';
 import { supabase } from '@/lib/supabase';
 
 import { dateKeyFromLocal } from './history';
+import { presenceKeys } from './presence';
 
 export const moodKeys = {
   all: ['mood'] as const,
@@ -197,6 +198,8 @@ export function useLogMood() {
       qc.setQueryData(moodKeys.day(data.logged_for), data);
       qc.setQueryData(moodKeys.today(data.logged_for), data);
       qc.invalidateQueries({ queryKey: moodKeys.all });
+      // O humor do dia paga a presença por gatilho no banco.
+      qc.invalidateQueries({ queryKey: presenceKeys.all });
     },
   });
 }

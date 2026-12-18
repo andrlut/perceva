@@ -132,7 +132,22 @@ export type AppEventName =
   /** A Premium piece was tapped without the subscription (the paywall opens). */
   | 'avatar_piece_locked_tapped'
   /** The 3D page could not run here (`reason`), once per account and reason. */
-  | 'avatar_live_unavailable';
+  | 'avatar_live_unavailable'
+  /*
+   * Presença (the Chama, folgas, caixa do dia, Dedicação). Only counts and
+   * kinds: never what was logged.
+   */
+  /** The Chama screen opened (`flame` = the current count). */
+  | 'presence_screen_opened'
+  /** The daily box was opened (`prize` = coins | folga | item, `amount`). */
+  | 'presence_box_opened'
+  /** A folga was bought with presence. */
+  | 'presence_folga_bought'
+  /** A Dedicação started (`stake`). */
+  | 'presence_dedication_started'
+  /** A Chama milestone was celebrated (`milestone`), and shared as an image. */
+  | 'presence_milestone_shown'
+  | 'presence_milestone_shared';
 
 export type AppEventProps = Record<string, string | number | boolean | null>;
 

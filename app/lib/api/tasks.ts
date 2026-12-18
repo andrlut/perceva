@@ -20,6 +20,7 @@ import { asCoinMultiplier, rewardForTaskSubs } from '@/lib/xp';
 
 import { characterKeys, type CharacterWithProfile } from './character';
 import { historyKeys } from './history';
+import { presenceKeys } from './presence';
 import { questKeys } from './quests';
 
 export const taskKeys = {
@@ -467,6 +468,8 @@ export function invalidateCompletionSurfaces(queryClient: QueryClient) {
   // any accumulate_sub_stars quest the sub touches.
   queryClient.invalidateQueries({ queryKey: questKeys.all });
   queryClient.invalidateQueries({ queryKey: PARTNER_STATUS_KEY });
+  // A conclusão acende o dia (e paga o registro) por gatilho no banco.
+  queryClient.invalidateQueries({ queryKey: presenceKeys.all });
 }
 
 /**
@@ -1139,6 +1142,7 @@ export function useUndoCompletion() {
       queryClient.invalidateQueries({ queryKey: historyKeys.all });
       queryClient.invalidateQueries({ queryKey: questKeys.active() });
       queryClient.invalidateQueries({ queryKey: PARTNER_STATUS_KEY });
+      queryClient.invalidateQueries({ queryKey: presenceKeys.all });
     },
   });
 }
