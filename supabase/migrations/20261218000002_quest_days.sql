@@ -18,8 +18,9 @@
 --      passa disso; um dia que ainda não chegou não conta).
 --   5. quest_days(ids): a janela e os dias feitos de cada missão por dias
 --      (security invoker: a RLS das tabelas é a fronteira).
---   6. complete_quest: confere os dias da missão por dias antes de pagar, e
---      trava a linha da missão (duas chamadas juntas não pagam duas vezes).
+--   6. complete_quest: confere os dias da missão por dias antes de pagar (e
+--      que o tempo de N dias passou), e trava a linha da missão (duas
+--      chamadas juntas não pagam duas vezes).
 --   7. mcp_get_quests: o conector conta os dias desse tipo, não o chama de
 --      meta e devolve a janela (first_day, last_day e os dias feitos); o
 --      prazo de uma missão por dias é o último dia da janela.
@@ -310,6 +311,14 @@ begin
     select count(*) into v_done
     from public.quest_requirement_days(v_req.id);
     if v_done < coalesce(v_req.target_count, 1) then
+      raise exception 'quest_not_met' using hint = 'quest_not_met';
+    end if;
+    -- E o tempo precisa ter passado: o N-ésimo dia de verdade nunca chega
+    -- antes de N-2 dias depois do começo (começar às 23h59 do 1º dia e
+    -- fechar à 0h do N-ésimo). Sem isso, o dia de ontem, o de hoje e o de
+    -- amanhã aceitos pelas bordas de fuso fechariam uma missão curta na hora.
+    if now() < v_quest.started_at
+              + make_interval(days => greatest(coalesce(v_req.target_count, 1) - 2, 0)) then
       raise exception 'quest_not_met' using hint = 'quest_not_met';
     end if;
   end loop;

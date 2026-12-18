@@ -35,6 +35,7 @@ import {
 } from '@/lib/api/quests';
 import { useActiveTasks } from '@/lib/api/tasks';
 import { useAutoFill } from '@/lib/autofill/store';
+import { useOpenConectividades } from '@/lib/connect/useOpenConectividades';
 import { useTodayKey } from '@/lib/connect/hooks';
 import { useT } from '@/lib/i18n';
 import { useRequireModule } from '@/lib/modules';
@@ -72,6 +73,7 @@ export default function QuestBoardScreen() {
   const tasks = useActiveTasks();
   const autoFill = useAutoFill();
   const begin = useBeginDayQuest();
+  const openConectividades = useOpenConectividades();
   const today = useTodayKey();
   const startTemplate = useStartQuestFromTemplate();
   const completeQuest = useCompleteQuest();
@@ -426,7 +428,7 @@ export default function QuestBoardScreen() {
    *  (the same text and switch as the practice form). */
   const handleAutoBlocked = async () => {
     if (begin.auto === 'connect') {
-      router.push('/conectividades');
+      await openConectividades();
       return;
     }
     const ok = await confirmAction(

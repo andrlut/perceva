@@ -41,7 +41,8 @@ export type DayAutoState = 'ready' | 'off' | 'connect' | 'consent';
  *   - `bindAuto(template, taskId)`: turn an existing practice into the ⚡ one
  *     (only the local binding: nothing leaves the phone), then start.
  *   - `ownPractice(template)`: the practice the mission names, if the person
- *     has it — by catalog template, else by the title the mission gives it.
+ *     has it — by its kind (Refeições), else by catalog template, else by
+ *     the title the mission gives it.
  *   - `formKind(template)`: a practice kind that is made in the practice
  *     form (Refeições: meals and reminders are set up there), so the board
  *     opens the form instead of `create`, and starts on the way back.
@@ -104,14 +105,18 @@ export function useBeginDayQuest() {
     (template: QuestTemplate): { taskId: string; title: string; bound: boolean } | null => {
       const spec = daySpec(template);
       if (!spec) return null;
+      const list = tasks.data ?? [];
+      const kind = spec.practice;
+      // A practice kind (Refeições) is recognized by the kind only: a plain
+      // practice that happens to be called "Refeições" is not it.
       const titles = [spec.practice_pt, spec.practice_en]
         .filter((x): x is string => !!x)
         .map(norm);
-      const list = tasks.data ?? [];
-      const found =
-        (spec.task_template_id
-          ? list.find((t) => t.template_id === spec.task_template_id)
-          : undefined) ?? list.find((t) => titles.includes(norm(t.title)));
+      const found = kind
+        ? list.find((t) => kinds.isOfKind(t.id, kind))
+        : ((spec.task_template_id
+            ? list.find((t) => t.template_id === spec.task_template_id)
+            : undefined) ?? list.find((t) => titles.includes(norm(t.title))));
       if (!found) return null;
       return {
         taskId: found.id,
@@ -119,7 +124,7 @@ export function useBeginDayQuest() {
         bound: spec.auto != null && autoFill.state.rules[found.id]?.metric === spec.auto,
       };
     },
-    [tasks.data, autoFill.state.rules],
+    [tasks.data, autoFill.state.rules, kinds],
   );
 
   const formKind = useCallback(
