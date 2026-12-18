@@ -1742,7 +1742,7 @@ const pt: Translations = {
         boneco: {
           title: 'Seu boneco',
           body: 'Monte um boneco 3D no perfil completo. O rosto dele fica no lugar do emblema, no topo e no ícone da barra.',
-          ai: 'O boneco se monta e se edita no perfil completo (toque na foto ou no nome): "Monte o seu boneco" enquanto não existe, "Editar boneco" depois. Salvar guarda o rosto dele como a foto do topo do Perfil e do ícone da barra, e o perfil completo mostra ele ao vivo; um toque nele abre o editor. 18 peças são grátis; as outras têm cadeado dourado e fazem parte do Premium. Se a assinatura acabar, o boneco fica com o que está vestindo, mas só troca por peças grátis. Sem boneco, o emblema continua. O boneco fica salvo na sua conta e aparece em outro celular. A foto e as escolhas de braço e perna ficam só neste aparelho.',
+          ai: 'O boneco se monta e se edita no perfil completo (toque na foto ou no nome): "Monte o seu boneco" enquanto não existe, "Editar boneco" depois. Salvar guarda o rosto dele como a foto do topo do Perfil e do ícone da barra, e o perfil completo mostra ele ao vivo; um toque nele abre o editor. 18 peças são grátis; as outras têm cadeado dourado e fazem parte do Premium. Cabelo, pele e rosto (olhos, sobrancelhas, cílios e marcas) são todos grátis. Fantasias e peças de evento ou de parceria não se compram: aparecem quando são suas, e a fantasia veste por cima do boneco sem esconder o rosto. Se a assinatura acabar, o boneco fica com o que está vestindo, mas só troca por peças grátis. Sem boneco, o emblema continua. O boneco fica salvo na sua conta e aparece em outro celular. A foto e as escolhas de braço e perna ficam só neste aparelho.',
         },
         legend: {
           title: 'Legenda',

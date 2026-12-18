@@ -15,7 +15,8 @@
 //       1. o ÚLTIMO bloco é, linha por linha, o que sai do catalogo.ts agora;
 //       2. refazendo TODOS os blocos na ordem das migrations, com a mesma regra do SQL (grava o que o bloco
 //          tem, aposenta o que falta), o catálogo que vale no banco é exatamente o do catalogo.ts: nenhum
-//          campo ou opção a mais, nenhum a menos, o mesmo Premium, a mesma versão de nascimento;
+//          campo ou opção a mais, nenhum a menos, o mesmo Premium, a mesma peça que só se ganha (earn_only,
+//          desde a v4: `ganho` no catalogo.ts), a mesma versão de nascimento;
 //       3. as versões dos blocos só sobem;
 //       4. nenhuma migration escreve em avatar_catalog_* fora de um bloco (insert, update, delete, merge,
 //          truncate, copy, drop table);
@@ -103,7 +104,7 @@ for (const campo of MEMBROS_DO_CORPO) {
   const lista = CAMPOS.corpo[campo];
   if (!Array.isArray(lista)) falha(`MEMBROS_DO_CORPO cita corpo.${campo}, que não está em CAMPOS.corpo`);
   const neutro = seguro.corpo[campo];
-  if (!lista.some((o) => o.id === neutro && o.premium !== true)) falha(`o valor neutro de corpo.${campo} (${neutro}) não é uma opção grátis dele`);
+  if (!lista.some((o) => o.id === neutro && o.premium !== true && !o.ganho)) falha(`o valor neutro de corpo.${campo} (${neutro}) não é uma opção grátis dele`);
   soNoAparelho.set(`corpo.${campo}`, neutro);
 }
 
@@ -119,10 +120,11 @@ for (const parte of PARTES) {
       if (typeof o?.id !== 'string' || !ID.test(o.id)) falha(`id estranho em ${parte}.${campo}: ${JSON.stringify(o?.id)}`);
       if (vistos.has(o.id)) falha(`id repetido em ${parte}.${campo}: ${o.id}`);
       vistos.add(o.id);
-      opcoes.push({ parte, campo, id: o.id, premium: o.premium === true });
+      if (o.premium === true && o.ganho) falha(`${parte}.${campo}:${o.id} é Premium E ganha (uma Premium ganha mora no inventário, não no catálogo)`);
+      opcoes.push({ parte, campo, id: o.id, premium: o.premium === true, ganho: !!o.ganho });
     }
-    // tirar uma peça Premium é livre: todo campo precisa de pelo menos uma opção grátis
-    if (!lista.some((o) => o.premium !== true)) falha(`${parte}.${campo} não tem opção grátis`);
+    // tirar uma peça Premium (ou ganha) é livre: todo campo precisa de pelo menos uma opção grátis
+    if (!lista.some((o) => o.premium !== true && !o.ganho)) falha(`${parte}.${campo} não tem opção grátis`);
   }
   if (!campos.some((c) => c.parte === parte && c.desde === 1)) falha(`${parte} não tem campo da versão 1`);
 }
@@ -130,10 +132,11 @@ for (const parte of PARTES) {
 // ---- o bloco SQL
 const q = (s) => `'${String(s).replace(/'/g, "''")}'`;
 const nPremium = opcoes.filter((o) => o.premium).length;
+const nGanhas = opcoes.filter((o) => o.ganho).length;
 const bloco = [
   `${INICIO} v${VERSAO}`,
   `-- Gerado por supabase/tests/avatar_catalog_check.mjs --emit a partir do catalogo.ts do editor. Não editar à mão:`,
-  `-- a conferência compara linha por linha. ${campos.length} campos (${soNoAparelho.size} só no aparelho), ${opcoes.length} opções (${nPremium} Premium).`,
+  `-- a conferência compara linha por linha. ${campos.length} campos (${soNoAparelho.size} só no aparelho), ${opcoes.length} opções (${nPremium} Premium, ${nGanhas} só ganhas).`,
   `-- É o retrato inteiro da v${VERSAO}: grava o que está aqui e aposenta (retired_in = ${VERSAO}) o que não está.`,
   `insert into public.avatar_catalog_version (version) values (${VERSAO})`,
   `on conflict (version) do nothing;`,
@@ -151,12 +154,12 @@ const bloco = [
   ` where f.retired_in is null`,
   `   and not exists (select 1 from catalogo c where c.part = f.part and c.field = f.field);`,
   ``,
-  `with catalogo (part, field, value, premium) as (values`,
-  opcoes.map((o) => `  (${q(o.parte)}, ${q(o.campo)}, ${q(o.id)}, ${o.premium})`).join(',\n'),
+  `with catalogo (part, field, value, premium, earn_only) as (values`,
+  opcoes.map((o) => `  (${q(o.parte)}, ${q(o.campo)}, ${q(o.id)}, ${o.premium}, ${o.ganho})`).join(',\n'),
   `), grava as (`,
-  `  insert into public.avatar_catalog_option (part, field, value, premium)`,
-  `  select c.part, c.field, c.value, c.premium from catalogo c`,
-  `  on conflict (part, field, value) do update set premium = excluded.premium, retired_in = null`,
+  `  insert into public.avatar_catalog_option (part, field, value, premium, earn_only)`,
+  `  select c.part, c.field, c.value, c.premium, c.earn_only from catalogo c`,
+  `  on conflict (part, field, value) do update set premium = excluded.premium, earn_only = excluded.earn_only, retired_in = null`,
   `)`,
   `update public.avatar_catalog_option o`,
   `   set retired_in = ${VERSAO}`,
@@ -174,7 +177,8 @@ if (emitir) {
 if (!existsSync(pastaMigrations)) falha(`não achei a pasta de migrations ${pastaMigrations}`);
 
 const LINHA_CAMPO = /^\s*\('(cabeca|corpo)', '([A-Za-z]+)', (\d+), (?:null|'([a-z0-9-]+)')\),?$/;
-const LINHA_OPCAO = /^\s*\('(cabeca|corpo)', '([A-Za-z]+)', '([a-z0-9-]+)', (true|false)\),?$/;
+// (até a v3 a linha não tinha o earn_only: lida como false)
+const LINHA_OPCAO = /^\s*\('(cabeca|corpo)', '([A-Za-z]+)', '([a-z0-9-]+)', (true|false)(?:, (true|false))?\),?$/;
 // escrita em avatar_catalog_* (DDL de criar, comentar e travar a tabela não conta)
 const ESCRITA =
   /\b(insert\s+into|update|delete\s+from|merge\s+into|truncate(?:\s+table)?|copy|drop\s+table(?:\s+if\s+exists)?)\s+(?:only\s+)?(?:public\.)?"?avatar_catalog_\w*/gi;
@@ -193,7 +197,7 @@ function leBloco(nome, texto) {
       continue;
     }
     m = LINHA_OPCAO.exec(l);
-    if (m) opcoes.set(`${m[1]}.${m[2]}:${m[3]}`, { premium: m[4] === 'true' });
+    if (m) opcoes.set(`${m[1]}.${m[2]}:${m[3]}`, { premium: m[4] === 'true', ganho: m[5] === 'true' });
   }
   if (!campos.size || !opcoes.size) falha(`${nome}: o bloco v${versao} não tem campos ou opções no formato do --emit`);
   return { nome, versao, texto, campos, opcoes };
@@ -261,7 +265,7 @@ for (const bl of blocos) {
 }
 const esperado = {
   campos: new Map(campos.map((c) => [`${c.parte}.${c.campo}`, { desde: c.desde, aparelho: c.aparelho }])),
-  opcoes: new Map(opcoes.map((o) => [`${o.parte}.${o.campo}:${o.id}`, { premium: o.premium }])),
+  opcoes: new Map(opcoes.map((o) => [`${o.parte}.${o.campo}:${o.id}`, { premium: o.premium, ganho: o.ganho }])),
 };
 for (const [nome, tabela, esp] of [
   ['campo', banco.campos, esperado.campos],
@@ -295,6 +299,6 @@ if (doApp.size !== soNoAparelho.size || [...soNoAparelho].some(([k, v]) => doApp
 const aposentados = [...banco.campos.values(), ...banco.opcoes.values()].filter((v) => v.saiu != null).length;
 console.log(
   `ok  ${ultimo.nome} bate com catalogo.ts (v${VERSAO}: ${campos.length} campos, ${soNoAparelho.size} só no aparelho, ` +
-    `${opcoes.length} opções, ${nPremium} Premium; ${blocos.length} bloco(s), ${aposentados} aposentado(s); ` +
+    `${opcoes.length} opções, ${nPremium} Premium, ${nGanhas} só ganhas; ${blocos.length} bloco(s), ${aposentados} aposentado(s); ` +
     `nenhuma escrita no catálogo fora dos blocos; o app concorda)`,
 );

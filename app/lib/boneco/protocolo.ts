@@ -20,12 +20,20 @@
  *  - Se a assinatura acabar, o boneco continua com o que estava vestindo, mas só troca por peças grátis
  *    (a peça Premium já vestida fica; tirar é livre; vestir outra Premium pede o Premium de novo).
  *  - A foto é a do último Salvar e não muda sozinha.
- *  - A inclusão (prótese, braço e perna robóticos) segue a regra do editor: só entra depois do aceite da
- *    própria página, e nada disso vai pra analytics.
+ *  - Prótese e braço e perna robóticos são peças como as outras (18/12: sem a folha de aceite). Ficam só
+ *    no aparelho (a conta guarda 'sem' no lugar) e nada disso vai pra analytics.
+ *  - (18/12) As peças GANHAS (fantasias e peças de evento ou parceria) não são Premium: veste quem tem o
+ *    item no inventário (avatar_owned). O app manda o que a pessoa tem (`itens`); sem o item, a página
+ *    mostra de onde ele vem e não deixa vestir. Quem garante é o servidor (set_avatar confere o inventário).
+ *    A peça que ela não tem só aparece (trancada) se vier da Caixa do dia e a caixa existir pra esta conta
+ *    (`caixa`); as de evento e de parceria só aparecem pra quem tem. Uma Premium no inventário é dela:
+ *    abre sem a assinatura.
+ *    Uma peça ganha é dita pelo lugar dela no catálogo, como no inventário: `parte.campo:valor`
+ *    (ex.: 'corpo.fantasia:vaca', 'cabeca.chapeu:natal').
  */
 
-/** sobe a cada mudança deste arquivo */
-export const PROTOCOLO = 1;
+/** sobe a cada mudança deste arquivo (2 = os itens ganhos, 18/12) */
+export const PROTOCOLO = 2;
 
 export type BonecoModo = 'editor' | 'vivo';
 
@@ -45,6 +53,11 @@ export type BonecoAbre = {
   premium: boolean;
   /** chave de desligar as peças Premium por OTA: false = as 35 nem aparecem */
   premiumLiberado: boolean;
+  /** as peças GANHAS que a pessoa tem, `parte.campo:valor` (as linhas de avatar_owned). [] = nenhuma */
+  itens: string[];
+  /** a Caixa do dia existe pra esta conta: as peças que saem nela aparecem trancadas pra quem não tem.
+   *  false = só aparecem as ganhas que ela tem */
+  caixa: boolean;
   lang: 'pt' | 'en';
   /** cores do tema do app (claro ou escuro), já que a página não lê os tokens */
   tema: { fundo: string; superficie: string; tinta: string; tintaFraca: string; destaque: string; escuro: boolean };
@@ -58,6 +71,8 @@ export type BonecoAbre = {
 export type ParaPagina =
   /** a assinatura mudou (voltou do /premium) */
   | { t: 'premium'; premium: boolean }
+  /** o inventário mudou com a tela aberta (ganhou uma peça): a lista inteira de novo */
+  | { t: 'itens'; itens: string[] }
   /** o botão voltar do Android: a página fecha a folha aberta, ou pergunta "sair sem salvar?", ou
    *  responde { t: 'fecha', salvo: false } */
   | { t: 'voltar' }
@@ -72,9 +87,10 @@ export type DaPagina =
   /** sem 3D neste aparelho (sem WebGL2, contexto perdido, erro): o app volta pro Emblema */
   | { t: 'sem3d'; motivo: 'webgl' | 'perdido' | 'erro' | 'protocolo' }
   /** Salvar no editor. `premium` = ids das peças Premium vestidas (pra o app saber, sem abrir o look);
+   *  `itens` = as peças ganhas vestidas (`parte.campo:valor`);
    *  `foto` = data:image/png;base64 do rosto, quadrado, ≤ 320 px (null se a foto falhou: o app guarda o
    *  look e mantém a foto anterior) */
-  | { t: 'grava'; look: BonecoLook; premium: string[]; foto: string | null; em: string }
+  | { t: 'grava'; look: BonecoLook; premium: string[]; itens: string[]; foto: string | null; em: string }
   /** tocou numa peça Premium sem a assinatura: o app abre /premium?source=boneco */
   | { t: 'paywall'; peca: string }
   /** a pessoa saiu do editor (salvo = já mandou 'grava' antes) */
@@ -115,7 +131,8 @@ export function leMensagem(raw: string): DaPagina | null {
       if (!look || typeof look !== 'object' || typeof look.v !== 'number') return null;
       const foto = typeof m.foto === 'string' && m.foto.startsWith('data:image/png;base64,') && m.foto.length < 600_000 ? m.foto : null;
       const premium = Array.isArray(m.premium) ? m.premium.filter((p): p is string => typeof p === 'string').slice(0, 64) : [];
-      return { t: 'grava', look, premium, foto, em: typeof m.em === 'string' ? m.em : new Date().toISOString() };
+      const itens = Array.isArray(m.itens) ? m.itens.filter((p): p is string => typeof p === 'string').slice(0, 64) : [];
+      return { t: 'grava', look, premium, itens, foto, em: typeof m.em === 'string' ? m.em : new Date().toISOString() };
     }
     case 'paywall':
       return { t: 'paywall', peca: typeof m.peca === 'string' ? m.peca.slice(0, 64) : '' };

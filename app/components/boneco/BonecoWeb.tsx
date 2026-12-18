@@ -22,6 +22,7 @@ import {
   type DaPagina,
   type ParaPagina,
 } from '@/lib/boneco/protocolo';
+import { useInventarioDoBoneco } from '@/lib/boneco/inventario';
 import { useBoneco } from '@/lib/boneco/store';
 import { loadWebView } from '@/lib/boneco/webview';
 import { useT } from '@/lib/i18n';
@@ -151,6 +152,7 @@ const BonecoPagina = forwardRef<BonecoWebHandle, Props & { uid: string; look: Bo
   ) {
     const { locale } = useT();
     const premium = useIsPremium();
+    const { itens, caixa } = useInventarioDoBoneco();
 
     // The package and the ~1.7 MB page (pure ASCII, so Hermes keeps it at 1 byte per char) are required here, on first mount, and
     // never at app boot (lib/boneco/webview.ts explains the guard).
@@ -171,6 +173,8 @@ const BonecoPagina = forwardRef<BonecoWebHandle, Props & { uid: string; look: Bo
       look,
       premium,
       premiumLiberado: PREMIUM_AVATAR_ENABLED,
+      itens,
+      caixa,
       lang: locale,
       tema: {
         fundo: tokens.bg.deep,
@@ -245,6 +249,15 @@ const BonecoPagina = forwardRef<BonecoWebHandle, Props & { uid: string; look: Bo
       const id = setTimeout(() => setFailure('timeout'), PRONTO_TIMEOUT_MS);
       return () => clearTimeout(id);
     }, [failure, pronto, running]);
+
+    // A piece earned while the page is up (the inventory loaded late, or the
+    // box gave one) travels as a message; what the page already has never goes.
+    const sentItens = useRef(abre.itens);
+    useEffect(() => {
+      if (!pronto || failure || sentItens.current === itens) return;
+      sentItens.current = itens;
+      send({ t: 'itens', itens });
+    }, [itens, pronto, failure, send]);
 
     const sentRunning = useRef(true); // the page starts drawing
     useEffect(() => {

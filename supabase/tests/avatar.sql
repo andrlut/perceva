@@ -16,6 +16,9 @@
 -- "permission denied" de função); a escrita direta na tabela é tentada de
 -- verdade, como o app faria.
 --
+-- Desde o catálogo v4 (18/12) o banco precisa também da migration da presença
+-- (avatar_owned, avatar_box_pool) e da do catálogo v4 (earn_only, item_required).
+--
 -- Contas: A (grátis, liberada), B (Premium, liberada), C (grátis, fora da
 -- lista), D (grátis, liberada, nunca gravou).
 
@@ -60,6 +63,16 @@ language sql as $$
                "quadril":"nada","mao":"nada"}'::jsonb || p_corpo);
 $$;
 
+-- o mesmo look na v4 (os 5 campos novos, todos no neutro), com trocas por cima
+create or replace function pg_temp.look4_(p_cabeca jsonb default '{}', p_corpo jsonb default '{}')
+returns jsonb
+language sql as $$
+  select pg_temp.look_(
+    '{"olhoForma":"padrao","sobrancelha":"padrao","cilios":"nada","marca":"nada"}'::jsonb || p_cabeca,
+    '{"fantasia":"nada"}'::jsonb || p_corpo,
+    '4');
+$$;
+
 -- grava e devolve 'ok' ou 'mensagem [hint]'
 create or replace function pg_temp.tenta_(p_look jsonb) returns text
 language plpgsql as $$
@@ -80,17 +93,28 @@ language sql as $$
 $$;
 
 -- ─── catálogo do servidor ───────────────────────────────────────────────────
-select pg_temp.check_('catálogo v3 carregado',
-  (select max(version) = 3 from public.avatar_catalog_version));
-select pg_temp.check_('25 campos, 150 opções, 35 Premium',
-  (select count(*) = 25 from public.avatar_catalog_field)
-  and (select count(*) = 150 from public.avatar_catalog_option)
-  and (select count(*) = 35 from public.avatar_catalog_option where premium));
+select pg_temp.check_('catálogo v4 carregado',
+  (select max(version) = 4 from public.avatar_catalog_version));
+select pg_temp.check_('30 campos, 184 opções, 35 Premium, 8 que só se ganham',
+  (select count(*) = 30 from public.avatar_catalog_field)
+  and (select count(*) = 184 from public.avatar_catalog_option)
+  and (select count(*) = 35 from public.avatar_catalog_option where premium)
+  and (select count(*) = 8 from public.avatar_catalog_option where earn_only));
+select pg_temp.check_('os 5 campos novos nascem na v4',
+  (select array_agg(part || '.' || field order by part, field) from public.avatar_catalog_field where since_version = 4)
+    = array['cabeca.cilios', 'cabeca.marca', 'cabeca.olhoForma', 'cabeca.sobrancelha', 'corpo.fantasia']);
+select pg_temp.check_('as que só se ganham: as 6 fantasias e os 2 gorros de Natal, nenhuma Premium',
+  (select array_agg(field || ':' || value order by field, value) from public.avatar_catalog_option where earn_only)
+    = array['chapeu:natal', 'chapeu:rena', 'fantasia:abelha', 'fantasia:astronauta', 'fantasia:dino',
+            'fantasia:robo', 'fantasia:urso', 'fantasia:vaca']
+  and not exists (select 1 from public.avatar_catalog_option where earn_only and premium));
+select pg_temp.check_('a Caixa do dia pode dar as 6 fantasias, peso 1',
+  (select count(*) = 6 and bool_and(weight = 1 and active and field = 'fantasia') from public.avatar_box_pool));
 select pg_temp.check_('todo campo tem opção grátis (tirar é livre)',
   not exists (select 1 from public.avatar_catalog_field f
                where not exists (select 1 from public.avatar_catalog_option o
-                                  where o.part = f.part and o.field = f.field and not o.premium)));
-select pg_temp.check_('nada aposentado na v3',
+                                  where o.part = f.part and o.field = f.field and not o.premium and not o.earn_only)));
+select pg_temp.check_('nada aposentado até a v4 (o boneco já salvo continua valendo)',
   not exists (select 1 from public.avatar_catalog_field where retired_in is not null)
   and not exists (select 1 from public.avatar_catalog_option where retired_in is not null));
 select pg_temp.check_('as 4 escolhas de inclusão ficam só no aparelho, com um valor neutro grátis do campo',
@@ -217,7 +241,7 @@ select pg_temp.como_('00000000-0000-4000-8000-00000000b001');
 select pg_temp.check_('A grava um look grátis',
   pg_temp.tenta_(pg_temp.look_()) = 'ok');
 select pg_temp.check_('o salvo é o look, com a versão do catálogo do servidor',
-  (select look = pg_temp.look_() and catalog_version = 3
+  (select look = pg_temp.look_() and catalog_version = 4
      from public.avatar_look where user_id = '00000000-0000-4000-8000-00000000b001'));
 select pg_temp.check_('set_avatar devolve {look, saved_at, updated_at}',
   (select array_agg(k order by k) = array['look', 'saved_at', 'updated_at']
@@ -265,11 +289,11 @@ select pg_temp.check_('um look v1 (sem os campos da v2) é aceito',
   pg_temp.tenta_(pg_temp.look_(p_v => '1')
                  #- '{cabeca,chapeu}' #- '{corpo,colar}' #- '{corpo,pulso}'
                  #- '{corpo,costas}' #- '{corpo,quadril}' #- '{corpo,mao}') = 'ok');
-select pg_temp.check_('... e fica v1, sem os campos da v2, com catalog_version 3',
+select pg_temp.check_('... e fica v1, sem os campos da v2, com catalog_version 4',
   (select look ->> 'v' = '1'
           and not (look -> 'cabeca' ? 'chapeu') and not (look -> 'corpo' ? 'mao')
           and (select count(*) from jsonb_object_keys(look -> 'corpo')) = 12
-          and catalog_version = 3
+          and catalog_version = 4
      from public.avatar_look where user_id = '00000000-0000-4000-8000-00000000b001'));
 select pg_temp.check_('A volta pro look v3',
   pg_temp.tenta_(pg_temp.look_()) = 'ok');
@@ -277,39 +301,55 @@ select pg_temp.check_('A volta pro look v3',
 -- ─── catálogo novo: o que sai deixa de valer só da versão dele em diante ───
 -- (simula um bloco v4 à mão, dentro de um savepoint; o bloco gerado de verdade
 -- é testado à parte com o --emit)
-savepoint catalogo_v4;
-insert into public.avatar_catalog_version (version) values (4);
-update public.avatar_catalog_option set retired_in = 4
+savepoint catalogo_v5;
+insert into public.avatar_catalog_version (version) values (5);
+update public.avatar_catalog_option set retired_in = 5
  where part = 'cabeca' and field = 'corCabelo' and value = 'prateado';
 insert into public.avatar_catalog_option (part, field, value) values ('cabeca', 'corCabelo', 'azul-claro');
-update public.avatar_catalog_field set retired_in = 4 where part = 'corpo' and field = 'quadril';
-update public.avatar_catalog_option set retired_in = 4 where part = 'corpo' and field = 'quadril';
-select pg_temp.check_('v4: o look v3 com a opção aposentada segue valendo',
-  pg_temp.tenta_(pg_temp.look_(p_cabeca => '{"corCabelo":"prateado"}')) = 'ok');
-select pg_temp.check_('... e é gravado como v3, com catalog_version 4',
-  (select look ->> 'v' = '3' and look -> 'cabeca' ->> 'corCabelo' = 'prateado' and catalog_version = 4
+update public.avatar_catalog_field set retired_in = 5 where part = 'corpo' and field = 'quadril';
+update public.avatar_catalog_option set retired_in = 5 where part = 'corpo' and field = 'quadril';
+select pg_temp.check_('v5: o look v4 com a opção aposentada segue valendo',
+  pg_temp.tenta_(pg_temp.look4_(p_cabeca => '{"corCabelo":"prateado"}')) = 'ok');
+select pg_temp.check_('... e é gravado como v4, com catalog_version 5',
+  (select look ->> 'v' = '4' and look -> 'cabeca' ->> 'corCabelo' = 'prateado' and catalog_version = 5
      from public.avatar_look where user_id = '00000000-0000-4000-8000-00000000b001'));
-select pg_temp.check_('v4: o look v4 não pode usar a opção aposentada',
-  pg_temp.tenta_(pg_temp.look_(p_cabeca => '{"corCabelo":"prateado"}', p_v => '4') #- '{corpo,quadril}')
+select pg_temp.check_('v5: o look v5 não pode usar a opção aposentada',
+  pg_temp.tenta_(jsonb_set(pg_temp.look4_(p_cabeca => '{"corCabelo":"prateado"}'), '{v}', '5') #- '{corpo,quadril}')
     = 'avatar_invalid [avatar]');
-select pg_temp.check_('v4: o look v4 com a opção nova, sem o campo aposentado',
-  pg_temp.tenta_(pg_temp.look_(p_cabeca => '{"corCabelo":"azul-claro"}', p_v => '4') #- '{corpo,quadril}') = 'ok');
+select pg_temp.check_('v5: o look v5 com a opção nova, sem o campo aposentado',
+  pg_temp.tenta_(jsonb_set(pg_temp.look4_(p_cabeca => '{"corCabelo":"azul-claro"}'), '{v}', '5') #- '{corpo,quadril}') = 'ok');
 select pg_temp.check_('... e é gravado sem o campo aposentado',
-  (select look ->> 'v' = '4' and not (look -> 'corpo' ? 'quadril')
+  (select look ->> 'v' = '5' and not (look -> 'corpo' ? 'quadril')
      from public.avatar_look where user_id = '00000000-0000-4000-8000-00000000b001'));
-select pg_temp.check_('v4: o look v4 com o campo aposentado é recusado',
-  pg_temp.tenta_(pg_temp.look_(p_v => '4')) = 'avatar_invalid [avatar]');
-select pg_temp.check_('v4: o look v3 sem o campo (que ainda valia na v3) é recusado',
-  pg_temp.tenta_(pg_temp.look_() #- '{corpo,quadril}') = 'avatar_invalid [avatar]');
-rollback to savepoint catalogo_v4;
-select pg_temp.check_('A de volta ao look v3 no catálogo v3',
+select pg_temp.check_('v5: o look v5 com o campo aposentado é recusado',
+  pg_temp.tenta_(jsonb_set(pg_temp.look4_(), '{v}', '5')) = 'avatar_invalid [avatar]');
+select pg_temp.check_('v5: o look v4 sem o campo (que ainda valia na v4) é recusado',
+  pg_temp.tenta_(pg_temp.look4_() #- '{corpo,quadril}') = 'avatar_invalid [avatar]');
+rollback to savepoint catalogo_v5;
+select pg_temp.check_('A de volta ao look v3 no catálogo v4',
   pg_temp.tenta_(pg_temp.look_()) = 'ok'
-  and (select catalog_version = 3 from public.avatar_look
+  and (select catalog_version = 4 from public.avatar_look
         where user_id = '00000000-0000-4000-8000-00000000b001'));
+
+-- ─── v4: o boneco já salvo continua valendo, e o rosto novo é de todos ──────
+select pg_temp.check_('v4: um look v3 continua sendo gravado como v3, sem os campos novos',
+  (select look ->> 'v' = '3' and not (look -> 'cabeca' ? 'olhoForma') and not (look -> 'corpo' ? 'fantasia')
+     from public.avatar_look where user_id = '00000000-0000-4000-8000-00000000b001'));
+select pg_temp.check_('v4: free grava o rosto novo (olhos, sobrancelha, cílios, sardas)',
+  pg_temp.tenta_(pg_temp.look4_(p_cabeca => '{"olhoForma":"amendoado","sobrancelha":"grossa","cilios":"longos","marca":"sardas","cabelo":"dreads"}')) = 'ok');
+select pg_temp.check_('... e é gravado como v4',
+  (select look ->> 'v' = '4' and look -> 'cabeca' ->> 'marca' = 'sardas'
+     from public.avatar_look where user_id = '00000000-0000-4000-8000-00000000b001'));
+select pg_temp.check_('v4: look v4 sem um campo novo é recusado',
+  pg_temp.tenta_(pg_temp.look4_() #- '{cabeca,cilios}') = 'avatar_invalid [avatar]');
+select pg_temp.check_('v4: fantasia num look v3 é recusada (o campo não existe na v3)',
+  pg_temp.tenta_(pg_temp.look_(p_corpo => '{"fantasia":"vaca"}')) = 'avatar_invalid [avatar]');
+select pg_temp.check_('A de volta ao look v3',
+  pg_temp.tenta_(pg_temp.look_()) = 'ok');
 
 -- ─── avatar_invalid ─────────────────────────────────────────────────────────
 select pg_temp.check_('id desconhecido',
-  pg_temp.tenta_(pg_temp.look_(p_cabeca => '{"cabelo":"moicano"}')) = 'avatar_invalid [avatar]');
+  pg_temp.tenta_(pg_temp.look_(p_cabeca => '{"cabelo":"pompadour-azul"}')) = 'avatar_invalid [avatar]');
 select pg_temp.check_('id que existe, mas em outro campo',
   pg_temp.tenta_(pg_temp.look_(p_corpo => '{"mao":"corrente"}')) = 'avatar_invalid [avatar]');
 select pg_temp.check_('campo extra no corpo',
@@ -323,7 +363,7 @@ select pg_temp.check_('campo da v2 num look v1',
                  #- '{corpo,colar}' #- '{corpo,pulso}' #- '{corpo,costas}'
                  #- '{corpo,quadril}' #- '{corpo,mao}') = 'avatar_invalid [avatar]');
 select pg_temp.check_('v = 0',   pg_temp.tenta_(pg_temp.look_(p_v => '0')) = 'avatar_invalid [avatar]');
-select pg_temp.check_('v = 4',   pg_temp.tenta_(pg_temp.look_(p_v => '4')) = 'avatar_invalid [avatar]');
+select pg_temp.check_('v = 5',   pg_temp.tenta_(pg_temp.look4_() || '{"v":5}') = 'avatar_invalid [avatar]');
 select pg_temp.check_('v = 2.5', pg_temp.tenta_(pg_temp.look_(p_v => '2.5')) = 'avatar_invalid [avatar]');
 select pg_temp.check_('v = -1',  pg_temp.tenta_(pg_temp.look_(p_v => '-1')) = 'avatar_invalid [avatar]');
 select pg_temp.check_('v enorme', pg_temp.tenta_(pg_temp.look_(p_v => '1e300')) = 'avatar_invalid [avatar]');
@@ -393,6 +433,55 @@ select pg_temp.check_('free tirando tudo',
   pg_temp.tenta_(pg_temp.look_()) = 'ok');
 select pg_temp.check_('o salvo de A é o último aceito',
   pg_temp.salvo_('00000000-0000-4000-8000-00000000b001') = pg_temp.look_());
+
+-- ─── v4: as peças que só se ganham (avatar_owned, da presença) ──────────────
+-- A e D são free, B é Premium. O inventário é escrito aqui como o servidor da
+-- presença escreve (o app não escreve nele).
+select pg_temp.check_('free com fantasia que não tem: item_required',
+  pg_temp.tenta_(pg_temp.look4_(p_corpo => '{"fantasia":"vaca"}')) = 'item_required [avatar]');
+select pg_temp.check_('... e o salvo não mudou',
+  pg_temp.salvo_('00000000-0000-4000-8000-00000000b001') = pg_temp.look_());
+select pg_temp.check_('gorro de Natal (evento) que não tem: item_required',
+  pg_temp.tenta_(pg_temp.look4_(p_cabeca => '{"chapeu":"natal"}')) = 'item_required [avatar]');
+select pg_temp.check_('fantasia e Premium juntos, sem nenhum dos dois: item_required vem antes',
+  pg_temp.tenta_(pg_temp.look4_(p_corpo => '{"fantasia":"urso","cima":"blazer"}')) = 'item_required [avatar]');
+select pg_temp.como_('00000000-0000-4000-8000-00000000b002');
+select pg_temp.check_('Premium com fantasia que não tem: item_required (o Premium não libera)',
+  pg_temp.tenta_(pg_temp.look4_(p_corpo => '{"fantasia":"vaca"}')) = 'item_required [avatar]');
+
+insert into public.avatar_owned (user_id, part, field, value, source, ref) values
+  ('00000000-0000-4000-8000-00000000b001', 'corpo', 'fantasia', 'vaca', 'caixa', 'teste'),
+  ('00000000-0000-4000-8000-00000000b001', 'cabeca', 'chapeu', 'bone', 'parceria', 'teste');
+select pg_temp.como_('00000000-0000-4000-8000-00000000b001');
+select pg_temp.check_('free com a fantasia que ganhou',
+  pg_temp.tenta_(pg_temp.look4_(p_corpo => '{"fantasia":"vaca"}')) = 'ok');
+select pg_temp.check_('... e a conta guarda a fantasia',
+  (select look -> 'corpo' ->> 'fantasia' = 'vaca'
+     from public.avatar_look where user_id = '00000000-0000-4000-8000-00000000b001'));
+select pg_temp.check_('free trocando pra uma fantasia que não tem: item_required',
+  pg_temp.tenta_(pg_temp.look4_(p_corpo => '{"fantasia":"urso"}')) = 'item_required [avatar]');
+select pg_temp.check_('free com uma Premium que ganhou (o boné de parceria), sem assinar',
+  pg_temp.tenta_(pg_temp.look4_(p_cabeca => '{"chapeu":"bone"}', p_corpo => '{"fantasia":"vaca"}')) = 'ok');
+select pg_temp.check_('free com uma Premium que não ganhou nem vestia: premium_required',
+  pg_temp.tenta_(pg_temp.look4_(p_cabeca => '{"chapeu":"bone"}', p_corpo => '{"fantasia":"vaca","cima":"blazer"}'))
+    = 'premium_required [avatar]');
+select pg_temp.como_('00000000-0000-4000-8000-00000000b004');
+select pg_temp.check_('o inventário de A não vale pra D',
+  pg_temp.tenta_(pg_temp.look4_(p_corpo => '{"fantasia":"vaca"}')) = 'item_required [avatar]');
+
+-- a caixa desfeita tira a peça do inventário, mas não do boneco
+select pg_temp.como_('00000000-0000-4000-8000-00000000b001');
+delete from public.avatar_owned
+ where user_id = '00000000-0000-4000-8000-00000000b001' and field = 'fantasia' and value = 'vaca';
+select pg_temp.check_('caixa desfeita: a fantasia que já vestia fica (trocando outra coisa)',
+  pg_temp.tenta_(pg_temp.look4_(p_cabeca => '{"chapeu":"bone","marca":"pinta"}', p_corpo => '{"fantasia":"vaca"}')) = 'ok');
+select pg_temp.check_('caixa desfeita: tirar a fantasia é livre',
+  pg_temp.tenta_(pg_temp.look4_(p_cabeca => '{"chapeu":"bone"}')) = 'ok');
+select pg_temp.check_('caixa desfeita: vestir de novo pede a peça (item_required)',
+  pg_temp.tenta_(pg_temp.look4_(p_cabeca => '{"chapeu":"bone"}', p_corpo => '{"fantasia":"vaca"}')) = 'item_required [avatar]');
+select pg_temp.check_('A de volta ao look v3 grátis',
+  pg_temp.tenta_(pg_temp.look_()) = 'ok');
+delete from public.avatar_owned where user_id = '00000000-0000-4000-8000-00000000b001';
 
 -- ─── a tela chama como o app (role authenticated) ───────────────────────────
 select pg_temp.como_('00000000-0000-4000-8000-00000000b001');
