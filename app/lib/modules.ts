@@ -50,7 +50,13 @@ export interface ModuleDef {
  * everything computed on top of it starts hidden and is one switch away.
  */
 export const MODULE_REGISTRY: readonly ModuleDef[] = [
-  // Missões — sub-star challenges with deadlines and claimable rewards.
+  // Missões — the health missions counted in days ("5 de 7 noites", ⚡ when
+  // the practice marks itself) and the sub-star challenges, with deadlines
+  // and claimable rewards. To open it to free accounts, flip `premium` to
+  // false (like Conectividades): free then gets the board, capped by the
+  // server's FREE_LIMITS of 3 active quests. The connector still reads every
+  // module as off on a free account (perceva-mcp, get_profile_summary): that
+  // is a second, separate edit there, and a deploy.
   { key: 'missoes', default: false, premium: true },
   // Metas — deadline-bound goals (every non-sub_stars quest kind). Shares
   // the quest table with Missões but is its own product surface and key.

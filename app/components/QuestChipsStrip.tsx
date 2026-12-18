@@ -8,6 +8,7 @@ import { useQuests } from '@/lib/api/quests';
 import { useT } from '@/lib/i18n';
 import { useModuleEnabled } from '@/lib/modules';
 import type { QuestWithProgress } from '@/lib/db/types';
+import { isMissionQuest } from '@/lib/quests/days';
 import { questProgressRatio } from '@/lib/quests/progress';
 import { tokens } from '@/theme';
 
@@ -41,10 +42,8 @@ export function QuestChipsStrip() {
     const g: QuestWithProgress[] = [];
     for (const q of quests.data ?? []) {
       if (q.quest.status !== 'active') continue;
-      const isSubStars = q.requirements.some(
-        (r) => r.requirement.kind === 'accumulate_sub_stars',
-      );
-      (isSubStars ? m : g).push(q);
+      // Missões = star missions + day missions (lib/quests/days).
+      (isMissionQuest(q) ? m : g).push(q);
     }
     return { missoes: m, metas: g };
   }, [quests.data]);

@@ -717,7 +717,10 @@ export type QuestRequirementKind =
   | 'complete_task_n_times'
   | 'complete_any_in_dim'
   | 'reach_skill_value'
-  | 'accumulate_sub_stars';
+  | 'accumulate_sub_stars'
+  /** N distinct local days with ONE practice done, inside the quest's
+   *  day window (migration 20261218000001). Missões de saúde. */
+  | 'complete_task_n_days';
 
 /**
  * `skill` quests track progress via `quest_requirement` rows (auto-derived
@@ -746,6 +749,11 @@ export interface Quest {
   challenge_target_value: number | null;
   challenge_unit_pt: string | null;
   challenge_unit_en: string | null;
+  /** Day quests only: the window in local days ('YYYY-MM-DD', inclusive).
+   *  Optional because a build that predates the columns reads rows without
+   *  them; null on every other quest. */
+  first_day?: string | null;
+  last_day?: string | null;
 }
 
 export interface QuestRequirement {
@@ -790,10 +798,24 @@ export interface QuestTemplateRequirement {
   task_title?: string;
   dimension_id?: DimensionId;
   skill_id?: string;
-  /** Set for `accumulate_sub_stars` kind. */
+  /** Set for `accumulate_sub_stars` kind; for `complete_task_n_days` it is
+   *  the area of the practice the app creates when the person has none. */
   sub_id?: SubId;
   target_count?: number;
   min_value?: number;
+  // ── complete_task_n_days: hints for the APP (the server reads only kind
+  //    and target_count) on which practice counts and how to create one. ──
+  /** The ⚡ Automática source whose practice counts. */
+  auto?: 'sleep' | 'steps' | 'exercise';
+  /** Goal of the ⚡ practice the app creates (hours, steps, minutes). */
+  auto_target?: number;
+  /** Catalog practice to adopt when the person has none. */
+  task_template_id?: string;
+  /** A practice kind of the app (e.g. the meals practice). */
+  practice?: string;
+  /** Title of the practice the app creates when there is no catalog one. */
+  practice_pt?: string;
+  practice_en?: string;
 }
 
 /** A quest enriched with its requirements + their current progress. */
@@ -809,6 +831,16 @@ export interface QuestRequirementWithProgress {
   requirement: QuestRequirement;
   currentCount: number;
   isMet: boolean;
+  /** `complete_task_n_days` only: the window and the days already done,
+   *  as the server counts them (quest_days). */
+  dayWindow?: QuestDayWindow;
+}
+
+/** A day quest's window and the local days with the practice done. */
+export interface QuestDayWindow {
+  firstDay: string;
+  lastDay: string;
+  doneDays: string[];
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

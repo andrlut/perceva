@@ -26,6 +26,7 @@ import { useT } from '@/lib/i18n';
 import { useModuleEnabled, useRequireModule } from '@/lib/modules';
 import type { QuestTemplate, QuestWithProgress } from '@/lib/db/types';
 import { freeLimitEntity } from '@/lib/premium';
+import { isMissionQuest, isMissionTemplate } from '@/lib/quests/days';
 import { usePullToRefresh } from '@/lib/usePullToRefresh';
 import { showInfo } from '@/lib/util/confirm';
 import { tokens } from '@/theme';
@@ -58,10 +59,8 @@ export default function GoalsBoardScreen() {
     () =>
       (quests.data ?? []).filter(
         (q) =>
-          q.quest.status === 'active' &&
-          q.requirements.every(
-            (r) => r.requirement.kind !== 'accumulate_sub_stars',
-          ),
+          // Star AND day missions live on the Missões board.
+          q.quest.status === 'active' && !isMissionQuest(q),
       ),
     [quests.data],
   );
@@ -84,7 +83,7 @@ export default function GoalsBoardScreen() {
       (templates.data ?? []).filter(
         (tmpl) =>
           !activeByTemplateId.has(tmpl.id) &&
-          tmpl.requirements.every((r) => r.kind !== 'accumulate_sub_stars') &&
+          !isMissionTemplate(tmpl) &&
           (skillsOn ||
             tmpl.requirements.every((r) => r.kind !== 'reach_skill_value')),
       ),

@@ -28,7 +28,10 @@ import { useT } from '@/lib/i18n';
 import { useLocalizedPick } from '@/lib/i18n/catalog';
 import { useRequireAnyModule } from '@/lib/modules';
 import { getSubMeta, useMetaLookup } from '@/lib/i18n/meta';
+import { DAY_KIND, dayCells } from '@/lib/quests/days';
 import { questProgressRatio } from '@/lib/quests/progress';
+import { DayDots } from '@/components/quests/DayDots';
+import { todayKey } from '@/lib/connect/dates';
 import { useKeyboardOverlap } from '@/lib/use-keyboard-height';
 import type {
   QuestTemplate,
@@ -141,6 +144,8 @@ export default function QuestDetailScreen() {
     (r) => r.requirement.kind === 'accumulate_sub_stars',
   );
   const isSubStars = !!subStarsReq;
+  // Day mission: "3 / 5" counts days; the dots show the window.
+  const dayReq = quest?.requirements.find((r) => r.requirement.kind === DAY_KIND);
   const isManualChallenge = isChallenge && !isSubStars && challengeTarget > 0;
 
   const progress = quest ? questProgressRatio(quest) : 0;
@@ -361,7 +366,9 @@ export default function QuestDetailScreen() {
               <View style={styles.progHeader}>
                 <Text style={styles.progTitle}>{t('quests.detail.yourProgress')}</Text>
                 <Text style={styles.progNum}>
-                  {isSubStars
+                  {dayReq
+                    ? `${Math.min(dayReq.currentCount, Number(dayReq.requirement.target_count ?? 0))} / ${Number(dayReq.requirement.target_count ?? 0)}`
+                    : isSubStars
                     ? `${subStarsReq.currentCount} / ${Number(
                         subStarsReq.requirement.target_count ?? 0,
                       )} ⭐ · ${meta.sub(subStarsReq.requirement.sub_id!).label}`
@@ -370,14 +377,18 @@ export default function QuestDetailScreen() {
                       : `${metReqs} / ${totalReqs}`}
                 </Text>
               </View>
-              <View style={styles.progTrack}>
-                <View
-                  style={[
-                    styles.progFill,
-                    { width: `${Math.round(progress * 100)}%`, backgroundColor: cat.color },
-                  ]}
-                />
-              </View>
+              {dayReq?.dayWindow ? (
+                <DayDots cells={dayCells(dayReq.dayWindow, todayKey())} color={cat.color} />
+              ) : (
+                <View style={styles.progTrack}>
+                  <View
+                    style={[
+                      styles.progFill,
+                      { width: `${Math.round(progress * 100)}%`, backgroundColor: cat.color },
+                    ]}
+                  />
+                </View>
+              )}
               <View style={styles.progMeta}>
                 <Text style={styles.progMetaText}>
                   {quest.isComplete
@@ -618,6 +629,9 @@ function requirementLabel(
   }
   if (req.kind === 'accumulate_sub_stars') {
     return `${req.target_count ?? 0}⭐ · ${subLabel ?? req.sub_id ?? '?'}`;
+  }
+  if (req.kind === 'complete_task_n_days') {
+    return `${taskTitle ?? '?'} · ${req.target_count ?? 0}d`;
   }
   return req.kind;
 }

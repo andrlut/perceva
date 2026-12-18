@@ -8,6 +8,7 @@ import { useT } from '@/lib/i18n';
 import { useModuleEnabled } from '@/lib/modules';
 import { useQuests } from '@/lib/api/quests';
 import type { QuestWithProgress } from '@/lib/db/types';
+import { isMissionQuest } from '@/lib/quests/days';
 import { tokens } from '@/theme';
 
 const ACCENT = tokens.semantic.coin;
@@ -33,10 +34,8 @@ export function GoalsPreview() {
   const activeGoals = useMemo<QuestWithProgress[]>(() => {
     const all = (quests.data ?? []).filter(
       (q) =>
-        q.quest.status === 'active' &&
-        q.requirements.every(
-          (r) => r.requirement.kind !== 'accumulate_sub_stars',
-        ),
+        // Star AND day missions are Missões, not goals.
+        q.quest.status === 'active' && !isMissionQuest(q),
     );
     return all.sort((a, b) => {
       const da = new Date(a.quest.deadline).getTime();
