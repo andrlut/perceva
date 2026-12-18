@@ -11,6 +11,7 @@ import {
   MACRO_KEYS,
   MACRO_MAX,
   type MacroKey,
+  type Macros,
   macrosFromText,
   MEAL_COUNTS,
   MEAL_NAME_MAX,
@@ -49,9 +50,17 @@ export function mealDraftFrom(config: MealConfig | undefined, todayKey: string):
   };
 }
 
-/** The draft as a config, or null while a goal field is not a number. */
+/** The day goal: all three macros or none (a blank one would read as a goal
+ *  of 0 g). `false` while it is not that. */
+function goalFromText(text: Record<MacroKey, string>): Macros | null | false {
+  const filled = MACRO_KEYS.filter((k) => text[k].trim() !== '').length;
+  if (filled > 0 && filled < MACRO_KEYS.length) return false;
+  return macrosFromText(text);
+}
+
+/** The draft as a config, or null while the goal is not valid. */
 export function configFromDraft(d: MealDraft): MealConfig | null {
-  const goal = d.numbers ? macrosFromText(d.goalText) : null;
+  const goal = d.numbers ? goalFromText(d.goalText) : null;
   if (goal === false) return null;
   return {
     slots: d.slots.map((s) => {
@@ -72,6 +81,9 @@ interface Props {
   onReminderOn: () => void;
   /** Shown under the meals when a reminder is on but cannot ring. */
   reminderNote: string | null;
+  /** Why no meal reminder can ring at all (a schedule with no days): the
+   *  switches are off and disabled, with this said under them. */
+  remindersBlocked: string | null;
   /** "Testar aviso (10 s)", only for a saved Refeições practice. */
   onTest?: () => void;
 }
@@ -85,7 +97,14 @@ interface Props {
  *
  * Every meal row has the same anatomy: name, time, reminder switch.
  */
-export function MealConfigFields({ draft, onChange, onReminderOn, reminderNote, onTest }: Props) {
+export function MealConfigFields({
+  draft,
+  onChange,
+  onReminderOn,
+  reminderNote,
+  remindersBlocked,
+  onTest,
+}: Props) {
   const { t, locale } = useT();
   const [timeFor, setTimeFor] = useState<number | null>(null);
   const count = draft.slots.length;
@@ -110,8 +129,8 @@ export function MealConfigFields({ draft, onChange, onReminderOn, reminderNote, 
     ]);
   };
 
-  const goal = draft.numbers ? macrosFromText(draft.goalText) : null;
-  const anyReminder = draft.slots.some((s) => s.remind);
+  const goal = draft.numbers ? goalFromText(draft.goalText) : null;
+  const anyReminder = remindersBlocked == null && draft.slots.some((s) => s.remind);
 
   return (
     <View style={styles.wrap}>
@@ -159,7 +178,8 @@ export function MealConfigFields({ draft, onChange, onReminderOn, reminderNote, 
                 </Text>
               </Pressable>
               <Switch
-                value={s.remind}
+                value={s.remind && remindersBlocked == null}
+                disabled={remindersBlocked != null}
                 onValueChange={(on) => {
                   setSlot(i, { remind: on });
                   if (on) onReminderOn();
@@ -172,7 +192,7 @@ export function MealConfigFields({ draft, onChange, onReminderOn, reminderNote, 
           );
         })}
       </View>
-      <Text style={styles.hint}>{t('meals.form.rowHint')}</Text>
+      <Text style={styles.hint}>{remindersBlocked ?? t('meals.form.rowHint')}</Text>
 
       {anyReminder && (
         <>

@@ -172,10 +172,20 @@ export function useNotificationsSetup(queryClient: QueryClient) {
       // (Bem · Mais ou menos · Mal) notes it. Android leaves a notification
       // whose button was pressed in the tray, so it is dismissed here.
       if (resp && isMealReminderData(data)) {
-        openMealReminder(data, resp.actionIdentifier);
-        void Notifications.dismissNotificationAsync(resp.notification.request.identifier).catch(
-          () => {},
-        );
+        const id = resp.notification.request.identifier;
+        // The same answer can come back after a reload of the bundle
+        // (lib/meals/focus.ts): it is named so a replay is ignored.
+        void openMealReminder(
+          data,
+          resp.actionIdentifier,
+          `${id}|${resp.actionIdentifier}|${resp.notification.date}`,
+        ).catch(() => {});
+        try {
+          Notifications.clearLastNotificationResponse();
+        } catch {
+          // older binaries: the key above still guards the replay
+        }
+        void Notifications.dismissNotificationAsync(id).catch(() => {});
         return;
       }
       const route = data?.route;

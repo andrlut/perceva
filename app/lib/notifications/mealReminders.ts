@@ -28,7 +28,8 @@ import type { NotificationLocale, NotificationMessage } from './constants';
 /** `perceva-meal-<taskId>-<slot>-<YYYY-MM-DD>` in `content.data.id`. */
 export const MEAL_REMINDER_PREFIX = 'perceva-meal-';
 
-/** The "Testar (10 s)" one, never touched by the planner. */
+/** The "Testar (10 s)" one, never touched by the planner. Its buttons only
+ *  confirm that it works: a test never writes a note nor leaves the form. */
 export const MEAL_TEST_ID = 'perceva-meal-teste';
 export const MEAL_TEST_SECONDS = 10;
 
@@ -54,6 +55,12 @@ export interface MealReminderData {
   day?: string;
   /** Fire time, ms. */
   at?: number;
+  /** The "Testar (10 s)" one. */
+  test?: boolean;
+}
+
+export function isMealTestData(data: MealReminderData): boolean {
+  return data.id === MEAL_TEST_ID || data.test === true;
 }
 
 /** Is this payload a meal reminder? The ONE definition: the scheduler and

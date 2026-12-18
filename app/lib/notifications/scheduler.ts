@@ -21,6 +21,7 @@ import {
 import {
   type ArmedMealReminder,
   isMealReminderData,
+  isMealTestData,
   MEAL_ACTION_TITLES,
   MEAL_CATEGORY_ID,
   MEAL_CHANNEL_ID,
@@ -29,6 +30,7 @@ import {
   MEAL_TEST_ID,
   MEAL_TEST_SECONDS,
   mealReminderMessage,
+  type MealReminderData,
 } from './mealReminders';
 
 import {
@@ -497,7 +499,7 @@ async function ensureMealCategory(locale: NotificationLocale): Promise<void> {
 function mealContent(
   id: string,
   msg: { title: string; body: string },
-  extra: { taskId?: string; slot?: string; day?: string; at?: number },
+  extra: { taskId?: string; slot?: string; day?: string; at?: number; test?: boolean },
 ) {
   return {
     title: msg.title,
@@ -510,10 +512,12 @@ function mealContent(
 
 /**
  * Make the pending meal reminders match `plan`, touching only what differs
- * (same approach as syncTaskReminders). Only from the setup chain. Runs
- * BEFORE the practice reminders, which size their room from what is
- * already pending; the meals take what fits under the OS limit, earliest
- * first. The "Testar (10 s)" one is left alone.
+ * (same approach as syncTaskReminders). Only from the setup chain, and
+ * always followed by the practice reminders: the meals size their room
+ * WITHOUT the practice reminders still pending (those are re-fitted right
+ * after, around the meals), so a full set of practice reminders can't leave
+ * the meals with no room at all. Earliest first. The "Testar (10 s)" one is
+ * left alone.
  */
 export async function syncMealReminders(
   plan: readonly ArmedMealReminder[],
@@ -525,10 +529,10 @@ export async function syncMealReminders(
       isMealReminderData(n.content.data) &&
       (n.content.data as { id?: string }).id !== MEAL_TEST_ID,
   );
-  const room = Math.max(
-    0,
-    OS_PENDING_NOTIFICATION_LIMIT - (scheduled.length - mine.length) - TASK_REMINDER_SAFETY_MARGIN,
-  );
+  const others = scheduled.filter(
+    (n) => !isMealReminderData(n.content.data) && !isTaskReminderData(n.content.data),
+  ).length;
+  const room = Math.max(0, OS_PENDING_NOTIFICATION_LIMIT - others - TASK_REMINDER_SAFETY_MARGIN);
   const wanted = new Map<string, ArmedMealReminder>();
   for (const p of plan.slice(0, room)) {
     wanted.set(reminderSignature(p.id, p.fireAt.getTime(), p.title, p.body), p);
@@ -571,22 +575,38 @@ export async function syncMealReminders(
 }
 
 /**
+ * A meal noted in the app takes its reminder out of the tray too: a button
+ * pressed later on a stale one would answer a meal already answered.
+ */
+export async function dismissPresentedMealReminders(
+  answered: (data: MealReminderData) => boolean,
+): Promise<void> {
+  const presented = await Notifications.getPresentedNotificationsAsync();
+  await Promise.all(
+    presented
+      .filter((n) => {
+        const data = n.request.content.data;
+        return isMealReminderData(data) && !isMealTestData(data) && answered(data);
+      })
+      .map((n) => Notifications.dismissNotificationAsync(n.request.identifier)),
+  );
+}
+
+/**
  * "Testar (10 s)": the reminder of one meal in a few seconds, buttons
- * included, so the person sees it without waiting for the meal. A tap
- * notes that meal TODAY, like the real one.
+ * included, so the person sees it without waiting for the meal. It carries
+ * no practice: its buttons only confirm that they work.
  */
 export async function scheduleMealTest(
   locale: NotificationLocale,
-  test: { taskId: string; slot: MealSlotKey; day: string; name: string | null },
+  test: { slot: MealSlotKey; name: string | null },
 ): Promise<void> {
   await ensureMealChannel(locale);
   await ensureMealCategory(locale);
   await cancelById(MEAL_TEST_ID);
   await Notifications.scheduleNotificationAsync({
     content: mealContent(MEAL_TEST_ID, mealReminderMessage(locale, test.slot, test.name), {
-      taskId: test.taskId,
-      slot: test.slot,
-      day: test.day,
+      test: true,
     }),
     trigger: {
       type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,

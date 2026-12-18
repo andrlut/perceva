@@ -355,9 +355,7 @@ export default function TaskFormScreen() {
     setOsPermission(granted);
     if (!granted) return;
     await scheduleMealTest(locale === 'en' ? 'en-US' : 'pt-BR', {
-      taskId,
       slot: slot.key,
-      day: todayKey(),
       name: slot.name,
     }).catch(() => {});
     Alert.alert(t('meals.form.testSentTitle'), t('meals.form.testSentBody'));
@@ -473,7 +471,8 @@ export default function TaskFormScreen() {
           if (mealConfig) {
             track('meal_setup', {
               meals: mealConfig.slots.length,
-              reminders: mealConfig.slots.filter((s) => s.remind).length,
+              // A schedule with no days rings none of them.
+              reminders: reminderAllowed ? mealConfig.slots.filter((s) => s.remind).length : 0,
               numbers: mealConfig.numbers,
             });
           }
@@ -828,6 +827,15 @@ export default function TaskFormScreen() {
                     : osPermission === false
                       ? t('taskForm.reminder.blocked')
                       : null
+                }
+                remindersBlocked={
+                  reminderAllowed
+                    ? null
+                    : t(
+                        recurrence.type === 'monthly'
+                          ? 'taskForm.reminder.needsDay'
+                          : 'taskForm.reminder.needsDays',
+                      )
                 }
                 onTest={
                   isEdit && params.id && savedMeals && Platform.OS !== 'web'

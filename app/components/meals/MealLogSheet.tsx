@@ -34,6 +34,7 @@ import {
   type MealRating,
   type MealSlotKey,
   type MealStatus,
+  mealsByTime,
   sumMacros,
 } from '@/lib/meals/rules';
 import { formatClock, formatDateKey } from '@/lib/time';
@@ -203,7 +204,7 @@ export function MealLogSheet({
           >
             <ScrollView horizontal showsHorizontalScrollIndicator={false}>
               <View style={styles.row}>
-                {config.slots.map((s) => {
+                {mealsByTime(config.slots).map((s) => {
                   const on = s.key === slot;
                   const status = entries?.[s.key]?.status ?? null;
                   return (

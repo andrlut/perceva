@@ -10,6 +10,7 @@ import {
   DISH_NAME_MAX,
   DISHES_MAX,
   type DayEntries,
+  dayStatus,
   type Dish,
   fillDay,
   isMealCount,
@@ -30,11 +31,15 @@ import {
 
 /**
  * Comer bem — what this phone keeps, per character (AsyncStorage, the same
- * design as lib/autofill/store.ts). Nothing here ever reaches the server.
+ * design as lib/autofill/store.ts). Nothing here ever reaches Perceva's
+ * server. It is not "only on this phone" either: Expo leaves Android's
+ * allowBackup on, so the phone's own Google backup carries it (and a restore
+ * brings it back). The texts say exactly that; moving it out of the backup
+ * needs a native build.
  *
  *   configs    which practice is "Refeições" and its meals, reminders and
- *              macro goal. A fact about this phone: a second phone (or a
- *              reinstall) shows the practice as a plain one.
+ *              macro goal. A fact about this phone: a second phone shows the
+ *              practice as a plain one.
  *   diary      `taskId|YYYY-MM-DD` → the notes of that day, per meal.
  *   dishes     "pratos de sempre", with their macros.
  *   dismissed  the days the person answered "Agora não" to "marcar por cima".
@@ -53,8 +58,9 @@ export interface MealsState {
 
 const EMPTY: MealsState = { configs: {}, diary: {}, dishes: [], dismissed: {} };
 
-/** The diary keeps this many days; older notes are dropped. */
-const DIARY_KEEP_DAYS = 120;
+/** The diary keeps this many days; older notes are dropped. A day older
+ *  than this can't be noted at all (its card stays a plain check). */
+export const DIARY_KEEP_DAYS = 120;
 /** A dismissed day leaves the window long before this. */
 const DISMISS_KEEP_DAYS = 14;
 
@@ -182,25 +188,40 @@ interface Store {
   update: (fn: (s: MealsState) => MealsState) => Promise<void>;
 }
 
+/** One read per account at a time: every screen that mounts at once (a cold
+ *  start opened by a reminder's button mounts five) waits on the same read,
+ *  so a note written in between can't be overwritten by a later copy of the
+ *  stored state. */
+const hydrating = new Map<string, Promise<void>>();
+
 export const useMealsStore = create<Store>((set, get) => ({
   owner: null,
   status: 'unknown',
   state: EMPTY,
 
-  hydrate: async (owner) => {
+  hydrate: (owner) => {
     const cur = get();
-    if (cur.owner === owner && cur.status === 'ready') return;
+    if (cur.owner === owner && cur.status === 'ready') return Promise.resolve();
+    const running = hydrating.get(owner);
+    if (running) return running;
     // Another account's meals must never show while this one loads.
     if (cur.owner !== owner) set({ owner, status: 'unknown', state: EMPTY });
-    let state = EMPTY;
-    try {
-      const raw = await AsyncStorage.getItem(storageKey(owner));
-      if (raw) state = sanitize(JSON.parse(raw));
-    } catch {
-      // unreadable = nothing set up; the person sets it up again
-    }
-    if (get().owner !== owner) return;
-    set({ status: 'ready', state });
+    const run = (async () => {
+      let state = EMPTY;
+      try {
+        const raw = await AsyncStorage.getItem(storageKey(owner));
+        if (raw) state = sanitize(JSON.parse(raw));
+      } catch {
+        // unreadable = nothing set up; the person sets it up again
+      }
+      // Only the first answer counts: once this account is ready, what is in
+      // memory is newer than anything read before it.
+      const now = get();
+      if (now.owner !== owner || now.status === 'ready') return;
+      set({ status: 'ready', state });
+    })().finally(() => hydrating.delete(owner));
+    hydrating.set(owner, run);
+    return run;
   },
 
   update: async (fn) => {
@@ -278,6 +299,38 @@ export function noteMeal(
     ...s,
     diary: { ...s.diary, [k]: { ...(s.diary[k] ?? {}), [slot]: entry } },
   }));
+}
+
+/** A reminder's button (Bem · Mais ou menos · Mal). A meal already noted
+ *  keeps its dish and numbers: only the rating changes. */
+export function rateMeal(
+  update: MealsUpdate,
+  taskId: string,
+  dateKey: string,
+  slot: MealSlotKey,
+  rating: MealRating,
+): Promise<void> {
+  const k = dayKeyOf(taskId, dateKey);
+  return update((s) => {
+    const prev = s.diary[k]?.[slot];
+    const entry: MealEntry =
+      prev && prev.status !== 'skipped'
+        ? { ...prev, status: rating, at: Date.now(), filled: false }
+        : { status: rating, dishId: null, macros: null, at: Date.now(), filled: false };
+    return { ...s, diary: { ...s.diary, [k]: { ...(s.diary[k] ?? {}), [slot]: entry } } };
+  });
+}
+
+/** The local days of one practice whose every meal has a note. */
+export function notedMealDays(state: MealsState, taskId: string): Set<string> {
+  const config = state.configs[taskId];
+  const out = new Set<string>();
+  if (!config) return out;
+  const prefix = `${taskId}|`;
+  for (const [k, entries] of Object.entries(state.diary)) {
+    if (k.startsWith(prefix) && dayStatus(config, entries).complete) out.add(dateOfDayKey(k));
+  }
+  return out;
 }
 
 export function fillMealDay(

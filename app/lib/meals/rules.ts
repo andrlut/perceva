@@ -232,13 +232,23 @@ export function dayStatus(config: MealConfig, entries: DayEntries | undefined): 
  * when the day is complete. For a past day `now` is past every meal, so it
  * is simply the last one missing.
  */
+/** The meals in the order of the day's clock (the stored order is by slot,
+ *  and a renamed meal can take any time). Ties keep the slot order. */
+export function mealsByTime<T extends { time: string }>(slots: readonly T[]): T[] {
+  return slots
+    .map((s, i) => ({ s, i }))
+    .sort((a, b) => (a.s.time === b.s.time ? a.i - b.i : a.s.time < b.s.time ? -1 : 1))
+    .map(({ s }) => s);
+}
+
 export function nextMeal(
   config: MealConfig,
   entries: DayEntries | undefined,
   dateKey: string,
   now: Date,
 ): MealSlotKey | null {
-  const open = config.slots.filter((s) => entries?.[s.key] == null);
+  // By the clock, not by slot: a renamed meal can sit at any time.
+  const open = mealsByTime(config.slots).filter((s) => entries?.[s.key] == null);
   if (open.length === 0) return null;
   const due = open.filter((s) => mealTimeOn(dateKey, s.time).getTime() <= now.getTime());
   return (due.length > 0 ? due[due.length - 1]! : open[0]!).key;
@@ -261,7 +271,9 @@ export const MEAL_FILL_DAYS = 7;
  * The days that can still be marked over, most recent first: the last
  * MEAL_FILL_DAYS days before today on which the practice is scheduled, not
  * before it became Refeições (or was created), not already completed or
- * skipped, and not dismissed with "Agora não".
+ * skipped, not dismissed with "Agora não", and not already noted meal by
+ * meal (a day the person undid after noting it stays undone: the card's
+ * button is how they close it again).
  */
 export function missedMealDays(args: {
   todayKey: string;
@@ -272,6 +284,8 @@ export function missedMealDays(args: {
   done: ReadonlySet<string>;
   skipped: ReadonlySet<string>;
   dismissed: ReadonlySet<string>;
+  /** Days whose every meal already has a note on this phone. */
+  noted: ReadonlySet<string>;
 }): string[] {
   // Keys are YYYY-MM-DD, so the latest is the greatest string.
   const from = [args.config.since, args.createdKey].reduce(
@@ -282,6 +296,7 @@ export function missedMealDays(args: {
   for (let k = addDays(args.todayKey, -1); k >= from; k = addDays(k, -1)) {
     if (!isScheduledOn(args.recurrence, noonOfDateKey(k))) continue;
     if (args.done.has(k) || args.skipped.has(k) || args.dismissed.has(k)) continue;
+    if (args.noted.has(k)) continue;
     out.push(k);
   }
   return out;

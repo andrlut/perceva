@@ -1,11 +1,15 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
 import { useEffect } from 'react';
+import { Alert } from 'react-native';
 import { create } from 'zustand';
 
 import { track } from '@/lib/analytics/track';
 import { addDays, todayKey } from '@/lib/connect/dates';
+import { translate } from '@/lib/i18n';
 import {
   asSlotKey,
+  isMealTestData,
   MEAL_REMINDER_ROUTE,
   type MealReminderData,
   ratingOfAction,
@@ -38,11 +42,51 @@ const useMealFocusStore = create<MealFocusState>((set) => ({
   set: (pending) => set({ pending }),
 }));
 
-/** A meal reminder was tapped (or one of its buttons). */
-export function openMealReminder(data: MealReminderData, actionId: string): void {
+/**
+ * The answers already handled, by `responseKey` (notification + button +
+ * the time it was delivered). On Android, a button that cold-starts the app
+ * leaves its answer in expo-notifications' native list, which is handed to
+ * JS again after every reload of the bundle (an OTA restart, a theme flip):
+ * without this, the same "Mal" of 13:00 would be noted again that evening,
+ * over whatever the person changed since. Kept on the phone so a reload
+ * still knows; the memory set closes the gap while the write is pending.
+ */
+const HANDLED_KEY = 'perceva.meals.handled.v1';
+const HANDLED_MAX = 40;
+const handledNow = new Set<string>();
+
+async function seenBefore(responseKey: string): Promise<boolean> {
+  if (handledNow.has(responseKey)) return true;
+  handledNow.add(responseKey);
+  try {
+    const raw = await AsyncStorage.getItem(HANDLED_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    const list = Array.isArray(parsed) ? parsed.filter((k): k is string => typeof k === 'string') : [];
+    if (list.includes(responseKey)) return true;
+    await AsyncStorage.setItem(HANDLED_KEY, JSON.stringify([responseKey, ...list].slice(0, HANDLED_MAX)));
+  } catch {
+    // the memory set still guards this run of the bundle
+  }
+  return false;
+}
+
+/** A meal reminder was tapped (or one of its buttons). `responseKey` names
+ *  this answer, so a replay of it is ignored. */
+export async function openMealReminder(
+  data: MealReminderData,
+  actionId: string,
+  responseKey: string,
+): Promise<void> {
+  if (await seenBefore(responseKey)) return;
+  // The "Testar (10 s)" one only shows that it works: no note, and the form
+  // the person left open stays where it is.
+  if (isMealTestData(data)) {
+    Alert.alert(translate('meals.form.testDoneTitle'), translate('meals.form.testDoneBody'));
+    return;
+  }
   const rating = ratingOfAction(actionId);
   // Only the fact of the tap is counted: no meal, no practice.
-  track('meal_reminder_open', { button: rating != null });
+  track('meal_reminder_open', { how: rating != null ? 'button' : 'tap' });
   const slot = asSlotKey(data.slot);
   const day = typeof data.day === 'string' ? data.day : null;
   const today = todayKey();

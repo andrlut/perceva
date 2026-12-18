@@ -1,5 +1,3 @@
-import { useRef } from 'react';
-
 import { track } from '@/lib/analytics/track';
 import { type CompleteTaskResult, useCompleteTask } from '@/lib/api/tasks';
 import { todayKey } from '@/lib/connect/dates';
@@ -8,7 +6,21 @@ import { supabase } from '@/lib/supabase';
 import { noonOfDateKey } from '@/lib/time';
 
 import { dayStatus, type MealEntry, type MealRating, type MealSlotKey } from './rules';
-import { dayKeyOf, fillMealDay, noteMeal, useMeals, useMealsStore } from './store';
+import { dayKeyOf, fillMealDay, noteMeal, rateMeal, useMeals, useMealsStore } from './store';
+
+/** The note was kept, but the day could not be completed (offline, say).
+ *  Noting again, or the card's button, tries again. */
+export class MealCloseError extends Error {
+  constructor(readonly cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause));
+    this.name = 'MealCloseError';
+  }
+}
+
+/** Shared by every screen (Hoje, Todas, the calendar, "marcar por cima"):
+ *  two of them closing the same day at once must not both find it open on
+ *  the server and pay it twice. */
+const closing = new Set<string>();
 
 /**
  * Writing a meal's note, and closing the day when it was the last one.
@@ -31,12 +43,20 @@ export function useMealDay(): {
     slot: MealSlotKey,
     entry: MealEntry,
   ) => Promise<CompleteTaskResult | null>;
+  /** A reminder's button: only the rating of that meal changes. */
+  rate: (
+    task: TaskWithSubs,
+    dateKey: string,
+    slot: MealSlotKey,
+    rating: MealRating,
+  ) => Promise<CompleteTaskResult | null>;
   fill: (task: TaskWithSubs, dateKey: string, rating: MealRating) => Promise<CompleteTaskResult | null>;
+  /** A day already noted meal by meal that is still open (its completion
+   *  failed, or the person undid it): completes it now. */
+  close: (task: TaskWithSubs, dateKey: string) => Promise<CompleteTaskResult | null>;
 } {
   const { ready, update } = useMeals();
   const complete = useCompleteTask();
-  // Two quick notes must not both find the day complete and pay it twice.
-  const inFlight = useRef(new Set<string>());
 
   const closeIfComplete = async (
     task: TaskWithSubs,
@@ -48,8 +68,8 @@ export function useMealDay(): {
     if (!config) return null;
     if (!dayStatus(config, latest.diary[dayKeyOf(task.id, dateKey)]).complete) return null;
     const k = dayKeyOf(task.id, dateKey);
-    if (inFlight.current.has(k)) return null;
-    inFlight.current.add(k);
+    if (closing.has(k)) return null;
+    closing.add(k);
     try {
       const [done, skipped] = await Promise.all([
         supabase
@@ -75,8 +95,10 @@ export function useMealDay(): {
       });
       track('meal_day_done', { via });
       return result;
+    } catch (err) {
+      throw new MealCloseError(err);
     } finally {
-      inFlight.current.delete(k);
+      closing.delete(k);
     }
   };
 
@@ -86,9 +108,14 @@ export function useMealDay(): {
       await noteMeal(update, task.id, dateKey, slot, entry);
       return closeIfComplete(task, dateKey, 'note');
     },
+    rate: async (task, dateKey, slot, rating) => {
+      await rateMeal(update, task.id, dateKey, slot, rating);
+      return closeIfComplete(task, dateKey, 'note');
+    },
     fill: async (task, dateKey, rating) => {
       await fillMealDay(update, task.id, dateKey, rating);
       return closeIfComplete(task, dateKey, 'fill');
     },
+    close: (task, dateKey) => closeIfComplete(task, dateKey, 'note'),
   };
 }

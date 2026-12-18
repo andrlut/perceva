@@ -10,7 +10,7 @@ import { useTodayKey } from '@/lib/connect/hooks';
 import { useT } from '@/lib/i18n';
 import { mealsLiberado } from '@/lib/meals/flags';
 import { MEAL_FILL_DAYS, MEAL_RATINGS, type MealRating, missedMealDays } from '@/lib/meals/rules';
-import { dismissMealDay, useMeals } from '@/lib/meals/store';
+import { dismissMealDay, notedMealDays, useMeals } from '@/lib/meals/store';
 import { useMealDay } from '@/lib/meals/useMealDay';
 import { supabase } from '@/lib/supabase';
 import { formatDateKey } from '@/lib/time';
@@ -96,6 +96,7 @@ export function MealBackfillCard({
       done: daysOf(done, task.id),
       skipped: daysOf(skipped, task.id),
       dismissed: daysOf(dismissed, task.id),
+      noted: notedMealDays(meals.state, task.id),
     })[0];
     if (first && (!pick || first > pick.dateKey)) pick = { task, dateKey: first };
   }

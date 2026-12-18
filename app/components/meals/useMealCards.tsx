@@ -3,13 +3,27 @@ import { type ReactNode, useState } from 'react';
 import { Alert } from 'react-native';
 
 import { type CompleteTaskResult, useActiveTasks } from '@/lib/api/tasks';
+import { addDays, todayKey } from '@/lib/connect/dates';
 import type { TaskWithSubs } from '@/lib/db/types';
 import { useT } from '@/lib/i18n';
 import { mealsLiberado } from '@/lib/meals/flags';
 import { useMealFocus } from '@/lib/meals/focus';
-import { type MealSlotKey, type MealStatus, nextMeal } from '@/lib/meals/rules';
-import { dayKeyOf, newDishId, removeDish, saveDish, useMeals } from '@/lib/meals/store';
-import { useMealDay } from '@/lib/meals/useMealDay';
+import {
+  dayStatus,
+  type MealSlotKey,
+  type MealStatus,
+  mealsByTime,
+  nextMeal,
+} from '@/lib/meals/rules';
+import {
+  DIARY_KEEP_DAYS,
+  dayKeyOf,
+  newDishId,
+  removeDish,
+  saveDish,
+  useMeals,
+} from '@/lib/meals/store';
+import { MealCloseError, useMealDay } from '@/lib/meals/useMealDay';
 
 import { MealLogSheet } from './MealLogSheet';
 
@@ -23,8 +37,9 @@ export interface CardMeal {
 interface Options {
   /** The local day the screen is showing. */
   dateKey: string;
-  /** The last meal of a day closed the practice. */
-  onAutoComplete: (completion: CompleteTaskResult) => void;
+  /** The last meal of a day closed the practice (of `at.taskId`, on
+   *  `at.dateKey`, which can be a past day). */
+  onAutoComplete: (completion: CompleteTaskResult, at: { taskId: string; dateKey: string }) => void;
   /** This host answers a tapped meal reminder (Práticas › Hoje, while in
    *  front). Only one host may. */
   focusActive?: boolean;
@@ -45,6 +60,9 @@ interface Options {
 export function useMealCards({ dateKey, onAutoComplete, focusActive = false }: Options): {
   cardMeal: (task: TaskWithSubs) => CardMeal | undefined;
   sheet: ReactNode;
+  /** A note (and maybe the day's completion) is being written. Hosts that
+   *  celebrate a cleared day wait for it, like for their own check. */
+  busy: boolean;
 } {
   const { t } = useT();
   const available = mealsLiberado();
@@ -58,19 +76,28 @@ export function useMealCards({ dateKey, onAutoComplete, focusActive = false }: O
   // (already closed today): it is looked up among every active practice.
   const active = useActiveTasks();
 
-  const write = async (run: () => Promise<CompleteTaskResult | null>) => {
+  const write = async (
+    at: { taskId: string; dateKey: string },
+    run: () => Promise<CompleteTaskResult | null>,
+  ) => {
     if (busy) return;
     setBusy(true);
     try {
       const result = await run();
-      if (result) onAutoComplete(result);
+      if (result) onAutoComplete(result, at);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       setOpen(null);
     } catch (err) {
-      Alert.alert(
-        t('meals.errors.note'),
-        err instanceof Error ? err.message : t('common.unknownError'),
-      );
+      if (err instanceof MealCloseError) {
+        // The note is kept; only the completion is missing.
+        setOpen(null);
+        Alert.alert(t('meals.errors.closeTitle'), t('meals.errors.closeBody'));
+      } else {
+        Alert.alert(
+          t('meals.errors.note'),
+          err instanceof Error ? err.message : t('common.unknownError'),
+        );
+      }
     } finally {
       setBusy(false);
     }
@@ -82,14 +109,9 @@ export function useMealCards({ dateKey, onAutoComplete, focusActive = false }: O
     if (!task || !config || !config.slots.some((s) => s.key === f.slot)) return;
     if (f.rating) {
       const rating = f.rating;
-      void write(() =>
-        mealDay.note(task, f.dateKey, f.slot, {
-          status: rating,
-          dishId: null,
-          macros: null,
-          at: Date.now(),
-          filled: false,
-        }),
+      // A meal already noted keeps its dish and numbers.
+      void write({ taskId: task.id, dateKey: f.dateKey }, () =>
+        mealDay.rate(task, f.dateKey, f.slot, rating),
       );
       return;
     }
@@ -100,14 +122,26 @@ export function useMealCards({ dateKey, onAutoComplete, focusActive = false }: O
     if (!available) return undefined;
     const config = meals.state.configs[task.id];
     if (!config) return undefined;
+    // Days the diary can't hold (or before the practice became Refeições)
+    // keep the plain check: a note there would be dropped on the spot.
+    const today = todayKey();
+    if (dateKey > today || dateKey < config.since || dateKey < addDays(today, -DIARY_KEEP_DAYS)) {
+      return undefined;
+    }
     const entries = meals.state.diary[dayKeyOf(task.id, dateKey)];
     return {
-      slots: config.slots.map((s) => ({
+      slots: mealsByTime(config.slots).map((s) => ({
         key: s.key,
         label: s.name?.trim() || t(`meals.slot.${s.key}`),
         status: entries?.[s.key]?.status ?? null,
       })),
       onOpen: (slot) => {
+        // Every meal noted but the practice still open (its completion
+        // failed, or the person undid it): the button closes the day.
+        if (!slot && dayStatus(config, entries).complete) {
+          void write({ taskId: task.id, dateKey }, () => mealDay.close(task, dateKey));
+          return;
+        }
         const target = slot ?? nextMeal(config, entries, dateKey, new Date()) ?? config.slots[0]!.key;
         setOpen({ task, dateKey, slot: target });
       },
@@ -123,7 +157,10 @@ export function useMealCards({ dateKey, onAutoComplete, focusActive = false }: O
       dishes={meals.state.dishes}
       busy={busy}
       onNote={(slot, entry) =>
-        open && void write(() => mealDay.note(open.task, open.dateKey, slot, entry))
+        open &&
+        void write({ taskId: open.task.id, dateKey: open.dateKey }, () =>
+          mealDay.note(open.task, open.dateKey, slot, entry),
+        )
       }
       onSaveDish={(dish) => void saveDish(meals.update, { ...dish, id: newDishId() })}
       onRemoveDish={(id) => void removeDish(meals.update, id)}
@@ -131,5 +168,5 @@ export function useMealCards({ dateKey, onAutoComplete, focusActive = false }: O
     />
   );
 
-  return { cardMeal, sheet };
+  return { cardMeal, sheet, busy };
 }

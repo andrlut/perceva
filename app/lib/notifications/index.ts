@@ -18,6 +18,7 @@ import {
   scheduleWeeklySummary,
   syncAvisos,
   syncMealReminders,
+  dismissPresentedMealReminders,
   syncTaskReminders,
 } from './scheduler';
 import type { NotificationLocale } from './constants';
@@ -146,13 +147,30 @@ let mealInput: MealReminderInput = { known: false };
 let mealLocale: NotificationLocale = 'pt-BR';
 
 /** Runs INSIDE the chain only, after the notices and BEFORE the practice
- *  reminders (they size their room from what is pending). */
+ *  reminders: the meals take their room first, then the practice reminders
+ *  are re-fitted around them (so every meal run is followed by one). */
 async function applyMealReminders(): Promise<void> {
   const input = mealInput;
   if (!input.known) return;
-  const plan = armMealReminders(input, mealLocale, new Date());
+  const now = new Date();
+  // Today's meals already noted (or the whole practice closed today) leave
+  // the tray as well. Dismissing needs no permission.
+  if (input.dayKey === dateKeyFromLocal(now)) {
+    const byTask = new Map(input.sources.map((s) => [s.taskId, s]));
+    await dismissPresentedMealReminders((d) => {
+      const s = d.taskId ? byTask.get(d.taskId) : undefined;
+      if (!s || d.day !== input.dayKey) return false;
+      return s.closedToday || (typeof d.slot === 'string' && s.notedToday.has(d.slot as never));
+    }).catch(() => {});
+  }
+  const plan = armMealReminders(input, mealLocale, now);
   if (plan.length > 0 && !(await hasNotificationPermission())) return;
   await syncMealReminders(plan, mealLocale);
+}
+
+async function applyMealsThenTasks(): Promise<void> {
+  await applyMealReminders();
+  await applyTaskReminders();
 }
 
 /** Tell the notification system what the meal reminders should be. */
@@ -162,12 +180,12 @@ export function setMealReminders(
 ): Promise<void> {
   mealInput = input;
   mealLocale = locale;
-  return enqueue(applyMealReminders);
+  return enqueue(applyMealsThenTasks);
 }
 
 /** Re-plan the meal reminders (back to the front: the window moves). */
 export function refreshMealReminders(): Promise<void> {
-  return enqueue(applyMealReminders);
+  return enqueue(applyMealsThenTasks);
 }
 
 function enqueue(step: () => Promise<void>): Promise<void> {

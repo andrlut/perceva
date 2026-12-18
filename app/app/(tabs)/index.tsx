@@ -687,7 +687,16 @@ export default function HomeScreen() {
   // tapped meal reminders (this tab answers them while in front).
   const meal = useMealCards({
     dateKey: selectedKey,
-    onAutoComplete: onPracticeAutoComplete,
+    onAutoComplete: (done, at) => {
+      // A past day closed through its meals is a retro completion like a tap
+      // on the check: the day counts as acted on, and the card hides until
+      // the day's list agrees (see completeRetro).
+      if (at.dateKey !== todayKey) {
+        actedOnDaysRef.current.add(at.dateKey);
+        if (at.dateKey === selectedKey) hideRetro(at.taskId);
+      }
+      onPracticeAutoComplete(done);
+    },
     focusActive: isFocused,
   });
 
@@ -933,6 +942,8 @@ export default function HomeScreen() {
       completeTask.isPending ||
       skipTask.isPending ||
       skipTasksBulk.isPending ||
+      // The last meal of a day completes through its own mutation.
+      meal.busy ||
       buckets.isFetching ||
       retroHidden.size > 0 ||
       (!isToday && dayDetail.isFetching)
@@ -1007,6 +1018,7 @@ export default function HomeScreen() {
     completeTask.isPending,
     skipTask.isPending,
     skipTasksBulk.isPending,
+    meal.busy,
     isFocused,
     hero.monthDay,
   ]);
