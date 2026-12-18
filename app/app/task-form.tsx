@@ -90,7 +90,8 @@ export default function TaskFormScreen() {
   const router = useRouter();
   const { t, locale } = useT();
   // `type=meals`: a new practice that opens already on the Refeições type
-  // (Comer bem; the Missões "Comer bem" mission sends people here).
+  // (Comer bem). The Missões "Comer bem" mission links here by this exact
+  // name: renaming it breaks that door.
   const params = useLocalSearchParams<{ id?: string; from_template?: string; type?: string }>();
 
   const isEdit = !!params.id;
