@@ -868,6 +868,31 @@ export default function HomeScreen() {
   const presenceUid = useAuthUserId();
   const [boxSheet, setBoxSheet] = useState<{ ready: boolean } | null>(null);
   const flameMilestone = usePendingMilestone(presence, presenceUid);
+  // O marco espera a lista do dia assentar: a conclusão que acende o marco
+  // pode ser a mesma que fecha o dia, e a comemoração do dia vem primeiro
+  // (depois dela, a caixa; o marco por último). Depois de aparecer ele fica
+  // até fechar: uma leitura nova da lista não o faz piscar.
+  const [milestoneShown, setMilestoneShown] = useState<number | null>(null);
+  const milestoneReady =
+    isFocused &&
+    !activeTourStep &&
+    !buckets.isFetching &&
+    dayClearedStats === null &&
+    boxSheet === null;
+  useEffect(() => {
+    if (milestoneShown == null && milestoneReady && flameMilestone.milestone != null) {
+      setMilestoneShown(flameMilestone.milestone);
+    }
+  }, [milestoneShown, milestoneReady, flameMilestone.milestone]);
+  // A caixa que fechou abrindo: o prêmio chegou depois, a folha reabre
+  // quando nada mais estiver na frente.
+  const [boxLate, setBoxLate] = useState(false);
+  useEffect(() => {
+    if (boxLate && isFocused && !activeTourStep && boxSheet === null && dayClearedStats === null && milestoneShown === null) {
+      setBoxLate(false);
+      setBoxSheet({ ready: true });
+    }
+  }, [boxLate, isFocused, activeTourStep, boxSheet, dayClearedStats, milestoneShown]);
   // Days we've SEEN open work on this session. A Set, not a single slot: the
   // window between "list empties" and "modal fires" is a whole round-trip, so
   // a slot would be overwritten by any day the user arrows to meanwhile — and
@@ -1538,22 +1563,15 @@ export default function HomeScreen() {
         status={presence}
         ready={boxSheet?.ready ?? false}
         onClose={() => setBoxSheet(null)}
+        onLatePrize={() => setBoxLate(true)}
       />
 
-      {/* O marco espera a lista do dia assentar: a conclusão que acende o
-         marco pode ser a mesma que fecha o dia, e a comemoração do dia vem
-         primeiro (depois dela, a caixa; o marco por último). */}
       <FlameMilestoneModal
-        milestone={
-          isFocused &&
-          !activeTourStep &&
-          !buckets.isFetching &&
-          dayClearedStats === null &&
-          boxSheet === null
-            ? flameMilestone.milestone
-            : null
-        }
-        onClose={flameMilestone.markSeen}
+        milestone={isFocused ? milestoneShown : null}
+        onClose={() => {
+          flameMilestone.markSeen(milestoneShown);
+          setMilestoneShown(null);
+        }}
       />
 
       <MoodCheckinPrompt enabled={tourFinished && !activeTourStep && isFocused && !firstDay} />

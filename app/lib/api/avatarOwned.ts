@@ -11,8 +11,8 @@ import { supabase } from '@/lib/supabase';
  * (`avatar_catalog_option`: part, field, value). O app só LÊ a própria linha
  * (RLS); quem escreve são as funções do servidor (a caixa, hoje).
  *
- * O editor do boneco lê isto pra destravar a peça ganha; o `set_avatar`
- * confere o mesmo inventário no servidor.
+ * O editor do boneco lê isto pra destravar a peça ganha. O `set_avatar` só
+ * passa a conferir este inventário no servidor na v4 do boneco.
  */
 
 export const avatarOwnedKeys = {

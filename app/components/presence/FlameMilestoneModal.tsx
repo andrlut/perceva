@@ -54,10 +54,11 @@ export function usePendingMilestone(status: PresenceStatus | null, uid: string |
     };
   }, [reached, uid, start]);
 
-  const markSeen = () => {
-    if (pending == null || uid == null || start == null) return;
-    const slot = `${SEEN_KEY}:${uid}:${start}:${pending}`;
+  // Carimba o marco que foi mostrado (a leitura pode ter mudado no meio).
+  const markSeen = (shown: number | null = pending) => {
     setPending(null);
+    if (shown == null || uid == null || start == null) return;
+    const slot = `${SEEN_KEY}:${uid}:${start}:${shown}`;
     AsyncStorage.setItem(slot, '1').catch(() => {});
   };
 

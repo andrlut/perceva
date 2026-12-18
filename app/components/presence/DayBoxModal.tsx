@@ -50,11 +50,14 @@ export function DayBoxModal({
   status,
   ready,
   onClose,
+  onLatePrize,
 }: {
   visible: boolean;
   status: PresenceStatus | null;
   ready: boolean;
   onClose: () => void;
+  /** A folha fechou antes da resposta e o prêmio chegou depois: reabra. */
+  onLatePrize?: () => void;
 }) {
   const { t } = useT();
   const reduceMotion = useReducedMotion();
@@ -69,6 +72,8 @@ export function DayBoxModal({
   const attempt = useRef(0);
   const tick = useRef<ReturnType<typeof setInterval> | null>(null);
   const slowTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // O dia da caixa que ficou abrindo quando a folha fechou.
+  const late = useRef<string | null>(null);
 
   const tilt = useSharedValue(0);
   const lift = useSharedValue(0);
@@ -101,7 +106,18 @@ export function DayBoxModal({
     ring.value = 0;
     prizeScale.value = 0.3;
     prizeOpacity.value = 0;
-    if (!reduceMotion) {
+    const opened = status ? boxOf(status, status.today) : null;
+    if (status && opened && !opened.revoked) {
+      // A caixa de hoje já foi aberta (a resposta chegou com a folha fechada):
+      // mostra o prêmio.
+      late.current = null;
+      setOdds(status.odds);
+      reveal(boxPrize(opened));
+    } else if (openBox.isPending) {
+      // A abertura de antes ainda está no ar: espera ela, com o indicador.
+      setPhase('recovering');
+      setSlow(true);
+    } else if (!reduceMotion) {
       // Respira enquanto espera o toque.
       lift.value = withRepeat(
         withSequence(withTiming(-6, { duration: 900 }), withTiming(0, { duration: 900 })),
@@ -159,13 +175,21 @@ export function DayBoxModal({
   };
 
   // A caixa já tinha sido aberta (a resposta da primeira vez se perdeu na
-  // rede): assim que a leitura nova chegar, mostra o prêmio guardado.
+  // rede, ou a folha reabriu com a abertura ainda no ar): assim que a leitura
+  // nova chegar, mostra o prêmio guardado.
+  const pendingError = openBox.isError ? openBox.error : null;
   useEffect(() => {
     if (phase !== 'recovering') return;
     const b = status ? boxOf(status, status.today) : null;
     if (status && b && !b.revoked) {
       setOdds(status.odds);
       reveal(boxPrize(b));
+      return;
+    }
+    if (openBox.isPending) return;
+    if (pendingError && !(pendingError instanceof PresenceError && pendingError.reason === 'box_opened')) {
+      setErrorKey('network');
+      setPhase('error');
       return;
     }
     // a leitura não trouxe a caixa: diz que já foi aberta e deixa fechar
@@ -175,7 +199,23 @@ export function DayBoxModal({
     }, 5000);
     return () => clearTimeout(give);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, status]);
+  }, [phase, status, openBox.isPending, pendingError]);
+
+  // Fechou abrindo: quando a leitura trouxer a caixa de hoje, pede pra
+  // reabrir e mostrar o prêmio. Virou o dia, esquece.
+  useEffect(() => {
+    if (visible || !late.current || !status) return;
+    if (late.current !== status.today) {
+      late.current = null;
+      return;
+    }
+    const b = boxOf(status, status.today);
+    if (b && !b.revoked) {
+      late.current = null;
+      onLatePrize?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, status]);
 
   const onTapBox = () => {
     if (!status || !ready || phase !== 'closed' || openBox.isPending) return;
@@ -205,15 +245,15 @@ export function DayBoxModal({
     slowTimer.current = setTimeout(() => setSlow(true), SLOW_MS);
     openBox.mutate(status.today, {
       onSuccess: (r) => {
+        track('presence_box_opened', {
+          prize: r.prize.kind,
+          amount: r.prize.kind === 'coins' ? r.prize.coins : 1,
+        });
         const wait = Math.max(0, MIN_SHAKE_MS - (Date.now() - started));
         setTimeout(() => {
           if (attempt.current !== mine) return;
           setOdds(r.odds);
           reveal(r.prize);
-          track('presence_box_opened', {
-            prize: r.prize.kind,
-            amount: r.prize.kind === 'coins' ? r.prize.coins : 1,
-          });
         }, wait);
       },
       onError: (e) => {
@@ -238,6 +278,8 @@ export function DayBoxModal({
 
   const close = () => {
     if (busy && !slow) return;
+    // fechou abrindo: o prêmio que chegar depois reabre a folha
+    late.current = busy && status ? status.today : null;
     onClose();
   };
 
