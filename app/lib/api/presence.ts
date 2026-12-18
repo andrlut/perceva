@@ -7,7 +7,7 @@ import { presencaLiberada } from '@/lib/presence/flags';
 import { supabase } from '@/lib/supabase';
 
 /**
- * A presença (migration 20261218000001_presence): a Chama, as folgas, a moeda
+ * A presença (migration 20261218000003_presence): a Chama, as folgas, a moeda
  * de presença, a caixa do dia e a Dedicação. Tudo é decidido no SERVIDOR:
  *
  * - `presence_sync(p_tz, p_source)` é a leitura. Grava o fuso do aparelho,

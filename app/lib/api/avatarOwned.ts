@@ -6,7 +6,7 @@ import { supabase } from '@/lib/supabase';
 
 /**
  * O inventário do boneco: as peças GANHAS pela conta (caixa do dia, evento,
- * parceria). Tabela `avatar_owned` (migration 20261218000001_presence), uma
+ * parceria). Tabela `avatar_owned` (migration 20261218000003_presence), uma
  * linha por peça, chave = a mesma do catálogo do servidor
  * (`avatar_catalog_option`: part, field, value). O app só LÊ a própria linha
  * (RLS); quem escreve são as funções do servidor (a caixa, hoje).
