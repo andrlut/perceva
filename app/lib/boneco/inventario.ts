@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useAvatarOwned } from '@/lib/api/avatarOwned';
-import { presencaLiberada } from '@/lib/presence/flags';
+import { usePresence } from '@/lib/api/presence';
 
 /**
  * As peças GANHAS do boneco que a página do editor precisa saber (protocolo 2, 18/12):
@@ -12,8 +12,9 @@ import { presencaLiberada } from '@/lib/presence/flags';
  * Quem garante é o servidor: o `set_avatar` da v4 recusa (`item_required`) uma peça ganha fora do
  * inventário. Este arquivo só decide o que a página MOSTRA.
  *
- * O inventário vem de `useAvatarOwned` (lib/api/avatarOwned.ts) e a caixa de `presencaLiberada`
- * (lib/presence/flags.ts), que chegam com a presença.
+ * O inventário vem de `useAvatarOwned` (lib/api/avatarOwned.ts). A caixa existe quando o SERVIDOR liga a
+ * presença pra esta conta (`usePresence`, a mesma leitura da Home, em cache): no Perceva Dev, uma conta
+ * fora da lista da presença não vê fantasia trancada dizendo que sai de uma caixa que ela não tem.
  *
  * `pronto`: o editor só abre com o inventário lido (components/boneco/BonecoWeb). A página monta as
  * opções UMA vez, ao abrir: uma peça ganha que ela não desenhou (de evento ou de parceria, ou qualquer
@@ -27,6 +28,7 @@ export const chaveDoItem = (r: { part: string; field: string; value: string }) =
 
 export function useInventarioDoBoneco(): { itens: string[]; caixa: boolean; pronto: boolean } {
   const owned = useAvatarOwned();
+  const presence = usePresence();
   const itens = useMemo(() => (owned.data ?? []).map(chaveDoItem), [owned.data]);
-  return { itens, caixa: presencaLiberada(), pronto: !owned.isLoading };
+  return { itens, caixa: presence.data?.enabled === true, pronto: !owned.isLoading && !presence.isLoading };
 }
