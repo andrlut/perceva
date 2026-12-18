@@ -17,10 +17,12 @@ import {
   scheduleNightlyCheckin,
   scheduleWeeklySummary,
   syncAvisos,
+  syncMealReminders,
   syncTaskReminders,
 } from './scheduler';
 import type { NotificationLocale } from './constants';
 import { avisoLiberado, planAvisos, type AvisoInput } from './aviso';
+import { armMealReminders, type MealReminderInput } from './mealReminders';
 import { planTaskReminders, type TaskReminderSource } from './taskReminders';
 
 export {
@@ -41,7 +43,8 @@ export {
 } from './scheduler';
 export { NOTIFICATION_IDS, type NotificationLocale } from './constants';
 export { canHaveReminder } from './taskReminders';
-export { scheduleAvisoTest } from './scheduler';
+export { scheduleAvisoTest, scheduleMealTest } from './scheduler';
+export type { MealReminderInput } from './mealReminders';
 
 /** Per-type notification toggles + times from Settings (the master switch is
  *  handled separately). Each maps to a real scheduled notification. */
@@ -137,6 +140,36 @@ async function applyAvisos(): Promise<void> {
   await syncAvisos(plan, avisoLocale);
 }
 
+// ─── Comer bem (mealReminders.ts) — same "unknown touches nothing" rule ──
+
+let mealInput: MealReminderInput = { known: false };
+let mealLocale: NotificationLocale = 'pt-BR';
+
+/** Runs INSIDE the chain only, after the notices and BEFORE the practice
+ *  reminders (they size their room from what is pending). */
+async function applyMealReminders(): Promise<void> {
+  const input = mealInput;
+  if (!input.known) return;
+  const plan = armMealReminders(input, mealLocale, new Date());
+  if (plan.length > 0 && !(await hasNotificationPermission())) return;
+  await syncMealReminders(plan, mealLocale);
+}
+
+/** Tell the notification system what the meal reminders should be. */
+export function setMealReminders(
+  input: MealReminderInput,
+  locale: NotificationLocale,
+): Promise<void> {
+  mealInput = input;
+  mealLocale = locale;
+  return enqueue(applyMealReminders);
+}
+
+/** Re-plan the meal reminders (back to the front: the window moves). */
+export function refreshMealReminders(): Promise<void> {
+  return enqueue(applyMealReminders);
+}
+
 function enqueue(step: () => Promise<void>): Promise<void> {
   const run = setupChain.then(step);
   // Never let one failed run poison the chain for every later one.
@@ -212,6 +245,7 @@ export function setupNotifications(
     // on-screen notices) are now counted in the room the practice reminders
     // have.
     await applyAvisos();
+    await applyMealReminders();
     await applyTaskReminders();
   });
 }

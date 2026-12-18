@@ -33,6 +33,7 @@ import { LimitReachedHost } from '@/components/premium/LimitReachedHost';
 import { useRecoveryStore, useRegisterRecoveryListener, useSession } from '@/lib/auth';
 import { AutoFillSync } from '@/lib/autofill/AutoFillSync';
 import { AvisoSync } from '@/lib/notifications/AvisoSync';
+import { MealRemindersSync } from '@/lib/notifications/MealRemindersSync';
 import { TaskRemindersSync } from '@/lib/notifications/TaskRemindersSync';
 import { useNotificationsSetup } from '@/lib/notifications/useNotificationsSetup';
 import { usePurchasesSetup } from '@/lib/purchases';
@@ -190,6 +191,7 @@ export default function RootLayout() {
         {/* Perceva Dev only (each gates itself): the automatic practices and
             the on-screen notice. Render nothing. */}
         <AvisoSync />
+        <MealRemindersSync />
         <AutoFillSync />
         <ThemeProvider
           value={

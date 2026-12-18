@@ -120,6 +120,17 @@ export type AppEventName =
    */
   | 'measure_log'
   | 'measure_auto_complete'
+  /**
+   * Comer bem (lib/meals, Perceva Dev). Counts only: never a meal, a rating,
+   * a dish, a macro or the practice. `meal_setup`: a practice was saved as
+   * Refeições (`meals`, `reminders` = how many ring, `numbers`).
+   * `meal_reminder_open`: a meal reminder was tapped (`how` = tap | button).
+   * `meal_day_done`: every meal of a day was noted and the practice completed
+   * (`via` = note | fill).
+   */
+  | 'meal_setup'
+  | 'meal_reminder_open'
+  | 'meal_day_done'
   /*
    * Boneco (the 3D avatar, components/boneco). Only counts, origins and
    * reasons: never the look, never a piece name, nothing from the inclusion

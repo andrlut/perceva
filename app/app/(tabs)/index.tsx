@@ -21,6 +21,8 @@ import { CompleteTaskSheet } from '@/components/CompleteTaskSheet';
 import { useMeasureCards } from '@/components/practices/useMeasureCards';
 import { AutoFillBanner } from '@/components/autofill/AutoFillBanner';
 import { useAutoCards } from '@/components/autofill/useAutoCards';
+import { MealBackfillCard } from '@/components/meals/MealBackfillCard';
+import { useMealCards } from '@/components/meals/useMealCards';
 import { ScreenUseCard } from '@/components/aviso/ScreenUseCard';
 import { DayClearedCelebration } from '@/components/DayClearedCelebration';
 import { DaySeal } from '@/components/DaySeal';
@@ -80,6 +82,7 @@ import {
   useTourStore,
 } from '@/lib/tour/store';
 import {
+  type CompleteTaskResult,
   useActiveTasks,
   useCompleteTask,
   useHomeBuckets,
@@ -667,17 +670,25 @@ export default function HomeScreen() {
   // completes the practice when the day's sum reaches the target.
   // Prática automática (Perceva Dev): the ⚡ line with the day's value.
   const autoCard = useAutoCards(selectedKey);
+  const onPracticeAutoComplete = (done: CompleteTaskResult) => {
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    emitTourEvent(M1_EVENTS.TASK_COMPLETED);
+    setFloats((prev) => [
+      ...prev,
+      { id: Date.now(), xp: done.xp_granted, coins: done.coins_granted },
+    ]);
+  };
   const measure = useMeasureCards({
     dateKey: selectedKey,
     tasks: dayOpen,
-    onAutoComplete: (done) => {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      emitTourEvent(M1_EVENTS.TASK_COMPLETED);
-      setFloats((prev) => [
-        ...prev,
-        { id: Date.now(), xp: done.xp_granted, coins: done.coins_granted },
-      ]);
-    },
+    onAutoComplete: onPracticeAutoComplete,
+  });
+  // Comer bem (Perceva Dev): meal pills on the card, the sheet, and the
+  // tapped meal reminders (this tab answers them while in front).
+  const meal = useMealCards({
+    dateKey: selectedKey,
+    onAutoComplete: onPracticeAutoComplete,
+    focusActive: isFocused,
   });
 
   // ── Lembrete por prática: a tapped reminder asks for ONE practice ──────
@@ -1104,6 +1115,7 @@ export default function HomeScreen() {
         }
         measure={measure.cardMeasure(task)}
         auto={autoCard(task)}
+        meal={meal.cardMeal(task)}
       />
     );
     // A tapped reminder rings its practice (see reminderFocus above).
@@ -1258,6 +1270,10 @@ export default function HomeScreen() {
                         a tour step owns the screen. */}
                     <LetterHomeCard enabled={!activeTourStep && tourFinished} />
                     <AutoFillBanner enabled={!activeTourStep} />
+                    <MealBackfillCard
+                      enabled={!activeTourStep && isToday}
+                      onAutoComplete={onPracticeAutoComplete}
+                    />
                     <ScreenUseCard enabled={!activeTourStep && isToday} />
                     <NotificationOptInCard enabled={!activeTourStep} />
                     {/* Minha Semana — module-gated; renders nothing when off. */}
@@ -1466,6 +1482,7 @@ export default function HomeScreen() {
       ))}
 
       {measure.sheet}
+      {meal.sheet}
 
       <CompleteTaskSheet
         visible={sheetTask !== null}

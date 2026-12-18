@@ -29,6 +29,8 @@ import { SubColoredPips } from '@/components/SubColoredPips';
 import { useMetaLookup } from '@/lib/i18n/meta';
 
 import type { CardAuto } from './autofill/useAutoCards';
+import { mealStatusColor } from './meals/MealLogSheet';
+import type { CardMeal } from './meals/useMealCards';
 import type { CardMeasure } from './practices/useMeasureCards';
 import { CoinMultiplierBadge } from './CoinMultiplierBadge';
 import { ProgressBar } from './ProgressBar';
@@ -65,6 +67,13 @@ interface Props {
    * check still completes by hand when the source missed the day.
    */
   auto?: CardAuto;
+  /**
+   * Refeições (components/meals/useMealCards, Perceva Dev only): one pill per
+   * meal under the meta row, colored by its note. The button (and a swipe
+   * right) opens the sheet on the meal that is due; a pill opens it on that
+   * meal. The last note of the day completes the practice.
+   */
+  meal?: CardMeal;
 }
 
 const SWIPE_COMMIT = 96;
@@ -110,6 +119,7 @@ export function TaskCard({
   isCompleting,
   measure,
   auto,
+  meal,
 }: Props) {
   const { t, locale } = useT();
   // Prática medida: the button adds one step ("+") instead of completing,
@@ -163,6 +173,9 @@ export function TaskCard({
     if (measured) {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
       measured.onOpen();
+    } else if (meal) {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+      meal.onOpen();
     } else if (onSwipeComplete) {
       Haptics.selectionAsync().catch(() => {});
       onSwipeComplete();
@@ -268,7 +281,7 @@ export function TaskCard({
         <View style={[styles.actionPill, styles.actionPillComplete]}>
           <Ionicons name="checkmark-circle" size={22} color="#fff" />
           <Text style={styles.actionLabel}>
-            {t(measured ? 'measure.sheet.submit' : 'home.swipe.complete')}
+            {t(measured ? 'measure.sheet.submit' : meal ? 'meals.card.swipe' : 'home.swipe.complete')}
           </Text>
         </View>
       </Animated.View>
@@ -364,6 +377,36 @@ export function TaskCard({
                 </Text>
               </View>
             )}
+            {meal && (
+              <View style={styles.mealRow}>
+                {meal.slots.map((s) => (
+                  <Pressable
+                    key={s.key}
+                    onPress={() => meal.onOpen(s.key)}
+                    hitSlop={4}
+                    style={[
+                      styles.mealPill,
+                      s.status != null && s.status !== 'skipped' && {
+                        borderColor: mealStatusColor(s.status),
+                      },
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('meals.card.pillA11y', {
+                      meal: s.label,
+                      status: t(s.status ? `meals.status.${s.status}` : 'meals.status.open'),
+                    })}
+                  >
+                    <View style={[styles.mealDot, { backgroundColor: mealStatusColor(s.status) }]} />
+                    <Text
+                      style={[styles.mealText, s.status === 'skipped' && styles.mealTextSkipped]}
+                      numberOfLines={1}
+                    >
+                      {s.label}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            )}
             {auto && (
               <View style={styles.autoRow}>
                 <Ionicons name="flash" size={12} color={tokens.brand.violet2} />
@@ -386,7 +429,7 @@ export function TaskCard({
 
           <Animated.View style={[styles.completeShadow, buttonAnimStyle]}>
             <Pressable
-              onPress={measured ? measured.onStep : onComplete}
+              onPress={measured ? measured.onStep : meal ? () => meal.onOpen() : onComplete}
               onLongPress={measured ? measured.onOpen : onLongPress}
               delayLongPress={350}
               onPressIn={handlePressIn}
@@ -409,7 +452,9 @@ export function TaskCard({
                       ),
                       title: task.title,
                     })
-                  : t('tasks.card.completeA11y', { title: task.title })
+                  : meal
+                    ? t('meals.card.openA11y', { title: task.title })
+                    : t('tasks.card.completeA11y', { title: task.title })
               }
               accessibilityHint={
                 measured
@@ -426,7 +471,11 @@ export function TaskCard({
                 end={{ x: 0, y: 1 }}
                 style={StyleSheet.absoluteFill}
               />
-              <Ionicons name={measured ? 'add' : 'checkmark'} size={20} color="#fff" />
+              <Ionicons
+                name={measured ? 'add' : meal ? 'restaurant' : 'checkmark'}
+                size={meal ? 18 : 20}
+                color="#fff"
+              />
             </Pressable>
           </Animated.View>
         </Animated.View>
@@ -588,6 +637,30 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   autoBar: { flex: 1, minWidth: 40 },
+  mealRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  mealPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: tokens.radius.pill,
+    borderWidth: 1,
+    borderColor: tokens.border.base,
+    maxWidth: 140,
+  },
+  mealDot: { width: 7, height: 7, borderRadius: 4 },
+  mealText: {
+    fontFamily: 'Manrope_700Bold',
+    fontSize: 12,
+    color: tokens.text.mid,
+    flexShrink: 1,
+  },
+  mealTextSkipped: { textDecorationLine: 'line-through', color: tokens.text.dim },
   measureText: {
     fontFamily: 'Manrope_700Bold',
     fontSize: 12,

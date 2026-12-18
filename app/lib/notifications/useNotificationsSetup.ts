@@ -5,12 +5,14 @@ import { useEffect, useRef } from 'react';
 import { AppState, type AppStateStatus, Platform } from 'react-native';
 
 import { useT } from '@/lib/i18n';
+import { openMealReminder } from '@/lib/meals/focus';
 import { useLoadedSettings, useSettingsStore } from '@/lib/settings';
 
 import type { NotificationLocale } from './constants';
 import {
   configureNotificationHandler,
   refreshAvisos,
+  refreshMealReminders,
   refreshTaskReminders,
   registerAppOpen,
   scheduleCheckpoint,
@@ -19,6 +21,7 @@ import {
 } from './index';
 import { requestNotificationPermissions } from './permissions';
 import { openTaskReminder } from './reminderFocus';
+import { isMealReminderData } from './mealReminders';
 import { isTaskReminderData } from './taskReminders';
 import { useLetterReturns } from './useLetterReturns';
 
@@ -139,6 +142,7 @@ export function useNotificationsSetup(queryClient: QueryClient) {
       // that window forward, even when no practice changed.
       void refreshTaskReminders().catch(() => {});
       void refreshAvisos().catch(() => {});
+      void refreshMealReminders().catch(() => {});
     };
     const sub = AppState.addEventListener('change', onChange);
     return () => sub.remove();
@@ -162,6 +166,16 @@ export function useNotificationsSetup(queryClient: QueryClient) {
       // A practice reminder has its own way in (Hoje, pointing at it).
       if (isTaskReminderData(data)) {
         openTaskReminder(data);
+        return;
+      }
+      // A meal reminder: a tap opens the sheet on that meal, a button
+      // (Bem · Mais ou menos · Mal) notes it. Android leaves a notification
+      // whose button was pressed in the tray, so it is dismissed here.
+      if (resp && isMealReminderData(data)) {
+        openMealReminder(data, resp.actionIdentifier);
+        void Notifications.dismissNotificationAsync(resp.notification.request.identifier).catch(
+          () => {},
+        );
         return;
       }
       const route = data?.route;
