@@ -271,7 +271,7 @@ export function MealConfigFields({
           </View>
           <Text style={styles.hint}>
             {goal === false
-              ? t('meals.form.goalInvalid')
+              ? t('meals.form.goalInvalid', { ...MACRO_MAX })
               : goal
                 ? t('meals.form.kcal', { kcal: kcalOf(goal) })
                 : t('meals.form.goalHint')}

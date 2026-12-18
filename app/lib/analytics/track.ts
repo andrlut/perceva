@@ -126,7 +126,8 @@ export type AppEventName =
    * Refeições (`meals`, `reminders` = how many ring, `numbers`).
    * `meal_reminder_open`: a meal reminder was tapped (`how` = tap | button).
    * `meal_day_done`: every meal of a day was noted and the practice completed
-   * (`via` = note | fill).
+   * (`via` = note | fill | close; close = a "Concluir o dia" button on a day
+   * already noted).
    */
   | 'meal_setup'
   | 'meal_reminder_open'

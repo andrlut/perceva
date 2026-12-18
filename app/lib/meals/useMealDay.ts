@@ -52,8 +52,13 @@ export function useMealDay(): {
   ) => Promise<CompleteTaskResult | null>;
   fill: (task: TaskWithSubs, dateKey: string, rating: MealRating) => Promise<CompleteTaskResult | null>;
   /** A day already noted meal by meal that is still open (its completion
-   *  failed, or the person undid it): completes it now. */
-  close: (task: TaskWithSubs, dateKey: string) => Promise<CompleteTaskResult | null>;
+   *  failed, or the person undid it): completes it now. `via` is 'close'
+   *  when the person asked for exactly that (a "Concluir" button). */
+  close: (
+    task: TaskWithSubs,
+    dateKey: string,
+    via?: 'note' | 'close',
+  ) => Promise<CompleteTaskResult | null>;
 } {
   const { ready, update } = useMeals();
   const complete = useCompleteTask();
@@ -61,7 +66,7 @@ export function useMealDay(): {
   const closeIfComplete = async (
     task: TaskWithSubs,
     dateKey: string,
-    via: 'note' | 'fill',
+    via: 'note' | 'fill' | 'close',
   ): Promise<CompleteTaskResult | null> => {
     const latest = useMealsStore.getState().state;
     const config = latest.configs[task.id];
@@ -116,6 +121,6 @@ export function useMealDay(): {
       await fillMealDay(update, task.id, dateKey, rating);
       return closeIfComplete(task, dateKey, 'fill');
     },
-    close: (task, dateKey) => closeIfComplete(task, dateKey, 'note'),
+    close: (task, dateKey, via = 'note') => closeIfComplete(task, dateKey, via),
   };
 }

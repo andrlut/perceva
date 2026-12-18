@@ -77,7 +77,7 @@ export function useMealCards({ dateKey, onAutoComplete, focusActive = false }: O
   const active = useActiveTasks();
 
   const write = async (
-    at: { taskId: string; dateKey: string },
+    at: { taskId: string; dateKey: string; closeOnly?: boolean },
     run: () => Promise<CompleteTaskResult | null>,
   ) => {
     if (busy) return;
@@ -93,10 +93,14 @@ export function useMealCards({ dateKey, onAutoComplete, focusActive = false }: O
         // may not be on this screen (a reminder answered from Hoje): say where
         // it can be completed instead.
         setOpen(null);
-        Alert.alert(
-          t('meals.errors.closeTitle'),
-          t(at.dateKey === todayKey() ? 'meals.errors.closeBody' : 'meals.errors.closeBodyPast'),
-        );
+        if (at.closeOnly) {
+          Alert.alert(t('meals.errors.closeOnlyTitle'), t('meals.errors.closeOnlyBody'));
+        } else {
+          Alert.alert(
+            t('meals.errors.closeTitle'),
+            t(at.dateKey === todayKey() ? 'meals.errors.closeBody' : 'meals.errors.closeBodyPast'),
+          );
+        }
       } else {
         Alert.alert(
           t('meals.errors.note'),
@@ -144,7 +148,9 @@ export function useMealCards({ dateKey, onAutoComplete, focusActive = false }: O
         // Every meal noted but the practice still open (its completion
         // failed, or the person undid it): the button closes the day.
         if (!slot && dayStatus(config, entries).complete) {
-          void write({ taskId: task.id, dateKey }, () => mealDay.close(task, dateKey));
+          void write({ taskId: task.id, dateKey, closeOnly: true }, () =>
+            mealDay.close(task, dateKey, 'close'),
+          );
           return;
         }
         const target = slot ?? nextMeal(config, entries, dateKey, new Date()) ?? config.slots[0]!.key;

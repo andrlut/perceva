@@ -67,7 +67,13 @@ export function MealBackfillCard({
   const meals = useMeals();
   const mealDay = useMealDay();
   const active = useActiveTasks();
-  const [busy, setBusy] = useState(false);
+  // While this card writes, it keeps showing the day it was answered for:
+  // the notes land before the server does, and in between the same day
+  // would read as "already noted, complete it?".
+  const [pending, setPending] = useState<{ taskId: string; dateKey: string; noted: boolean } | null>(
+    null,
+  );
+  const busy = pending != null;
   const on = mealsLiberado() && enabled;
 
   const tasks = on && meals.ready ? (active.data ?? []).filter((x) => meals.state.configs[x.id]) : [];
@@ -101,6 +107,10 @@ export function MealBackfillCard({
       pick = { task, dateKey: first, noted: notedMealDays(meals.state, task.id).has(first) };
     }
   }
+  if (pending) {
+    const frozen = tasks.find((x) => x.id === pending.taskId);
+    if (frozen) pick = { task: frozen, dateKey: pending.dateKey, noted: pending.noted };
+  }
   if (!pick) return null;
   const { task, dateKey, noted } = pick;
 
@@ -119,7 +129,7 @@ export function MealBackfillCard({
 
   const run = async (write: () => Promise<CompleteTaskResult | null>) => {
     if (busy) return;
-    setBusy(true);
+    setPending({ taskId: task.id, dateKey, noted });
     try {
       const result = await write();
       if (result) onAutoComplete(result);
@@ -127,7 +137,8 @@ export function MealBackfillCard({
     } catch (err) {
       if (err instanceof MealCloseError) {
         // The notes are kept; this card stays to complete the day later.
-        Alert.alert(t('meals.errors.closeTitle'), t('meals.fill.closeFailed'));
+        if (noted) Alert.alert(t('meals.errors.closeOnlyTitle'), t('meals.errors.closeOnlyBody'));
+        else Alert.alert(t('meals.errors.closeTitle'), t('meals.fill.closeFailed'));
       } else {
         Alert.alert(
           t('meals.errors.note'),
@@ -135,11 +146,11 @@ export function MealBackfillCard({
         );
       }
     } finally {
-      setBusy(false);
+      setPending(null);
     }
   };
   const fill = (rating: MealRating) => run(() => mealDay.fill(task, dateKey, rating));
-  const close = () => run(() => mealDay.close(task, dateKey));
+  const close = () => run(() => mealDay.close(task, dateKey, 'close'));
 
   return (
     <View style={styles.card} accessibilityRole="summary">
