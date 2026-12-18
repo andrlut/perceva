@@ -64,10 +64,8 @@ export const DIARY_KEEP_DAYS = 120;
 /** A dismissed day leaves the window long before this. */
 const DISMISS_KEEP_DAYS = 14;
 
-// Read OUTSIDE this file too: the Missões "Comer bem" mission reads this key
-// and the `configs` map (taskId → config) on its own
-// (app/lib/quests/practiceKinds.ts). Renaming either breaks it silently:
-// change both together.
+// Other features never read this key: they go through `useMealPractices()`
+// (the Missões "Comer bem" mission does).
 const KEY_PREFIX = 'perceva.meals.v1.';
 const storageKey = (owner: string) => `${KEY_PREFIX}${owner}`;
 
