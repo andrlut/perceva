@@ -26,6 +26,7 @@ import {
   type PresenceStatus,
   useOpenBox,
 } from '@/lib/api/presence';
+import { nomeDaGanha } from '@/lib/boneco/ganhas.gen';
 import { useT } from '@/lib/i18n';
 import { tokens } from '@/theme';
 
@@ -59,7 +60,7 @@ export function DayBoxModal({
   /** A folha fechou antes da resposta e o prêmio chegou depois: reabra. */
   onLatePrize?: () => void;
 }) {
-  const { t } = useT();
+  const { t, locale } = useT();
   const reduceMotion = useReducedMotion();
   const openBox = useOpenBox();
   const [phase, setPhase] = useState<Phase>('closed');
@@ -330,7 +331,7 @@ export function DayBoxModal({
               <ActivityIndicator color={P.flameCore} />
             ) : phase === 'revealed' && prize ? (
               <>
-                <Text style={styles.prizeText}>{prizeLabel(prize, t)}</Text>
+                <Text style={styles.prizeText}>{prizeLabel(prize, t, locale)}</Text>
                 {prize.kind === 'item' ? <Text style={styles.hint}>{t('presence.box.prizeItemHint')}</Text> : null}
               </>
             ) : phase === 'error' ? (
@@ -385,10 +386,11 @@ function sameOdd(o: PresenceOdd, p: PresencePrize): boolean {
   return o.kind === p.kind;
 }
 
-function prizeLabel(p: PresencePrize, t: ReturnType<typeof useT>['t']): string {
+function prizeLabel(p: PresencePrize, t: ReturnType<typeof useT>['t'], locale: string): string {
   if (p.kind === 'coins') return t('presence.box.prizeCoins', { count: p.coins });
   if (p.kind === 'folga') return t('presence.box.prizeFolga');
-  return t('presence.box.prizeItem');
+  const name = nomeDaGanha(p.part, p.field, p.value, locale);
+  return name ? t('presence.box.prizeItemNamed', { name }) : t('presence.box.prizeItem');
 }
 
 function PrizeIcon({ prize }: { prize: PresencePrize }) {

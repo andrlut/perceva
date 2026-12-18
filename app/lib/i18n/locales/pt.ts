@@ -5339,6 +5339,7 @@ const pt: Translations = {
       prizeCoins: '+{{count}} de presença',
       prizeFolga: '+1 folga',
       prizeItem: 'Peça nova pro seu boneco',
+      prizeItemNamed: 'Peça nova pro seu boneco: {{name}}',
       prizeItemHint: 'Ela já está no editor do boneco.',
       odds: 'Chances',
       oddCoins: '{{amount}} de presença',

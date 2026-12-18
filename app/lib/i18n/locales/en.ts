@@ -5305,6 +5305,7 @@ const en = {
       prizeCoins: '+{{count}} presence',
       prizeFolga: '+1 rest day',
       prizeItem: 'A new piece for your character',
+      prizeItemNamed: 'A new piece for your character: {{name}}',
       prizeItemHint: 'It is waiting in the character editor.',
       odds: 'Odds',
       oddCoins: '{{amount}} presence',
