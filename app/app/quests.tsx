@@ -43,6 +43,7 @@ import { freeLimitEntity, useLimitModalStore, useQuestLimit } from '@/lib/premiu
 import type { QuestTemplate, QuestWithProgress } from '@/lib/db/types';
 import { DAY_KIND, daySpec, isDayQuest, isMissionQuest } from '@/lib/quests/days';
 import type { PracticeKind } from '@/lib/quests/practiceKinds';
+import { DedicationCard } from '@/components/presence/DedicationCard';
 import { useBeginDayQuest } from '@/lib/quests/useBeginDayQuest';
 import { usePullToRefresh } from '@/lib/usePullToRefresh';
 import { confirmAction, showInfo } from '@/lib/util/confirm';
@@ -519,11 +520,7 @@ export default function QuestBoardScreen() {
           </View>
         ) : (
           <>
-            {/* presence:DedicationCard — o cartão Dedicação (chat `presenca`, PR #639)
-                entra aqui, no topo, acima de "Em andamento". Na integração, troque
-                este comentário por `<DedicationCard compact />` e importe
-                `{ DedicationCard }` de '@/components/presence/DedicationCard'.
-                Ele mesmo devolve null fora do Perceva Dev ou sem acesso. */}
+            <DedicationCard compact />
 
             {/* ── Active section ────────────────────────────────────── */}
             {activeSorted.length > 0 ? (
