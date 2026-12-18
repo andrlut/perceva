@@ -1,8 +1,11 @@
 name: CI
 
 on:
+  # release/1.4: fixes for the 1.4.0 binary after the 1.5.0 cut get the same
+  # typecheck + lint (docs/corte-1.5-correcao-1.4.md). publish-ota below
+  # still only runs on a push to main.
   pull_request:
-    branches: [main]
+    branches: [main, release/1.4]
   push:
     branches: [main]
 
