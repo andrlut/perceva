@@ -2,10 +2,14 @@ import { Platform } from 'react-native';
 
 import type PurchasesModule from 'react-native-purchases';
 import type {
+  PRODUCT_CATEGORY,
   PurchasesOffering,
   PurchasesPackage,
+  PurchasesStoreProduct,
   SubscriptionOption,
 } from 'react-native-purchases';
+
+import { isCreditPack } from './creditPacks';
 
 /**
  * RevenueCat core — thin, guarded wrapper around react-native-purchases.
@@ -23,9 +27,17 @@ import type {
  */
 
 let Purchases: typeof PurchasesModule | null = null;
+/** The SDK's own enum value, read from the same guarded require (a static
+ *  import of a value would crash where the module is missing). */
+let NON_SUBSCRIPTION: PRODUCT_CATEGORY | null = null;
 try {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  Purchases = (require('react-native-purchases') as { default: typeof PurchasesModule }).default ?? null;
+  const mod = require('react-native-purchases') as {
+    default: typeof PurchasesModule;
+    PRODUCT_CATEGORY?: typeof PRODUCT_CATEGORY;
+  };
+  Purchases = mod.default ?? null;
+  NON_SUBSCRIPTION = mod.PRODUCT_CATEGORY?.NON_SUBSCRIPTION ?? null;
 } catch {
   Purchases = null;
 }
@@ -169,5 +181,50 @@ export async function presentOfferCodeSheet(): Promise<boolean> {
 export async function hasEverHadPremium(): Promise<boolean> {
   if (!ensureConfigured()) return false;
   const info = await Purchases!.getCustomerInfo();
-  return info.entitlements.all['premium'] != null || info.allPurchasedProductIdentifiers.length > 0;
+  // A credit pack is not a subscription: buying one must not cost the
+  // person a first-subscription code.
+  return (
+    info.entitlements.all['premium'] != null ||
+    info.allPurchasedProductIdentifiers.some((id) => !isCreditPack(id))
+  );
+}
+
+/* ───────────────── AI credit packs (see lib/purchases/creditPacks.ts) ───────────────── */
+
+/** The store products for these pack ids, in the order given. A product the
+ *  store did not return (not created yet, not in this country) is left out. */
+export async function getCreditPackProducts(ids: readonly string[]): Promise<PurchasesStoreProduct[]> {
+  if (!ensureConfigured()) return [];
+  const products = await Purchases!.getProducts(
+    [...ids],
+    NON_SUBSCRIPTION ?? undefined,
+  );
+  const byId = new Map(products.map((p) => [p.identifier, p]));
+  return ids.flatMap((id) => {
+    const p = byId.get(id);
+    return p ? [p] : [];
+  });
+}
+
+/** 'pending' = the store took the order but the payment is not confirmed yet
+ *  (Google's pending payments): the credits come when the webhook hears. */
+export type PackOutcome = 'bought' | 'cancelled' | 'pending';
+
+/**
+ * Buy one pack. The credits are added by the revenuecat-webhook, a moment
+ * after the store confirms — never here: the caller waits for ai_access to
+ * show them. Store/network errors throw.
+ */
+export async function purchaseCreditPack(product: PurchasesStoreProduct): Promise<PackOutcome> {
+  if (!ensureConfigured()) return 'cancelled';
+  try {
+    await Purchases!.purchaseStoreProduct(product);
+    return 'bought';
+  } catch (e) {
+    const err = e as { userCancelled?: boolean; code?: string };
+    if (err.userCancelled) return 'cancelled';
+    // PURCHASES_ERROR_CODE.PAYMENT_PENDING_ERROR
+    if (err.code === '20') return 'pending';
+    throw e;
+  }
 }

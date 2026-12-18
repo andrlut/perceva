@@ -16,6 +16,7 @@ import { screenGuidePrompt } from '@/lib/guide';
 import { useCharacter } from '@/lib/api/character';
 import { useT } from '@/lib/i18n';
 import { useIsPremium } from '@/lib/premium';
+import { purchasesAvailable } from '@/lib/purchases';
 import { confirmAction, showInfo } from '@/lib/util/confirm';
 import { tokens } from '@/theme';
 
@@ -25,8 +26,10 @@ import { tokens } from '@/theme';
  * the AI does today, the Claude connector and the on/off switch. Every AI
  * feature that ships gets its row here.
  *
- *   credits card      the month's balance (Premium), the Premium invitation
- *                     (free) or "indisponível agora" (server switched off)
+ *   credits card      the month's balance (Premium), the bought balance
+ *                     (packs only), the Premium invitation (free) or
+ *                     "indisponível agora" (server switched off); with the
+ *                     sale open, the door to the packs (app/ai-credits.tsx)
  *   Usar agora        Conte seu dia · Resumo da semana
  *   Ligações          Conectar ao Claude · the "IA no app" switch
  *
@@ -43,11 +46,12 @@ const HELP = 'suaIa.help';
 
 /** The screen's guide: ONE ordered list feeds the sheet AND the AI prompt
  *  (docs/informativo-de-tela.md). Every option of the screen is here. */
-const SUA_IA_GUIDE_ITEMS = ['credits', 'dayVoice', 'week', 'connector', 'toggle'] as const;
+const SUA_IA_GUIDE_ITEMS = ['credits', 'buy', 'dayVoice', 'week', 'connector', 'toggle'] as const;
 type GuideKey = (typeof SUA_IA_GUIDE_ITEMS)[number];
 
 const GUIDE_ICONS: Record<GuideKey, keyof typeof Ionicons.glyphMap> = {
   credits: 'sparkles-outline',
+  buy: 'bag-add-outline',
   dayVoice: 'mic-outline',
   week: 'calendar-outline',
   connector: 'chatbubbles-outline',
@@ -99,6 +103,9 @@ export default function SuaIaScreen() {
     else router.replace('/');
   };
   const openPremium = () => router.push('/premium?source=settings');
+  // The credit packs, while the sale is open and this binary can buy.
+  const canBuyPacks = ai?.packs === true && purchasesAvailable();
+  const openPacks = () => router.push('/ai-credits');
 
   // What a request costs, as the caption's tail: "1 crédito" / "sem custo".
   const costLabel = (cost: number | null) =>
@@ -109,7 +116,7 @@ export default function SuaIaScreen() {
     status === 'down'
       ? t('suaIa.unavailable')
       : status === 'free'
-        ? t('suaIa.rows.dayVoice.subFree')
+        ? t(canBuyPacks ? 'suaIa.rows.dayVoice.subFreePacks' : 'suaIa.rows.dayVoice.subFree')
         : caption(t('suaIa.rows.dayVoice.sub'), costLabel(creditCost(ai, 'day_voice')));
   // The week's numbers are free for everyone and need no AI, so this row
   // never closes; without a price from the server it costs nothing.
@@ -131,10 +138,14 @@ export default function SuaIaScreen() {
   // from then on. Shown to whoever has the AI or still has a consent on
   // file, so it can always be revoked — the rule of Ajustes › Sua IA.
   const showSwitch = aiOn || aiConsent;
-  // The guide lists what THIS person has on screen: no switch, no item.
+  // The guide lists what THIS person has on screen: no switch (or no sale),
+  // no item.
   const guideKeys = useMemo(
-    () => SUA_IA_GUIDE_ITEMS.filter((k) => k !== 'toggle' || showSwitch),
-    [showSwitch],
+    () =>
+      SUA_IA_GUIDE_ITEMS.filter(
+        (k) => (k !== 'toggle' || showSwitch) && (k !== 'buy' || canBuyPacks),
+      ),
+    [showSwitch, canBuyPacks],
   );
   const guidePrompt = useMemo(() => screenGuidePrompt(t, HELP, guideKeys), [t, guideKeys]);
   const handleSwitch = async (on: boolean) => {
@@ -179,7 +190,12 @@ export default function SuaIaScreen() {
           contentContainerStyle={[styles.content, { paddingBottom: bottomClearance }]}
           showsVerticalScrollIndicator={false}
         >
-          <AiCreditsCard status={status} access={ai} onPremium={openPremium} />
+          <AiCreditsCard
+            status={status}
+            access={ai}
+            onPremium={openPremium}
+            onBuy={canBuyPacks ? openPacks : undefined}
+          />
 
           <Text style={styles.section} accessibilityRole="header">
             {t('suaIa.sections.use')}
