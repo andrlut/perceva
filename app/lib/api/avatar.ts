@@ -16,7 +16,8 @@ import { supabase } from '@/lib/supabase';
  *   do Premium (quem não assina só mantém a peça Premium que já vestia NAQUELE campo) e devolve o look
  *   normalizado com o `updated_at` (relógio do servidor) e o `saved_at` (a hora do Salvar que o aparelho
  *   mandou em `p_em`). Recusas: 'avatar_off' (sem acesso), 'avatar_invalid' (look que o catálogo do
- *   servidor não conhece) e 'premium_required'.
+ *   servidor não conhece), 'premium_required' e, desde a v4 (18/12), 'item_required' (uma peça ganha
+ *   — fantasia, evento, parceria — que não está no inventário `avatar_owned` da conta).
  *
  * Quem decide o que fazer com cada resposta é lib/boneco/store.ts; aqui só se fala com o servidor. Nada
  * daqui roda pra quem não vê o boneco (lib/boneco/flags.ts): os hooks recebem esse portão no `enabled`.
@@ -43,7 +44,7 @@ export interface AvatarServerLook {
 }
 
 /** `network` = qualquer coisa que não seja uma recusa do servidor (sem internet, erro, resposta estranha) */
-export type AvatarSaveFailure = 'avatar_off' | 'avatar_invalid' | 'premium_required' | 'network';
+export type AvatarSaveFailure = 'avatar_off' | 'avatar_invalid' | 'premium_required' | 'item_required' | 'network';
 
 export type AvatarSaveResult =
   | ({ ok: true } & AvatarServerLook)
@@ -96,6 +97,7 @@ export function avatarFailure(err: unknown): AvatarSaveFailure {
   const raw = (err as { message?: unknown } | null)?.message;
   const msg = typeof raw === 'string' ? raw : '';
   if (msg.includes('premium_required')) return 'premium_required';
+  if (msg.includes('item_required')) return 'item_required';
   if (msg.includes('avatar_invalid')) return 'avatar_invalid';
   if (msg.includes('avatar_off')) return 'avatar_off';
   return 'network';
@@ -218,7 +220,7 @@ export function useSaveAvatar() {
       } else if (res.reason === 'avatar_off') {
         // a conta deixou de guardar: o app volta a só usar o aparelho, sem aviso
         void qc.invalidateQueries({ queryKey: avatarKeys.access(uid) });
-      } else if (res.reason === 'premium_required') {
+      } else if (res.reason === 'premium_required' || res.reason === 'item_required') {
         // o aparelho volta pro look que a conta aceitou (lib/boneco/store.ts): a leitura nova é que leva
         void qc.invalidateQueries({ queryKey: avatarKeys.look(uid) });
       }

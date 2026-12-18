@@ -47,6 +47,9 @@ import {
  *    batem com as da conta). O look recusado fica guardado na memória: se a assinatura chegar nesta sessão
  *    (comprou no paywall que o Salvar abriu), ele volta e sobe na hora (retomaPremium). Quem salvou no
  *    editor recebe a resposta (o editor abre o /premium).
+ *  - 'item_required' (v4) = uma peça ganha fora do inventário da conta: como o premium_required, o look
+ *    fica 'recusado' e sem `base` e o aparelho volta pro look da conta, mas nada espera na memória (não há
+ *    assinatura que destrave: a peça vem da caixa, de um evento ou de uma parceria).
  *  - A conta tem um look mais novo (outro aparelho), ou o aparelho não tem nenhum (celular novo,
  *    reinstalou): o aparelho passa a usar o da conta, SEM foto (a página no modo 'vivo' não devolve foto;
  *    o Perfil completo desenha o boneco ao vivo, e o topo e a barra mostram o Emblema até o próximo
@@ -222,6 +225,9 @@ export const useBonecoStore = create<BonecoStoreState>((set, get) => {
       // sem `base`, a próxima conferência traz o look que a conta aceitou (se ela tiver um); o recusado
       // espera na memória pela assinatura
       recusadoPremium.set(owner, cur.guardado);
+      sync = { estado: 'recusado', base: null };
+    } else if (r.reason === 'item_required') {
+      if (__DEV__) console.warn('[boneco] a conta recusou uma peça ganha fora do inventário (item_required)');
       sync = { estado: 'recusado', base: null };
     } else {
       // rede ou 'avatar_off': segue pendente

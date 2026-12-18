@@ -30,8 +30,10 @@ import { tokens } from '@/theme';
  *
  *   - 'grava'   → kept on the device for this account (lib/boneco/store) and,
  *                 when the account keeps the boneco (avatar_access), on the
- *                 server too (the photo and the arm/leg inclusion choices
- *                 never leave the device). A
+ *                 server too (the photo and the robotic arm/leg and
+ *                 prosthesis pieces never leave the device). An
+ *                 'item_required' (an earned piece outside the account's
+ *                 inventory) just brings back the account's look. A
  *                 'premium_required' from the server opens the paywall, the
  *                 same place as the lock, but only AFTER the editor is gone:
  *                 the page answers 'fecha' ~650 ms after 'grava' (once per
