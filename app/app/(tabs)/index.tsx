@@ -195,6 +195,12 @@ export default function HomeScreen() {
   const view: HomeView = classic ? 'today' : viewState;
   const todayKey = dateKeyFromLocal(new Date());
   const selectedKey = dateKeyFromLocal(selectedDate);
+  // For callbacks that land after an await (a meal completion): the day on
+  // screen when they land, not when they started.
+  const selectedKeyRef = useRef(selectedKey);
+  useEffect(() => {
+    selectedKeyRef.current = selectedKey;
+  }, [selectedKey]);
   const isToday = selectedKey === todayKey;
   // The selected day's detail — completions (with undo), still-open tasks
   // for retro logging, skips, and the day's XP total. Drives the past-day
@@ -693,7 +699,9 @@ export default function HomeScreen() {
       // the day's list agrees (see completeRetro).
       if (at.dateKey !== todayKey) {
         actedOnDaysRef.current.add(at.dateKey);
-        if (at.dateKey === selectedKey) hideRetro(at.taskId);
+        // The day on screen NOW: the person may have moved to another day
+        // while the completion ran.
+        if (at.dateKey === selectedKeyRef.current) hideRetro(at.taskId);
       }
       onPracticeAutoComplete(done);
     },

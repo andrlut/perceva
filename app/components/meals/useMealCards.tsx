@@ -89,9 +89,14 @@ export function useMealCards({ dateKey, onAutoComplete, focusActive = false }: O
       setOpen(null);
     } catch (err) {
       if (err instanceof MealCloseError) {
-        // The note is kept; only the completion is missing.
+        // The note is kept; only the completion is missing. A past day's card
+        // may not be on this screen (a reminder answered from Hoje): say where
+        // it can be completed instead.
         setOpen(null);
-        Alert.alert(t('meals.errors.closeTitle'), t('meals.errors.closeBody'));
+        Alert.alert(
+          t('meals.errors.closeTitle'),
+          t(at.dateKey === todayKey() ? 'meals.errors.closeBody' : 'meals.errors.closeBodyPast'),
+        );
       } else {
         Alert.alert(
           t('meals.errors.note'),

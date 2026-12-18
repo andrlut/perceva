@@ -11,7 +11,7 @@ import { useT } from '@/lib/i18n';
 import { mealsLiberado } from '@/lib/meals/flags';
 import { MEAL_FILL_DAYS, MEAL_RATINGS, type MealRating, missedMealDays } from '@/lib/meals/rules';
 import { dismissMealDay, notedMealDays, useMeals } from '@/lib/meals/store';
-import { useMealDay } from '@/lib/meals/useMealDay';
+import { MealCloseError, useMealDay } from '@/lib/meals/useMealDay';
 import { supabase } from '@/lib/supabase';
 import { formatDateKey } from '@/lib/time';
 import { tokens } from '@/theme';
@@ -86,7 +86,7 @@ export function MealBackfillCard({
     new Set(
       [...keys].filter((k) => k.startsWith(`${taskId}|`)).map((k) => k.slice(taskId.length + 1)),
     );
-  let pick: { task: (typeof tasks)[number]; dateKey: string } | null = null;
+  let pick: { task: (typeof tasks)[number]; dateKey: string; noted: boolean } | null = null;
   for (const task of tasks) {
     const first = missedMealDays({
       todayKey: today,
@@ -96,39 +96,50 @@ export function MealBackfillCard({
       done: daysOf(done, task.id),
       skipped: daysOf(skipped, task.id),
       dismissed: daysOf(dismissed, task.id),
-      noted: notedMealDays(meals.state, task.id),
     })[0];
-    if (first && (!pick || first > pick.dateKey)) pick = { task, dateKey: first };
+    if (first && (!pick || first > pick.dateKey)) {
+      pick = { task, dateKey: first, noted: notedMealDays(meals.state, task.id).has(first) };
+    }
   }
   if (!pick) return null;
-  const { task, dateKey } = pick;
+  const { task, dateKey, noted } = pick;
 
-  const question =
-    dateKey === addDays(today, -1)
+  // A day already noted meal by meal but still open (its completion failed,
+  // or the person undid it) is offered to complete, never to note again.
+  const yesterday = dateKey === addDays(today, -1);
+  const day =
+    locale === 'pt' ? formatDateKey(dateKey, locale).toLowerCase() : formatDateKey(dateKey, locale);
+  const question = noted
+    ? yesterday
+      ? t('meals.fill.notedQuestionYesterday')
+      : t('meals.fill.notedQuestion', { day })
+    : yesterday
       ? t('meals.fill.questionYesterday')
-      : t('meals.fill.question', {
-          day:
-            locale === 'pt'
-              ? formatDateKey(dateKey, locale).toLowerCase()
-              : formatDateKey(dateKey, locale),
-        });
+      : t('meals.fill.question', { day });
 
-  const fill = async (rating: MealRating) => {
+  const run = async (write: () => Promise<CompleteTaskResult | null>) => {
     if (busy) return;
     setBusy(true);
     try {
-      const result = await mealDay.fill(task, dateKey, rating);
+      const result = await write();
       if (result) onAutoComplete(result);
       await closed.refetch();
     } catch (err) {
-      Alert.alert(
-        t('meals.errors.note'),
-        err instanceof Error ? err.message : t('common.unknownError'),
-      );
+      if (err instanceof MealCloseError) {
+        // The notes are kept; this card stays to complete the day later.
+        Alert.alert(t('meals.errors.closeTitle'), t('meals.fill.closeFailed'));
+      } else {
+        Alert.alert(
+          t('meals.errors.note'),
+          err instanceof Error ? err.message : t('common.unknownError'),
+        );
+      }
     } finally {
       setBusy(false);
     }
   };
+  const fill = (rating: MealRating) => run(() => mealDay.fill(task, dateKey, rating));
+  const close = () => run(() => mealDay.close(task, dateKey));
 
   return (
     <View style={styles.card} accessibilityRole="summary">
@@ -139,21 +150,33 @@ export function MealBackfillCard({
         </Text>
       </View>
       <Text style={styles.title}>{question}</Text>
-      <View style={styles.ratings}>
-        {MEAL_RATINGS.map((r) => (
-          <Pressable
-            key={r}
-            onPress={() => void fill(r)}
-            disabled={busy}
-            style={({ pressed }) => [styles.rating, (pressed || busy) && { opacity: 0.6 }]}
-            accessibilityRole="button"
-            accessibilityLabel={t(`meals.rating.${r}`)}
-          >
-            <Text style={styles.emoji}>{MEAL_RATING_EMOJI[r]}</Text>
-            <Text style={styles.ratingText}>{t(`meals.rating.${r}`)}</Text>
-          </Pressable>
-        ))}
-      </View>
+      {noted ? (
+        <Pressable
+          onPress={() => void close()}
+          disabled={busy}
+          style={({ pressed }) => [styles.close, (pressed || busy) && { opacity: 0.6 }]}
+          accessibilityRole="button"
+        >
+          <Ionicons name="checkmark" size={18} color={tokens.text.hi} />
+          <Text style={styles.closeText}>{t('meals.fill.close')}</Text>
+        </Pressable>
+      ) : (
+        <View style={styles.ratings}>
+          {MEAL_RATINGS.map((r) => (
+            <Pressable
+              key={r}
+              onPress={() => void fill(r)}
+              disabled={busy}
+              style={({ pressed }) => [styles.rating, (pressed || busy) && { opacity: 0.6 }]}
+              accessibilityRole="button"
+              accessibilityLabel={t(`meals.rating.${r}`)}
+            >
+              <Text style={styles.emoji}>{MEAL_RATING_EMOJI[r]}</Text>
+              <Text style={styles.ratingText}>{t(`meals.rating.${r}`)}</Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
       <View style={styles.actions}>
         {busy ? (
           <ActivityIndicator size="small" color={tokens.brand.violet2} />
@@ -166,7 +189,7 @@ export function MealBackfillCard({
             <Text style={styles.later}>{t('meals.fill.later')}</Text>
           </Pressable>
         )}
-        <Text style={styles.hint}>{t('meals.fill.hint')}</Text>
+        <Text style={styles.hint}>{t(noted ? 'meals.fill.notedHint' : 'meals.fill.hint')}</Text>
       </View>
     </View>
   );
@@ -204,6 +227,16 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.bg.surface,
   },
   emoji: { fontSize: 22 },
+  close: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: tokens.space[2],
+    borderRadius: tokens.radius.md,
+    backgroundColor: tokens.brand.violet,
+  },
+  closeText: { fontFamily: 'Manrope_800ExtraBold', fontSize: 14, color: tokens.text.hi },
   ratingText: { fontFamily: 'Manrope_700Bold', fontSize: 12, color: tokens.text.mid },
   actions: {
     flexDirection: 'row',
