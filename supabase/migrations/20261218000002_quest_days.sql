@@ -1,4 +1,4 @@
--- migration: 20261218000001_quest_days.sql
+-- migration: 20261218000002_quest_days.sql
 -- purpose: Missões de saúde, contadas em DIAS ("durma bem em 5 de 7 noites").
 --
 --   1. quest_requirement ganha o tipo `complete_task_n_days`: N dias locais
@@ -13,16 +13,19 @@
 --      app antigo nunca oferece uma missão que ele não sabe começar.
 --   4. start_day_quest(template, prática, hoje): começa a missão apontando
 --      para a prática que a pessoa escolheu (ou que o app criou). Uma por
---      template ao mesmo tempo.
+--      template ao mesmo tempo, garantida por índice único parcial.
+--      Dia contado = dia local da conclusão, até amanhã no UTC (nenhum fuso
+--      passa disso; um dia que ainda não chegou não conta).
 --   5. quest_days(ids): a janela e os dias feitos de cada missão por dias
 --      (security invoker: a RLS das tabelas é a fronteira).
 --   6. complete_quest: confere os dias da missão por dias antes de pagar, e
 --      trava a linha da missão (duas chamadas juntas não pagam duas vezes).
---   7. mcp_get_quests: o conector conta os dias desse tipo e não o chama de
---      meta.
+--   7. mcp_get_quests: o conector conta os dias desse tipo, não o chama de
+--      meta e devolve a janela (first_day, last_day e os dias feitos); o
+--      prazo de uma missão por dias é o último dia da janela.
 --   8. Catálogo: 6 missões de saúde (sono, passos, exercício, refeições).
 --
--- affected tables: quest_requirement (checks), quest (2 colunas),
+-- affected tables: quest_requirement (checks), quest (2 colunas + 1 índice),
 --                  quest_template (1 coluna, policy de leitura, 6 linhas)
 -- new rpcs:        start_day_quest, quest_days, quest_catalog
 --                  (+ quest_requirement_days, a regra do dia, usada por elas)
@@ -31,6 +34,8 @@
 -- breaking?        não. As linhas de catálogo existentes ficam com
 --                  min_client = 0 e continuam visíveis como antes;
 --                  start_quest_from_template e start_custom_quest não mudam.
+--                  mcp_get_quests ganha campos (first_day, last_day,
+--                  done_days) e só muda o prazo da missão por dias.
 --
 -- notes:
 --   migrations são write-once; nunca editar depois de aplicar.
@@ -79,6 +84,12 @@ comment on column public.quest.first_day is
 comment on column public.quest.last_day is
   'Missão por dias: último dia local da janela (inclusive).';
 
+-- Uma missão por dias ativa por template e pessoa (só as por dias: as linhas
+-- antigas não têm first_day e não entram no índice).
+create unique index if not exists quest_one_active_day_template
+  on public.quest (character_id, template_id)
+  where status = 'active' and first_day is not null;
+
 -- 3. Catálogo que só o app novo lê ------------------------------------------
 alter table public.quest_template
   add column if not exists min_client smallint not null default 0;
@@ -126,6 +137,8 @@ as $$
     and tc.completed_local_date
         between coalesce(q.first_day, (q.started_at at time zone 'UTC')::date)
             and coalesce(q.last_day,  (q.deadline   at time zone 'UTC')::date)
+    -- Um dia que ainda não chegou não conta. Amanhã no UTC cobre todo fuso.
+    and tc.completed_local_date <= (now() at time zone 'UTC')::date + 1
   order by 1
 $$;
 
@@ -225,26 +238,31 @@ begin
 
   v_last := p_today + v_span - 1;
 
-  insert into public.quest (
-    character_id, template_id, title, description,
-    deadline, reward_xp, reward_coins, allow_partial,
-    first_day, last_day
-  ) values (
-    v_uid,
-    v_template.id,
-    coalesce(v_template.title_pt, v_template.title_en, v_template.title),
-    coalesce(v_template.description_pt, v_template.description_en, v_template.description),
-    -- Meia-noite UTC dois dias depois do último dia: depois do fim desse dia
-    -- em qualquer fuso, o que dá a manhã seguinte pra marcar o último dia
-    -- (no Brasil, até as 21h).
-    ((v_last + 2)::timestamp at time zone 'UTC'),
-    v_template.reward_xp,
-    v_template.reward_coins,
-    false,
-    p_today,
-    v_last
-  )
-  returning id into v_quest_id;
+  -- O índice único parcial fecha a corrida de dois toques juntos.
+  begin
+    insert into public.quest (
+      character_id, template_id, title, description,
+      deadline, reward_xp, reward_coins, allow_partial,
+      first_day, last_day
+    ) values (
+      v_uid,
+      v_template.id,
+      coalesce(v_template.title_pt, v_template.title_en, v_template.title),
+      coalesce(v_template.description_pt, v_template.description_en, v_template.description),
+      -- Meia-noite UTC dois dias depois do último dia: depois do fim desse dia
+      -- em qualquer fuso, o que dá a manhã seguinte pra marcar o último dia
+      -- (no Brasil, até as 21h).
+      ((v_last + 2)::timestamp at time zone 'UTC'),
+      v_template.reward_xp,
+      v_template.reward_coins,
+      false,
+      p_today,
+      v_last
+    )
+    returning id into v_quest_id;
+  exception when unique_violation then
+    raise exception 'quest_already_active' using hint = 'quest_already_active';
+  end;
 
   insert into public.quest_requirement (
     quest_id, kind, task_id, target_count, sort_order
@@ -316,7 +334,7 @@ $$;
 revoke execute on function public.complete_quest(uuid) from public, anon;
 grant execute on function public.complete_quest(uuid) to authenticated;
 
--- 8. Conector: conta os dias e não chama de meta ---------------------------
+-- 8. Conector: conta os dias, não chama de meta e mostra a janela ---------
 create or replace function public.mcp_get_quests(
   p_from date default null,
   p_to date default null,
@@ -353,7 +371,10 @@ begin
         'quest_type', q.quest_type,
         'status', q.status,
         'started_at', q.started_at::date,
-        'deadline', q.deadline::date,
+        -- Missão por dias: o prazo é o último dia da janela.
+        'deadline', coalesce(q.last_day, q.deadline::date),
+        'first_day', q.first_day,
+        'last_day', q.last_day,
         'completed_at', q.completed_at::date,
         'reward_xp', q.reward_xp,
         'reward_coins', q.reward_coins,
@@ -416,7 +437,11 @@ begin
                 select count(*) from public.quest_requirement_days(r.id)
               )
               else null end,
-            'unit', case when r.kind = 'complete_task_n_days' then 'days' else null end
+            'unit', case when r.kind = 'complete_task_n_days' then 'days' else null end,
+            'done_days', case when r.kind = 'complete_task_n_days' then (
+              select coalesce(jsonb_agg(d order by d), '[]'::jsonb)
+              from public.quest_requirement_days(r.id) d
+            ) else null end
           ) order by r.sort_order), '[]'::jsonb)
           from public.quest_requirement r
           where r.quest_id = q.id

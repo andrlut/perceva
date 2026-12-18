@@ -14,6 +14,7 @@ import {
 } from '@/lib/connect/hooks';
 import { useT } from '@/lib/i18n';
 import { moduleTextKey, type ModuleKey } from '@/lib/modules';
+import { isMissionQuest } from '@/lib/quests/days';
 import { useLoadedSettings } from '@/lib/settings';
 
 /** The three "grandes" of Minha Semana (week_item.slot 1..3). */
@@ -66,12 +67,12 @@ export function useModuleLines(modules: Record<ModuleKey, boolean>): {
   const refreshConnect = useConnectRefresh();
 
   // Same split as the Home strip (QuestChipsStrip): a quest with a
-  // sub-stars requirement is a Missão, every other one is a Meta.
+  // sub-stars or a days requirement is a Missão, every other one is a Meta.
   let missoes = 0;
   let metas = 0;
   for (const q of quests.data ?? []) {
     if (q.quest.status !== 'active') continue;
-    if (q.requirements.some((r) => r.requirement.kind === 'accumulate_sub_stars')) missoes += 1;
+    if (isMissionQuest(q)) missoes += 1;
     else metas += 1;
   }
 

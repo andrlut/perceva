@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { Stack, useRouter } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Stack, useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -34,7 +34,6 @@ import {
   useStartQuestFromTemplate,
 } from '@/lib/api/quests';
 import { useActiveTasks } from '@/lib/api/tasks';
-import { autoFillLiberado } from '@/lib/autofill/flags';
 import { useAutoFill } from '@/lib/autofill/store';
 import { useTodayKey } from '@/lib/connect/hooks';
 import { useT } from '@/lib/i18n';
@@ -42,9 +41,10 @@ import { useRequireModule } from '@/lib/modules';
 import { freeLimitEntity, useLimitModalStore, useQuestLimit } from '@/lib/premium';
 import type { QuestTemplate, QuestWithProgress } from '@/lib/db/types';
 import { DAY_KIND, daySpec, isDayQuest, isMissionQuest } from '@/lib/quests/days';
+import type { PracticeKind } from '@/lib/quests/practiceKinds';
 import { useBeginDayQuest } from '@/lib/quests/useBeginDayQuest';
 import { usePullToRefresh } from '@/lib/usePullToRefresh';
-import { showInfo } from '@/lib/util/confirm';
+import { confirmAction, showInfo } from '@/lib/util/confirm';
 import { tokens } from '@/theme';
 import { QUEST_CATEGORY_ORDER, getQuestCategoryMeta } from '@/theme/quests';
 
@@ -102,11 +102,20 @@ export default function QuestBoardScreen() {
     return map;
   }, [dayTemplates.data]);
 
-  /** Day missions not running — the invitations. */
+  /** Day missions not running — the invitations (a mission whose practice
+   *  kind is switched off, like Refeições behind its kill-switch, is not). */
+  const offered = begin.offered;
   const healthInvites = useMemo(
-    () => (dayTemplates.data ?? []).filter((tmpl) => !activeByTemplateId.has(tmpl.id)),
-    [dayTemplates.data, activeByTemplateId],
+    () =>
+      (dayTemplates.data ?? []).filter(
+        (tmpl) => !activeByTemplateId.has(tmpl.id) && offered(tmpl),
+      ),
+    [dayTemplates.data, activeByTemplateId, offered],
   );
+  /** Some invitation could use the ⚡, but it can't mark on this phone yet. */
+  const autoBlocked =
+    (begin.auto === 'connect' || begin.auto === 'consent') &&
+    healthInvites.some((tmpl) => !!daySpec(tmpl)?.auto);
 
   /** The practice a running day mission counts (null = left the list). */
   const practiceOf = (q: QuestWithProgress) => {
@@ -116,7 +125,8 @@ export default function QuestBoardScreen() {
     if (!task) return null;
     return {
       title: task.title,
-      auto: autoFillLiberado() && autoFill.state.rules[task.id] != null,
+      // ⚡ only when it really marks: a binding with the source off is plain.
+      auto: begin.autoAvailable && autoFill.state.rules[task.id] != null,
     };
   };
 
@@ -137,27 +147,28 @@ export default function QuestBoardScreen() {
       return { kind: 'use', title: pick.best.title, auto: pick.best.match === 'auto' };
     }
     if (pick.all.length > 0) return { kind: 'ask' };
-    return {
-      kind: 'create',
-      title: practiceTitle(tmpl),
-      auto: !!daySpec(tmpl)?.auto && begin.autoAvailable,
-    };
+    const autoNow = begin.autoFor(daySpec(tmpl));
+    const own = begin.ownPractice(tmpl);
+    if (own) return { kind: 'use', title: own.title, auto: autoNow };
+    return { kind: 'create', title: practiceTitle(tmpl), auto: autoNow };
   };
 
-  /** The sheet's last row: turn the catalog practice into ⚡, or make one. */
+  /** The sheet's last row: turn the mission's own practice into ⚡, or make
+   *  it. Never a second copy of a practice the person already has: found by
+   *  catalog template or title whatever group it landed in, or (Refeições)
+   *  any practice of the kind. */
   const createFor = (tmpl: QuestTemplate): DayPracticeCreate | null => {
     const spec = daySpec(tmpl);
     if (!spec) return null;
-    const pick = begin.pick(tmpl);
-    const wantsAuto = !!spec.auto && begin.autoAvailable;
-    if (wantsAuto) {
-      const own = pick.all.find((c) => c.match === 'catalog');
-      if (own) return { kind: 'bindAuto', taskId: own.taskId, title: own.title };
-      return { kind: 'create', title: practiceTitle(tmpl), auto: true };
+    const wantsAuto = begin.autoFor(spec);
+    const own = begin.ownPractice(tmpl);
+    if (own) {
+      return wantsAuto && !own.bound
+        ? { kind: 'bindAuto', taskId: own.taskId, title: own.title }
+        : null;
     }
-    // The practice the mission names already exists: a second copy helps no one.
-    if (pick.all.some((c) => c.match === 'catalog' || c.match === 'kind')) return null;
-    return { kind: 'create', title: practiceTitle(tmpl), auto: false };
+    if (begin.pick(tmpl).all.some((c) => c.match === 'kind')) return null;
+    return { kind: 'create', title: practiceTitle(tmpl), auto: wantsAuto };
   };
 
   /** Templates the user hasn't started — sub_stars only. */
@@ -291,33 +302,45 @@ export default function QuestBoardScreen() {
     }
   };
 
-  /** One tap: the obvious practice starts it; none at all creates one;
-   *  several open the picker. */
   // A practice made in the form (Refeições): open the form, remember which
-  // ones existed, and start the mission with the new one on the way back.
-  const pendingForm = useRef<{ tmpl: QuestTemplate; before: ReadonlySet<string>; version: number } | null>(
-    null,
-  );
-  const openPracticeForm = (tmpl: QuestTemplate, kind: 'meals') => {
-    pendingForm.current = {
-      tmpl,
-      before: new Set(begin.kinds.mealTaskIds),
-      version: begin.kinds.version,
-    };
+  // ones existed, and start the mission with the new one. The meals store is
+  // live, so the new practice shows up as soon as the form saves; coming back
+  // without one says so instead of dropping the tap in silence.
+  const pendingForm = useRef<{ tmpl: QuestTemplate; before: ReadonlySet<string> } | null>(null);
+  const mealTaskIds = begin.kinds.mealTaskIds;
+  const latestMealIds = useRef(mealTaskIds);
+  latestMealIds.current = mealTaskIds;
+
+  const openPracticeForm = (tmpl: QuestTemplate, kind: PracticeKind) => {
+    pendingForm.current = { tmpl, before: new Set(mealTaskIds) };
     router.push({ pathname: '/task-form', params: { type: kind } });
   };
-  const kindsVersion = begin.kinds.version;
-  const mealTaskIds = begin.kinds.mealTaskIds;
-  useEffect(() => {
+
+  /** Starts the pending mission with a new Refeições practice, if one exists. */
+  const settlePendingForm = (cameBack: boolean) => {
     const pending = pendingForm.current;
-    // Waits for the read made after coming back (the focus re-read).
-    if (!pending || kindsVersion <= pending.version) return;
-    pendingForm.current = null;
-    const fresh = [...mealTaskIds].find((id) => !pending.before.has(id));
-    if (fresh) void runDayStart(pending.tmpl, () => begin.start(pending.tmpl, fresh));
-    // runDayStart/begin are stable enough for a one-shot on the version bump.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kindsVersion, mealTaskIds]);
+    if (!pending) return;
+    const fresh = [...latestMealIds.current].find((id) => !pending.before.has(id));
+    if (fresh) {
+      pendingForm.current = null;
+      void runDayStart(pending.tmpl, () => begin.start(pending.tmpl, fresh));
+    } else if (cameBack) {
+      pendingForm.current = null;
+      showInfo(t('quests.errStart'), t('quests.days.err.formNoPractice'));
+    }
+  };
+  const settleRef = useRef(settlePendingForm);
+  settleRef.current = settlePendingForm;
+
+  useEffect(() => {
+    settleRef.current(false);
+  }, [mealTaskIds]);
+
+  useFocusEffect(
+    useCallback(() => {
+      settleRef.current(true);
+    }, []),
+  );
 
   const createOrOpenForm = (tmpl: QuestTemplate) => {
     const kind = begin.formKind(tmpl);
@@ -325,6 +348,8 @@ export default function QuestBoardScreen() {
     else void runDayStart(tmpl, () => begin.create(tmpl));
   };
 
+  /** One tap: the obvious practice starts it; none at all creates one;
+   *  several open the picker. */
   const handleInvite = (tmpl: QuestTemplate) => {
     if (busyId || !begin.ready) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -397,6 +422,21 @@ export default function QuestBoardScreen() {
       : undefined,
   );
 
+  /** The ⚡ can't mark yet: send to Conectividades, or ask the ⚡ consent
+   *  (the same text and switch as the practice form). */
+  const handleAutoBlocked = async () => {
+    if (begin.auto === 'connect') {
+      router.push('/conectividades');
+      return;
+    }
+    const ok = await confirmAction(
+      t('autofill.form.consentTitle'),
+      `${t('autofill.form.consentBody')}\n\n${t('autofill.form.consentPrivacy')}`,
+      { okText: t('autofill.form.consentAccept'), cancelText: t('common.cancel') },
+    );
+    if (ok) await begin.consentAuto();
+  };
+
   const healthSection =
     healthInvites.length > 0 ? (
       <View style={styles.section}>
@@ -407,6 +447,19 @@ export default function QuestBoardScreen() {
         <Text style={styles.sectionSub}>
           {activeSorted.length > 0 ? t('quests.days.sectionSub') : t('quests.days.heroSub')}
         </Text>
+        {autoBlocked && (
+          <Pressable
+            onPress={handleAutoBlocked}
+            style={({ pressed }) => [styles.autoRow, pressed && { opacity: 0.8 }]}
+            accessibilityRole="button"
+          >
+            <Ionicons name="flash" size={16} color={tokens.semantic.coin} />
+            <Text style={styles.autoRowText}>
+              {begin.auto === 'consent' ? t('quests.days.autoConsent') : t('quests.days.autoConnect')}
+            </Text>
+            <Ionicons name="chevron-forward" size={16} color={tokens.text.dim} />
+          </Pressable>
+        )}
         <View style={styles.cardsList}>
           {healthInvites.map((tmpl) => (
             <HealthMissionCard
@@ -688,6 +741,23 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.space[2],
     marginTop: -tokens.space[2],
     marginBottom: tokens.space[3],
+  },
+  autoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.space[2],
+    padding: tokens.space[3],
+    marginBottom: tokens.space[3],
+    borderRadius: tokens.radius.md,
+    borderWidth: 1,
+    borderColor: 'rgba(164, 140, 255, 0.45)',
+    backgroundColor: 'rgba(123, 92, 255, 0.10)',
+  },
+  autoRowText: {
+    flex: 1,
+    fontFamily: 'Manrope_700Bold',
+    fontSize: 13,
+    color: tokens.text.hi,
   },
   categoryGroup: {
     marginBottom: tokens.space[1],

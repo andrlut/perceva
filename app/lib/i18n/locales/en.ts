@@ -3702,6 +3702,8 @@ const en = {
       willAsk: 'You pick the practice that counts',
       weekdayLetters: 'S,M,T,W,T,F,S',
       dotsA11y: '{{done}} of {{count}} days done',
+      autoConnect: 'To let a practice mark itself, connect health in Connections',
+      autoConsent: 'Let practices mark themselves with your health data',
       picker: {
         title: 'Which practice counts?',
         match: {
@@ -3719,6 +3721,7 @@ const en = {
         alreadyActive: 'This quest is already in progress.',
         taskGone: 'This practice is no longer on your list.',
         notMet: 'This quest still needs more days.',
+        formNoPractice: 'The quest did not start because no Meals practice was created. Tap it again whenever you like.',
       },
     },
     create: {

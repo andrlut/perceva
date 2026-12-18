@@ -3735,6 +3735,8 @@ const pt: Translations = {
       willAsk: 'Você escolhe a prática que conta',
       weekdayLetters: 'D,S,T,Q,Q,S,S',
       dotsA11y: '{{done}} de {{count}} dias feitos',
+      autoConnect: 'Pra prática marcar sozinha, conecte a saúde em Conectividades',
+      autoConsent: 'Deixar as práticas marcarem sozinhas com os dados de saúde',
       picker: {
         title: 'Qual prática conta?',
         match: {
@@ -3752,6 +3754,7 @@ const pt: Translations = {
         alreadyActive: 'Essa missão já está em andamento.',
         taskGone: 'Essa prática não está mais na sua lista.',
         notMet: 'Ainda faltam dias pra essa missão.',
+        formNoPractice: 'A missão não começou porque nenhuma prática de Refeições foi criada. Toque nela de novo quando quiser.',
       },
     },
     create: {

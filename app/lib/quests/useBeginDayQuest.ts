@@ -4,14 +4,29 @@ import { useCreateTask, useActiveTasks, useStartTaskFromTemplate } from '@/lib/a
 import { useStartDayQuest } from '@/lib/api/quests';
 import { requestAutoFill } from '@/lib/autofill/AutoFillSync';
 import { autoFillLiberado } from '@/lib/autofill/flags';
-import { AUTO_TARGET_BOUNDS, isValidTarget } from '@/lib/autofill/rules';
+import { AUTO_TARGET_BOUNDS, isValidTarget, sourceOf } from '@/lib/autofill/rules';
 import { setRule, useAutoFill } from '@/lib/autofill/store';
+import { useHealthSource } from '@/lib/connect/hooks';
 import { todayKey } from '@/lib/connect/dates';
 import type { QuestTemplate, QuestTemplateRequirement, SubId } from '@/lib/db/types';
 import { useT } from '@/lib/i18n';
+import { useModuleEnabled } from '@/lib/modules';
 
 import { daySpec, pickPractice, type PracticeLike, type PracticePick } from './days';
-import { usePracticeKinds } from './practiceKinds';
+import { usePracticeKinds, type PracticeKind } from './practiceKinds';
+
+/**
+ * Whether the ⚡ Automática can really mark a practice on this phone — the
+ * same rule AutoFillSync runs by: the Perceva Dev, the ⚡ consent given, the
+ * Conectividades module on and the health source readable. Anything less
+ * and a binding saved now would never mark anything.
+ *
+ *   ready    all of it holds
+ *   off      not offered here (store app, kill-switch)
+ *   connect  the module is off or health can't be read → /conectividades
+ *   consent  everything is connected, but the ⚡ consent was never given
+ */
+export type DayAutoState = 'ready' | 'off' | 'connect' | 'consent';
 
 /**
  * Starting a day mission (Missões de saúde): find the practice that counts,
@@ -19,15 +34,19 @@ import { usePracticeKinds } from './practiceKinds';
  *
  *   - `pick(template)`: the candidates and the obvious one (days.ts).
  *   - `start(template, taskId)`: start pointing at an existing practice.
- *   - `create(template)`: make the practice the mission names — adopt the
- *     catalog one when there is one (free on every plan), else a plain
- *     practice in the mission's area — and, in the Perceva Dev, bind it to
- *     the mission's ⚡ source on this phone. Then start.
+ *   - `create(template)`: use the practice the mission names when the person
+ *     already has it (never a second copy); else adopt the catalog one (free
+ *     on every plan) or make a plain practice in the mission's area. Bind it
+ *     to the mission's ⚡ source when `auto` is 'ready'. Then start.
  *   - `bindAuto(template, taskId)`: turn an existing practice into the ⚡ one
  *     (only the local binding: nothing leaves the phone), then start.
+ *   - `ownPractice(template)`: the practice the mission names, if the person
+ *     has it — by catalog template, else by the title the mission gives it.
  *   - `formKind(template)`: a practice kind that is made in the practice
  *     form (Refeições: meals and reminders are set up there), so the board
  *     opens the form instead of `create`, and starts on the way back.
+ *   - `offered(template)`: false for a mission whose practice kind is
+ *     switched off (Refeições behind its kill-switch).
  */
 export function useBeginDayQuest() {
   const { locale } = useT();
@@ -37,7 +56,30 @@ export function useBeginDayQuest() {
   const adopt = useStartTaskFromTemplate();
   const createTask = useCreateTask();
   const kinds = usePracticeKinds();
-  const autoAvailable = autoFillLiberado() && autoFill.ready;
+
+  const autoOn = autoFillLiberado();
+  const moduleOn = useModuleEnabled('conectividades');
+  const health = useHealthSource(autoOn && moduleOn);
+  const healthSettled =
+    !moduleOn ||
+    health.availabilityFailed ||
+    (health.loaded && (!health.connected || health.access !== undefined || health.accessFailed));
+  const auto: DayAutoState = !autoOn
+    ? 'off'
+    : !moduleOn || !health.canRead
+      ? 'connect'
+      : !autoFill.state.consented
+        ? 'consent'
+        : 'ready';
+  const autoAvailable = auto === 'ready' && autoFill.ready;
+  const autoSettled = !autoOn || (autoFill.ready && healthSettled);
+
+  /** ⚡ only for health metrics: the missions never name screen time. */
+  const autoFor = useCallback(
+    (spec: QuestTemplateRequirement | null) =>
+      !!spec?.auto && sourceOf(spec.auto) === 'health' && autoAvailable,
+    [autoAvailable],
+  );
 
   const pick = useCallback(
     (template: QuestTemplate): PracticePick => {
@@ -50,18 +92,50 @@ export function useBeginDayQuest() {
         subs: task.subs,
       }));
       return pickPractice(spec, list, {
-        autoMetricOf: (id) => autoFill.state.rules[id]?.metric,
+        autoMetricOf: (id) => (autoAvailable ? autoFill.state.rules[id]?.metric : undefined),
         isKind: (task, kind) => kinds.isOfKind(task.id, kind),
-        autoAvailable,
+        autoAvailable: autoFor(spec),
       });
     },
-    [tasks.data, autoFill.state.rules, autoAvailable, kinds],
+    [tasks.data, autoFill.state.rules, autoAvailable, autoFor, kinds],
+  );
+
+  const ownPractice = useCallback(
+    (template: QuestTemplate): { taskId: string; title: string; bound: boolean } | null => {
+      const spec = daySpec(template);
+      if (!spec) return null;
+      const titles = [spec.practice_pt, spec.practice_en]
+        .filter((x): x is string => !!x)
+        .map(norm);
+      const list = tasks.data ?? [];
+      const found =
+        (spec.task_template_id
+          ? list.find((t) => t.template_id === spec.task_template_id)
+          : undefined) ?? list.find((t) => titles.includes(norm(t.title)));
+      if (!found) return null;
+      return {
+        taskId: found.id,
+        title: found.title,
+        bound: spec.auto != null && autoFill.state.rules[found.id]?.metric === spec.auto,
+      };
+    },
+    [tasks.data, autoFill.state.rules],
   );
 
   const formKind = useCallback(
-    (template: QuestTemplate): 'meals' | null =>
-      daySpec(template)?.practice === 'meals' ? 'meals' : null,
-    [],
+    (template: QuestTemplate): PracticeKind | null => {
+      const kind = daySpec(template)?.practice;
+      return kind && kinds.available(kind) ? kind : null;
+    },
+    [kinds],
+  );
+
+  const offered = useCallback(
+    (template: QuestTemplate): boolean => {
+      const kind = daySpec(template)?.practice;
+      return !kind || kinds.available(kind);
+    },
+    [kinds],
   );
 
   const start = useCallback(
@@ -72,7 +146,8 @@ export function useBeginDayQuest() {
 
   const bindRule = useCallback(
     async (spec: QuestTemplateRequirement, taskId: string) => {
-      if (!spec.auto || !autoAvailable) return;
+      if (!spec.auto || !autoFor(spec)) return;
+      if (autoFill.state.rules[taskId]?.metric === spec.auto) return;
       const target =
         spec.auto_target != null && isValidTarget(spec.auto, spec.auto_target)
           ? spec.auto_target
@@ -80,7 +155,7 @@ export function useBeginDayQuest() {
       await setRule(autoFill.update, taskId, { metric: spec.auto, target, apps: [] });
       requestAutoFill();
     },
-    [autoAvailable, autoFill.update],
+    [autoFor, autoFill.update, autoFill.state.rules],
   );
 
   const bindAuto = useCallback(
@@ -96,8 +171,13 @@ export function useBeginDayQuest() {
     async (template: QuestTemplate) => {
       const spec = daySpec(template);
       if (!spec) throw new Error('not_a_day_quest');
+      // The practice the mission names already exists: a second copy helps
+      // no one (and two ⚡ copies would mark the same night twice).
+      const own = ownPractice(template);
       let taskId: string;
-      if (spec.task_template_id) {
+      if (own) {
+        taskId = own.taskId;
+      } else if (spec.task_template_id) {
         taskId = await adopt.mutateAsync(spec.task_template_id);
       } else {
         const title =
@@ -123,18 +203,26 @@ export function useBeginDayQuest() {
       await bindRule(spec, taskId);
       return start(template, taskId);
     },
-    [adopt, createTask, locale, bindRule, start],
+    [adopt, createTask, locale, bindRule, start, ownPractice],
   );
 
   return {
-    ready: tasks.data != null && kinds.ready,
+    ready: tasks.data != null && kinds.ready && autoSettled,
+    auto,
     autoAvailable,
+    autoFor,
+    /** Gives the ⚡ consent — the same switch the practice form flips. */
+    consentAuto: () => autoFill.update((s) => ({ ...s, consented: true })),
     kinds,
     pick,
+    ownPractice,
     start,
     create,
     bindAuto,
     formKind,
+    offered,
     busy: startDay.isPending || adopt.isPending || createTask.isPending,
   };
 }
+
+const norm = (s: string) => s.trim().toLocaleLowerCase();
