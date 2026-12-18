@@ -133,3 +133,35 @@ export function buildCatalog(
       };
     });
 }
+
+// ─── complete_practice (0.8.0): the two-step code ──────────────────────────
+
+export type MarkItem = { task_id: string; date: string; xp?: number; coins?: number };
+
+/**
+ * The confirm code of a complete_practice preview, the same shape as
+ * update_about_me's (about-me.ts confirmCode): 8 hex chars of a SHA-256 over
+ * the user, the exact (practice, day) pairs with the XP and coins shown, and a
+ * stamp of the state those pairs were read in (the completions and skips on
+ * them, by id). Editing the practice's stars also changes the code. Marking
+ * one of them in the app between the preview and the "yes" changes the stamp,
+ * so the old code stops matching and the model has to show a fresh preview.
+ * The RPC's own lock and one-per-day check are the real guard; this only
+ * makes sure what gets written is what the user saw.
+ */
+export async function markCode(
+  userId: string,
+  items: MarkItem[],
+  stateStamp: string,
+): Promise<string> {
+  const pairs = items.map((i) => `${i.task_id}|${i.date}|${i.xp ?? 0}|${i.coins ?? 0}`).sort();
+  const payload = JSON.stringify([userId, stateStamp, pairs]);
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(payload));
+  return [...new Uint8Array(digest)].slice(0, 4)
+    .map((b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+}
+
+/** How far back the chat may mark: today and the two days before. */
+export const MARK_DAYS_BACK = 2;
+/** Practices per complete_practice call. */
+export const MARK_MAX_ITEMS = 5;
