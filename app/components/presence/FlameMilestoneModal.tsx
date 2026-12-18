@@ -86,11 +86,17 @@ export function FlameMilestoneModal({
   const pop = useSharedValue(0.6);
   const glow = useSharedValue(0);
   const visible = milestone != null;
+  // O evento e a vibração saem uma vez por marco, mesmo se a folha sair e
+  // voltar (outra comemoração passou na frente).
+  const announced = useRef<number | null>(null);
 
   useEffect(() => {
     if (!visible) return;
-    track('presence_milestone_shown', { milestone });
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    if (announced.current !== milestone) {
+      announced.current = milestone;
+      track('presence_milestone_shown', { milestone });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    }
     if (reduceMotion) {
       pop.value = 1;
       glow.value = 1;

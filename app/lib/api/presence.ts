@@ -37,6 +37,8 @@ export interface PresenceBox {
   field: string | null;
   value: string | null;
   opened_at: string;
+  /** o dia ficou sem registro e o prêmio voltou; refazer devolve sozinho */
+  revoked?: boolean;
 }
 
 export interface PresenceOdd {
@@ -58,10 +60,12 @@ export interface PresenceDedication {
 
 export interface PresenceStatus {
   enabled: true;
-  /** o dia de presença (vira às 04h no fuso da pessoa) */
+  /** o dia do app (vira à meia-noite): a chave da chama, da caixa e da Dedicação */
   today: string;
-  /** o dia do calendário (o "hoje" do app) */
+  /** igual a `today` (nome antigo, mantido) */
   today_calendar: string;
+  /** o dia da moeda de presença (vira às 04h): o de `earned_today` */
+  coin_day: string;
   tz: string;
   /** saldo de moeda de presença */
   balance: number;
@@ -81,11 +85,14 @@ export interface PresenceStatus {
   relight: { flame: number; need: number; by: string } | null;
   /** dias dos últimos 7 que uma folga segurou */
   folga_days: string[];
+  /** as fontes já pagas no dia da moeda */
   earned_today: PresenceSource[];
   boxes: PresenceBox[];
   odds: PresenceOdd[];
   price_folga: number;
   stakes: number[];
+  /** uma aposta feita agora conta a partir deste dia (hoje com registro, senão amanhã) */
+  dedication_starts: string;
   dedication: PresenceDedication | null;
 }
 
@@ -183,10 +190,11 @@ export function usePresenceStatus(): PresenceStatus | null {
 }
 
 /**
- * Paga a fonte `recanto` do dia ao abrir uma ideia ou o treino. Uma chamada
- * por tela montada; o banco ignora a repetição no mesmo dia.
+ * Paga a fonte `recanto` do dia quando uma ideia está de fato na tela (aberta
+ * pra ler ou no treino). `active` liga quando a ideia aparece; uma chamada
+ * por tela montada, e o banco ignora a repetição no mesmo dia.
  */
-export function usePresenceRecanto(active: boolean = true) {
+export function usePresenceRecanto(active: boolean) {
   const uid = useAuthUserId();
   const qc = useQueryClient();
   const sent = useRef(false);
@@ -199,39 +207,48 @@ export function usePresenceRecanto(active: boolean = true) {
   }, [active, uid, qc]);
 }
 
+/** Quanto a caixa espera o servidor antes de desistir (vira `network`). */
+const OPEN_BOX_TIMEOUT_MS = 12_000;
+
+type RawPrize = {
+  kind: 'coins' | 'folga' | 'item';
+  coins: number | null;
+  part: string | null;
+  field: string | null;
+  value: string | null;
+};
+
+function toPrize(p: RawPrize): PresencePrize {
+  return p.kind === 'item' && p.part && p.field && p.value
+    ? { kind: 'item', part: p.part, field: p.field, value: p.value }
+    : p.kind === 'folga'
+      ? { kind: 'folga' }
+      : { kind: 'coins', coins: p.coins ?? 0 };
+}
+
+/** O prêmio guardado de uma caixa já aberta (pra mostrar de novo). */
+export function boxPrize(b: PresenceBox): PresencePrize {
+  return toPrize({ kind: b.prize, coins: b.coins, part: b.part, field: b.field, value: b.value });
+}
+
 export function useOpenBox() {
   const uid = useAuthUserId();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (days: string[]): Promise<BoxResult> => {
-      // Tenta cada dia aceito: só passa pro próximo quando o servidor diz
-      // que aquele dia não tem registro (o caso de meia-noite às 04h).
-      let data: unknown = null;
-      let failure: PresenceError | null = null;
-      for (const day of days) {
-        const r = await supabase.rpc('presence_open_box', { p_day: day });
-        if (!r.error) {
-          data = r.data;
-          failure = null;
-          break;
-        }
-        failure = toFailure(r.error);
-        if (failure.reason !== 'box_locked') break;
+    mutationFn: async (day: string): Promise<BoxResult> => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new PresenceError('network')), OPEN_BOX_TIMEOUT_MS);
+      });
+      try {
+        const r = await Promise.race([supabase.rpc('presence_open_box', { p_day: day }), timeout]);
+        if (r.error) throw toFailure(r.error);
+        if (r.data == null) throw new PresenceError('network');
+        const raw = r.data as { prize: RawPrize; odds: PresenceOdd[]; status: PresenceStatus };
+        return { prize: toPrize(raw.prize), odds: raw.odds, status: raw.status };
+      } finally {
+        if (timer) clearTimeout(timer);
       }
-      if (failure || data == null) throw failure ?? new PresenceError('network');
-      const raw = data as {
-        prize: { kind: 'coins' | 'folga' | 'item'; coins: number | null; part: string | null; field: string | null; value: string | null };
-        odds: PresenceOdd[];
-        status: PresenceStatus;
-      };
-      const p = raw.prize;
-      const prize: PresencePrize =
-        p.kind === 'item' && p.part && p.field && p.value
-          ? { kind: 'item', part: p.part, field: p.field, value: p.value }
-          : p.kind === 'folga'
-            ? { kind: 'folga' }
-            : { kind: 'coins', coins: p.coins ?? 0 };
-      return { prize, odds: raw.odds, status: raw.status };
     },
     onSuccess: (r) => {
       qc.setQueryData(presenceKeys.status(uid), r.status);
@@ -279,24 +296,31 @@ export function boxOf(s: PresenceStatus, day: string): PresenceBox | null {
 
 /**
  * A caixa de hoje está esperando: houve registro feito hoje e ela não foi
- * aberta. O "hoje" da caixa é o dia do calendário (o mesmo do app); entre
- * meia-noite e 04h o servidor também aceita a da noite que acabou
- * (`boxDays`).
+ * aberta. "Hoje" é o dia do app (o mesmo da Home e do servidor), e o servidor
+ * só aceita a caixa desse dia.
  */
 export function boxWaiting(s: PresenceStatus): boolean {
-  return s.today_live && boxOf(s, s.today_calendar) == null;
-}
-
-/** Os dias que o servidor aceita pra caixa, na ordem de tentar. */
-export function boxDays(s: PresenceStatus): string[] {
-  return s.today === s.today_calendar ? [s.today_calendar] : [s.today_calendar, s.today];
+  return s.today_live && boxOf(s, s.today) == null;
 }
 
 /** Os marcos que ganham comemoração. */
 export const FLAME_MILESTONES = [1, 3, 7, 30, 100, 365] as const;
 
-/** O % de cada prêmio, a partir dos pesos que o servidor mandou. */
+/**
+ * O % de cada prêmio, a partir dos pesos que o servidor mandou. Arredonda
+ * pelo maior resto, pra a soma mostrada fechar sempre em 100.
+ */
 export function oddsPercent(odds: PresenceOdd[]): (PresenceOdd & { pct: number })[] {
-  const total = odds.reduce((s, o) => s + o.weight, 0) || 1;
-  return odds.map((o) => ({ ...o, pct: Math.round((o.weight / total) * 100) }));
+  const total = odds.reduce((s, o) => s + o.weight, 0);
+  if (total <= 0) return odds.map((o) => ({ ...o, pct: 0 }));
+  const raw = odds.map((o) => (o.weight / total) * 100);
+  const pct = raw.map(Math.floor);
+  let left = 100 - pct.reduce((s, n) => s + n, 0);
+  const order = raw.map((r, i) => ({ i, rest: r - Math.floor(r) })).sort((a, b) => b.rest - a.rest);
+  for (const { i } of order) {
+    if (left <= 0) break;
+    pct[i] += 1;
+    left -= 1;
+  }
+  return odds.map((o, i) => ({ ...o, pct: pct[i] }));
 }

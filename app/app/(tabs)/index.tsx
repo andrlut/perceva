@@ -1540,9 +1540,16 @@ export default function HomeScreen() {
         onClose={() => setBoxSheet(null)}
       />
 
+      {/* O marco espera a lista do dia assentar: a conclusão que acende o
+         marco pode ser a mesma que fecha o dia, e a comemoração do dia vem
+         primeiro (depois dela, a caixa; o marco por último). */}
       <FlameMilestoneModal
         milestone={
-          isFocused && !activeTourStep && dayClearedStats === null && boxSheet === null
+          isFocused &&
+          !activeTourStep &&
+          !buckets.isFetching &&
+          dayClearedStats === null &&
+          boxSheet === null
             ? flameMilestone.milestone
             : null
         }

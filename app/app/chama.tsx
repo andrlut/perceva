@@ -104,7 +104,7 @@ export default function ChamaScreen() {
   }
 
   const lit = (s?.flame ?? 0) > 0;
-  const boxToday = s ? boxOf(s, s.today_calendar) : null;
+  const boxToday = s ? boxOf(s, s.today) : null;
   const priceOk = s ? s.balance >= s.price_folga : false;
   const folgasFull = s ? s.folgas >= s.folgas_max : true;
 

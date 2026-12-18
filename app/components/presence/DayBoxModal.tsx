@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   Easing,
@@ -17,7 +17,8 @@ import Animated, {
 
 import { track } from '@/lib/analytics';
 import {
-  boxDays,
+  boxOf,
+  boxPrize,
   oddsPercent,
   PresenceError,
   type PresenceOdd,
@@ -30,10 +31,12 @@ import { tokens } from '@/theme';
 
 import { P } from './presenceTheme';
 
-type Phase = 'closed' | 'opening' | 'revealed' | 'error';
+type Phase = 'closed' | 'opening' | 'recovering' | 'revealed' | 'error';
 
 /** O sorteio é instantâneo no servidor; a caixa treme pelo menos isto. */
 const MIN_SHAKE_MS = 1100;
+/** Depois disto abrindo, a folha deixa fechar (a rede pode ter travado). */
+const SLOW_MS = 4000;
 
 /**
  * A caixa do dia. Uma por dia, sempre grátis; quem sorteia é o servidor
@@ -60,6 +63,12 @@ export function DayBoxModal({
   const [prize, setPrize] = useState<PresencePrize | null>(null);
   const [odds, setOdds] = useState<PresenceOdd[]>([]);
   const [errorKey, setErrorKey] = useState<string>('network');
+  // Passou do tempo de espera: a folha volta a fechar mesmo abrindo.
+  const [slow, setSlow] = useState(false);
+  // Cada toque é uma tentativa; fechar a folha invalida a que estava no ar.
+  const attempt = useRef(0);
+  const tick = useRef<ReturnType<typeof setInterval> | null>(null);
+  const slowTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const tilt = useSharedValue(0);
   const lift = useSharedValue(0);
@@ -69,11 +78,21 @@ export function DayBoxModal({
   const prizeScale = useSharedValue(0.3);
   const prizeOpacity = useSharedValue(0);
 
+  const stopShaking = () => {
+    if (tick.current) clearInterval(tick.current);
+    tick.current = null;
+    if (slowTimer.current) clearTimeout(slowTimer.current);
+    slowTimer.current = null;
+  };
+
   // Toda vez que a folha abre, começa do zero (e as chances do momento).
+  // Ao fechar, para tudo: a vibração e a animação que respira.
   useEffect(() => {
     if (!visible) return;
+    attempt.current += 1;
     setPhase('closed');
     setPrize(null);
+    setSlow(false);
     setOdds(status?.odds ?? []);
     tilt.value = 0;
     lift.value = 0;
@@ -90,6 +109,12 @@ export function DayBoxModal({
         false,
       );
     }
+    return () => {
+      attempt.current += 1;
+      stopShaking();
+      cancelAnimation(lift);
+      cancelAnimation(tilt);
+    };
     // Só quando a folha abre: as chances seguem as do momento em que abriu.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
@@ -112,6 +137,7 @@ export function DayBoxModal({
   }));
 
   const reveal = (p: PresencePrize) => {
+    stopShaking();
     setPrize(p);
     setPhase('revealed');
     cancelAnimation(tilt);
@@ -132,9 +158,30 @@ export function DayBoxModal({
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
   };
 
+  // A caixa já tinha sido aberta (a resposta da primeira vez se perdeu na
+  // rede): assim que a leitura nova chegar, mostra o prêmio guardado.
+  useEffect(() => {
+    if (phase !== 'recovering') return;
+    const b = status ? boxOf(status, status.today) : null;
+    if (status && b && !b.revoked) {
+      setOdds(status.odds);
+      reveal(boxPrize(b));
+      return;
+    }
+    // a leitura não trouxe a caixa: diz que já foi aberta e deixa fechar
+    const give = setTimeout(() => {
+      setErrorKey('box_opened');
+      setPhase('error');
+    }, 5000);
+    return () => clearTimeout(give);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, status]);
+
   const onTapBox = () => {
     if (!status || !ready || phase !== 'closed' || openBox.isPending) return;
+    const mine = ++attempt.current;
     setPhase('opening');
+    setSlow(false);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     cancelAnimation(lift);
     lift.value = withTiming(0, { duration: 120 });
@@ -146,14 +193,21 @@ export function DayBoxModal({
       );
     }
     const started = Date.now();
-    const tick = setInterval(() => {
+    // Vibra leve enquanto treme, só até o tempo mínimo da animação.
+    tick.current = setInterval(() => {
+      if (Date.now() - started > MIN_SHAKE_MS) {
+        if (tick.current) clearInterval(tick.current);
+        tick.current = null;
+        return;
+      }
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     }, 280);
-    openBox.mutate(boxDays(status), {
+    slowTimer.current = setTimeout(() => setSlow(true), SLOW_MS);
+    openBox.mutate(status.today, {
       onSuccess: (r) => {
         const wait = Math.max(0, MIN_SHAKE_MS - (Date.now() - started));
         setTimeout(() => {
-          clearInterval(tick);
+          if (attempt.current !== mine) return;
           setOdds(r.odds);
           reveal(r.prize);
           track('presence_box_opened', {
@@ -163,19 +217,27 @@ export function DayBoxModal({
         }, wait);
       },
       onError: (e) => {
-        clearInterval(tick);
+        if (attempt.current !== mine) return;
+        stopShaking();
         cancelAnimation(tilt);
         tilt.value = withTiming(0, { duration: 100 });
         const reason = e instanceof PresenceError ? e.reason : 'network';
-        setErrorKey(reason === 'box_opened' || reason === 'box_locked' ? reason : 'network');
+        if (reason === 'box_opened') {
+          // a leitura nova (o onError do hook já pediu) traz o prêmio
+          setPhase('recovering');
+          return;
+        }
+        setErrorKey(reason === 'box_locked' ? reason : 'network');
         setPhase('error');
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
       },
     });
   };
 
+  const busy = phase === 'opening' || phase === 'recovering';
+
   const close = () => {
-    if (phase === 'opening') return;
+    if (busy && !slow) return;
     onClose();
   };
 
@@ -222,7 +284,7 @@ export function DayBoxModal({
           <View style={styles.message}>
             {phase === 'closed' ? (
               <Text style={styles.hint}>{ready ? t('presence.box.tapToOpen') : lockedLine}</Text>
-            ) : phase === 'opening' ? (
+            ) : busy ? (
               <ActivityIndicator color={P.flameCore} />
             ) : phase === 'revealed' && prize ? (
               <>
@@ -257,7 +319,7 @@ export function DayBoxModal({
             ))}
           </View>
 
-          {phase !== 'opening' ? (
+          {!busy || slow ? (
             <Pressable
               onPress={phase === 'error' && errorKey === 'network' ? () => setPhase('closed') : close}
               style={({ pressed }) => [styles.button, pressed && { opacity: 0.7 }]}

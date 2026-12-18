@@ -31,11 +31,11 @@ export default function IdeaRoute() {
   const { t } = useT();
   const params = useLocalSearchParams<{ slug: string; idea?: string }>();
   const material = useLearningMaterial(params.slug);
-  // Abrir uma ideia é a fonte Recanto da moeda de presença (Perceva Dev).
-  usePresenceRecanto();
 
   const data = material.data;
   const hasIdeas = !!data?.ideas && data.ideas.length > 0;
+  // Uma ideia aberta na tela é a fonte Recanto da moeda de presença (Perceva Dev).
+  usePresenceRecanto(hasIdeas);
 
   useEffect(() => {
     if (data && !hasIdeas) {

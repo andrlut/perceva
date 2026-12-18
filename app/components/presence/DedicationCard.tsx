@@ -36,6 +36,13 @@ export function DedicationCard({
   if (!status) return null;
   const d = status.dedication;
   const active = d?.status === 'active';
+  // Uma aposta feita agora conta a partir de hoje (se hoje já tem registro)
+  // ou de amanhã: o servidor decide e o cartão diz antes de apostar.
+  const startsOn = status.dedication_starts;
+  const startsLine =
+    startsOn === status.today
+      ? t('presence.dedication.startsToday')
+      : t('presence.dedication.startsOn', { date: shortDate(startsOn, locale) });
 
   const begin = async (stake: number) => {
     Haptics.selectionAsync().catch(() => {});
@@ -45,7 +52,12 @@ export function DedicationCard({
     }
     const ok = await confirmAction(
       t('presence.dedication.confirmTitle'),
-      t('presence.dedication.confirmBody', { stake, payout: stake * 2 }),
+      t('presence.dedication.confirmBody', {
+        stake,
+        payout: stake * 2,
+        from: shortDate(startsOn, locale),
+        to: shortDate(addDaysKey(startsOn, 6), locale),
+      }),
       { okText: t('presence.dedication.start'), cancelText: t('common.cancel') },
     );
     if (!ok) return;
@@ -80,7 +92,7 @@ export function DedicationCard({
             {Array.from({ length: 7 }, (_, i) => {
               const key = addDaysKey(d.start_day, i);
               const done = d.live_days.includes(key);
-              const isToday = key === status.today || key === status.today_calendar;
+              const isToday = key === status.today;
               return (
                 <View
                   key={key}
@@ -92,7 +104,11 @@ export function DedicationCard({
             })}
           </View>
           <View style={styles.metaRow}>
-            <Text style={styles.meta}>{t('presence.dedication.progress', { done: d.days_live })}</Text>
+            <Text style={styles.meta}>
+              {d.start_day > status.today
+                ? t('presence.dedication.startsOn', { date: shortDate(d.start_day, locale) })
+                : t('presence.dedication.progress', { done: d.days_live })}
+            </Text>
             <Text style={styles.meta}>
               {t('presence.dedication.endsOn', { date: shortDate(addDaysKey(d.start_day, 6), locale) })}
             </Text>
@@ -110,6 +126,7 @@ export function DedicationCard({
             <Text style={styles.resultMuted}>{t('presence.dedication.lost')}</Text>
           ) : null}
           <Text style={styles.pitch}>{t('presence.dedication.pitch')}</Text>
+          <Text style={styles.meta}>{startsLine}</Text>
           {!compact ? <Text style={styles.rule}>{t('presence.dedication.rule')}</Text> : null}
           <View style={styles.stakes}>
             {status.stakes.map((s) => {

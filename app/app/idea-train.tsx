@@ -105,8 +105,6 @@ export default function IdeaTrainScreen() {
     retry,
   } = useIdeaTraining(ideaLocale);
   const isPremium = useIsPremium();
-  // Treinar é a fonte Recanto da moeda de presença (Perceva Dev).
-  usePresenceRecanto();
   // The screen stays mounted under /idea-review (no freezeOnBlur), and the
   // review's optimistic writes re-render it there; freezing then would lock
   // in the 5th favorite's deck while the reader keeps favoriting.
@@ -132,6 +130,9 @@ export default function IdeaTrainScreen() {
     }));
   }
   const deck = deckRef.current;
+  // Treinar (o baralho na tela) é a fonte Recanto da moeda de presença
+  // (Perceva Dev); a tela de progresso, com menos de 5 favoritas, não paga.
+  usePresenceRecanto(deck !== null && deck.length > 0);
   const [offset, setOffset] = useState(0);
 
   const back = useCallback(() => router.back(), [router]);

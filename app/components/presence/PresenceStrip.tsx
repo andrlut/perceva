@@ -44,7 +44,7 @@ export function PresenceStrip({
   const router = useRouter();
   const reduceMotion = useReducedMotion();
 
-  const opened = status.boxes.some((b) => b.day === status.today_calendar);
+  const opened = status.boxes.some((b) => b.day === status.today);
   const ready = dayClosed && boxWaiting(status);
   const showBox = !opened;
 
