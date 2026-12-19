@@ -53,6 +53,18 @@ interface Props {
    *  flat namespace and two hexes can render on the same screen. */
   idSuffix: string;
   a11yLabel: string;
+  /** Zero is an answer, not "no data": the primary shape and its dots are
+   *  drawn whenever some axis is active (even with every ratio at 0), and
+   *  the secondary outline whenever `secondary` is given. Default false. */
+  zeroIsValue?: boolean;
+  /** One short text per axis, outside the icon badge: under it on the lower
+   *  half, over it on the upper half. The plot shrinks by AXIS_LABEL_PAD per
+   *  side to make room; `size` stays the outer box. */
+  axisLabels?: readonly string[];
+  /** Axes that get a ring around the badge and a larger primary dot. */
+  highlight?: readonly DimensionId[];
+  /** Colour of that ring and dot. Defaults to the coin gold. */
+  highlightColor?: string;
 }
 
 // 32 + hitSlop 8 per side = a 48×48 tap target, clearing the 44×44 iOS HIG
@@ -69,6 +81,13 @@ const BADGE = 32;
 const LABEL_GAP = 17;
 const HIT_SLOP = 8;
 const PADDING = BADGE / 2 + LABEL_GAP + HIT_SLOP;
+
+// Axis labels (opt-in): one 11px line and its gap, on top of PADDING.
+const AXIS_LABEL_PAD = 16;
+const AXIS_LABEL_GAP = 2;
+const AXIS_LABEL_W = 120;
+// The highlight ring sits flush outside the badge.
+const HIGHLIGHT_RING = 2;
 
 /** Evenly spaced thirds. The grid is a ruler, not a scoring band — equal
  *  steps keep the two charts readable as the same instrument even though
@@ -142,10 +161,14 @@ export function HexRadar({
   onAxisPress,
   idSuffix,
   a11yLabel,
+  zeroIsValue = false,
+  axisLabels,
+  highlight,
+  highlightColor = tokens.semantic.coin,
 }: Props) {
   const cx = size / 2;
   const cy = size / 2;
-  const R = size / 2 - PADDING;
+  const R = size / 2 - PADDING - (axisLabels ? AXIS_LABEL_PAD : 0);
   // Axis count is data-driven — six dims, or twelve subs when the caller
   // hands over a finer breakdown. Every angle is computed against `n`.
   const n = axes.length;
@@ -165,7 +188,7 @@ export function HexRadar({
     [axes, cx, cy, R, n],
   );
 
-  const hasShape = axes.some((a) => a.active && a.ratio > 0);
+  const hasShape = axes.some((a) => a.active && (zeroIsValue || a.ratio > 0));
 
   const shapePoints = useMemo(
     () => points.map((p) => `${p.x},${p.y}`).join(' '),
@@ -173,13 +196,13 @@ export function HexRadar({
   );
 
   const secondaryPoints = useMemo(() => {
-    if (!secondary || !secondary.some((r) => r > 0)) return null;
+    if (!secondary || (!zeroIsValue && !secondary.some((r) => r > 0))) return null;
     return axes.map((_, j) => {
       const angle = angleAt(j, n);
       const r = Math.max(0, Math.min(1, secondary[j] ?? 0)) * R;
       return { x: cx + Math.cos(angle) * r, y: cy + Math.sin(angle) * r };
     });
-  }, [secondary, cx, cy, R, n, axes]);
+  }, [secondary, cx, cy, R, n, axes, zeroIsValue]);
 
   const gradId = `hexradar-${idSuffix}`;
 
@@ -298,20 +321,40 @@ export function HexRadar({
         ))}
 
         {hasShape &&
-          axes.map((axis, j) =>
-            axis.active ? (
+          axes.map((axis, j) => {
+            if (!axis.active) return null;
+            const lit = highlight?.includes(axis.dimId) ?? false;
+            return (
               <Circle
                 key={`dot-${j}`}
                 cx={points[j].x}
                 cy={points[j].y}
-                r={4}
-                fill={DIMENSION_META[axis.dimId].color}
+                r={lit ? 6 : 4}
+                fill={lit ? highlightColor : DIMENSION_META[axis.dimId].color}
                 stroke={tokens.bg.deep}
                 strokeWidth={1}
               />
-            ) : null,
-          )}
+            );
+          })}
       </Svg>
+
+      {highlight
+        ? axes.map((axis, j) =>
+            highlight.includes(axis.dimId) ? (
+              <View
+                key={`ring-${j}`}
+                style={[
+                  styles.ring,
+                  {
+                    left: points[j].bx - BADGE / 2 - HIGHLIGHT_RING,
+                    top: points[j].by - BADGE / 2 - HIGHLIGHT_RING,
+                    borderColor: highlightColor,
+                  },
+                ]}
+              />
+            ) : null,
+          )
+        : null}
 
       {axes.map((axis, j) => {
         const meta = DIMENSION_META[axis.dimId];
@@ -342,6 +385,34 @@ export function HexRadar({
           </Pressable>
         );
       })}
+
+      {axisLabels
+        ? axes.map((_, j) => {
+            const text = axisLabels[j];
+            if (!text) return null;
+            // Lower half (and the horizontal axes of a 12-axis chart): under the badge.
+            const below = Math.sin(angleAt(j, n)) > -1e-6;
+            return (
+              <View
+                key={`label-${j}`}
+                // The badge already carries the axis' accessible name.
+                aria-hidden
+                style={[
+                  styles.axisLabelBox,
+                  { left: points[j].bx - AXIS_LABEL_W / 2 },
+                  below
+                    ? { top: points[j].by + BADGE / 2 + AXIS_LABEL_GAP }
+                    : { bottom: size - (points[j].by - BADGE / 2 - AXIS_LABEL_GAP) },
+                ]}
+              >
+                {/* The box around it is fixed, so the text may grow only a little. */}
+                <Text style={styles.axisLabel} numberOfLines={1} maxFontSizeMultiplier={1.3}>
+                  {text}
+                </Text>
+              </View>
+            );
+          })
+        : null}
     </View>
   );
 }
@@ -355,6 +426,26 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  ring: {
+    position: 'absolute',
+    width: BADGE + HIGHLIGHT_RING * 2,
+    height: BADGE + HIGHLIGHT_RING * 2,
+    borderRadius: tokens.radius.pill,
+    borderWidth: HIGHLIGHT_RING,
+    pointerEvents: 'none',
+  },
+  axisLabelBox: {
+    position: 'absolute',
+    width: AXIS_LABEL_W,
+    alignItems: 'center',
+    pointerEvents: 'none',
+  },
+  axisLabel: {
+    fontFamily: 'Manrope_600SemiBold',
+    fontSize: 11,
+    lineHeight: 14,
+    color: tokens.text.mid,
   },
   center: {
     ...StyleSheet.absoluteFillObject,
