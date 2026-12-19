@@ -73,6 +73,18 @@
 //     at most 3 new practices per 24h from the connector. The preview's code
 //     (practices.ts specCode) is bound to the normalized practice. Editing,
 //     archiving and deleting stay in the app.
+//   - The weekly challenge since 0.10.0 (weekly-challenge.ts): get_quests
+//     carries a `weekly_challenge` block (one read, mcp_get_weekly_challenge)
+//     and `set_weekly_challenge` proposes one in the same two steps, through
+//     mcp_set_weekly_challenge (both 20261219000002) — a thin layer over the
+//     app's set_weekly_challenge that works only for users who switched the
+//     challenge ON in the app, stamps source = 'mcp' and caps the connector
+//     at 5 per 24h. Which days the challenge covers comes from the server
+//     (weekly_challenge_plan), the same function for the preview and the
+//     write. Swapping an open challenge is allowed; a claimed week is closed.
+//     Claiming the bonus (complete_weekly_challenge) and the on/off switch
+//     stay in the app. Deploy 0.10.0 only AFTER that migration is in the
+//     cloud (before it, get_quests just reports the challenge as unavailable).
 //   - The write does NOT call the log_mood RPC. That RPC keeps the day's note
 //     and tags only on a mood-ONLY call (the app's quick log); any call that
 //     carries a note or tags replaces both, so a model sending just a note
@@ -128,7 +140,7 @@ import {
   APP,
   applyPatch,
   buildChecklist,
-  cleanText,
+  cleanTitle,
   confirmCode,
   CONTEXT_COLUMNS,
   currentValues,
@@ -158,6 +170,17 @@ import {
   type SubInfo,
   type SubRow,
 } from './practices.ts';
+import {
+  CHALLENGE_FLAG,
+  CHALLENGE_MAX_DAYS,
+  CHALLENGE_MIN_DAYS,
+  CHALLENGE_TITLE_MAX,
+  challengeOut,
+  challengeSummary,
+  challengeText,
+  practiceTargets,
+  type ChallengeState,
+} from './weekly-challenge.ts';
 import { publishableKey } from '../_shared/keys.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
@@ -312,6 +335,12 @@ function isScheduledOn(rec: Recurrence, date: string): boolean {
   }
 }
 
+/** Every day of the week: daily, or weekly with all seven days marked. */
+function isEveryDay(rec: Recurrence): boolean {
+  return rec.type === 'daily' ||
+    (rec.type === 'weekly' && new Set(rec.days ?? []).size === 7);
+}
+
 function describeRecurrence(rec: Recurrence, targetCount = 1): string {
   const DAYS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
   switch (rec.type) {
@@ -406,6 +435,11 @@ function fail(message: string): ToolResult {
   return { content: [{ type: 'text', text: message }], isError: true };
 }
 
+/** A refused call, as a machine-readable error the model can act on. */
+function bad(error: string, extra: Record<string, unknown> = {}): ToolResult {
+  return fail(JSON.stringify({ error, ...extra }));
+}
+
 /** Run one of the mcp_* RPCs as the token's user (RLS applies). */
 async function rpc(
   token: string,
@@ -416,6 +450,62 @@ async function rpc(
   if (error) return fail(`${fn}: ${error.message}`);
   return ok(data);
 }
+
+/**
+ * The weekly challenge as this user has it today, in one read
+ * (mcp_get_weekly_challenge, 20261219000002). 'unavailable' when the server
+ * switch is off or the read failed; 'off' when the user did not switch the
+ * challenge on in the app — the server then says nothing else about it.
+ */
+async function loadChallenge(
+  db: ReturnType<typeof userClient>,
+  today: string,
+): Promise<ChallengeState | 'off' | 'unavailable'> {
+  const { data, error } = await db.rpc('mcp_get_weekly_challenge', { p_today: today });
+  const s = data as ({ enabled?: boolean; on?: boolean } & Partial<ChallengeState>) | null;
+  if (error || !s?.enabled || (s.on && !s.plan)) return 'unavailable';
+  if (!s.on) return 'off';
+  return {
+    bonus_coins: Number(s.bonus_coins ?? 0),
+    current: s.current ?? null,
+    plan: s.plan!,
+    earlier: s.earlier ?? [],
+  };
+}
+
+const MODULES_LINK = `${APP}://modules`;
+const CHALLENGE_CARD = 'The card at the top of Hoje.';
+const CHALLENGE_UNAVAILABLE = {
+  note: 'The weekly challenge cannot be read or set right now. Do not bring it up.',
+};
+const CHALLENGE_OFF = {
+  open_in_app: MODULES_LINK,
+  note: 'The weekly challenge is switched off in this user\'s app. Do not bring it up. ' +
+    'If they ask for it, say it is switched on in the app, in Módulos › Desafio da ' +
+    'semana (it needs the latest app version) — you cannot switch it on.',
+};
+/** What get_quests says about the week's challenge, by its status. */
+const CHALLENGE_NOTES: Record<'none' | 'open' | 'ready_to_claim' | 'claimed', string> = {
+  none: 'No challenge this week yet: you may propose one (set_weekly_challenge), or ' +
+    'they can pick one on the card in the app.',
+  open: 'Open. They can swap it until it is claimed (set_weekly_challenge, or the ' +
+    'card in the app). Marking it done and claiming the bonus is theirs, in the app.',
+  ready_to_claim: 'The days are done. The bonus is claimed by them, on the card in ' +
+    'the app — you cannot claim it.',
+  claimed: 'This week\'s challenge was done and its bonus claimed: the week is ' +
+    'closed, the next one starts after week_end.',
+};
+/** What set_weekly_challenge says when the server refuses at the write. */
+const CHALLENGE_REFUSED: Record<string, string> = {
+  daily_cap: 'The connector already set 5 challenges in the last 24 hours. They can ' +
+    'swap it on the card in the app.',
+  challenge_off: CHALLENGE_OFF.note,
+  already_completed: 'This week\'s challenge was claimed a moment ago: the week is ' +
+    'closed. Nothing was saved.',
+  week_overlap: 'Another challenge already covers the coming days. Nothing was saved.',
+  not_enough_days: 'The week has fewer days left than the target. Nothing was saved: ' +
+    'call again without confirm_code for a fresh preview.',
+};
 
 type TrainReason = 'already_trained_today' | 'missed' | 'not_due_yet' | 'advanced';
 
@@ -428,7 +518,7 @@ const TRAIN_NOTES: Record<Exclude<TrainReason, 'advanced'>, string> = {
 
 function buildServer(token: string, userId: string): McpServer {
   const server = new McpServer(
-    { name: 'perceva-mcp', version: '0.9.1' },
+    { name: 'perceva-mcp', version: '0.10.0' },
     {
       instructions: [
         'Perceva is a habit/wellness app organized in 6 dimensions',
@@ -442,7 +532,8 @@ function buildServer(token: string, userId: string): McpServer {
         'WHAT YOU CANNOT DO HERE: you cannot skip a practice, add a second',
         'repetition to a day already done, complete a measured practice, edit or',
         'archive or delete a practice, create or edit or archive rewards, quests',
-        'or skills, claim a quest,',
+        'or skills, claim a quest, mark the weekly challenge done or claim its',
+        'bonus, switch the weekly challenge on or off,',
         'log a skill value, spend coins, change what a practice pays, mark a Learning material read,',
         'absorb an idea (that is the card flip at the end of the idea screen, in',
         'the app), nor favorite or release one (that is the swipe in the review',
@@ -455,7 +546,8 @@ function buildServer(token: string, userId: string): McpServer {
         'THREE WRITES outside the XP/coin economy: log_mood, log_idea_training and',
         'update_about_me. ONE that pays XP and coins: complete_practice (with',
         'undo_practice to take it back). ONE that adds to their list:',
-        'create_practice.',
+        'create_practice. ONE that sets the week\'s challenge:',
+        'set_weekly_challenge.',
         'MARKING PRACTICES ("fiz academia e meditei", "ontem eu corri"): mark only',
         'what the user said they did, in their words — never infer it from their',
         'mood, calendar, a note or what is usually done. Find each id in',
@@ -538,6 +630,17 @@ function buildServer(token: string, userId: string): McpServer {
         'the user did not ask for, and never several in a row to "set them up":',
         'the connector adds at most 3 practices per 24 hours, catalog included;',
         'more than that is done in the app.',
+        'WEEKLY CHALLENGE (Desafio da semana): one challenge a week that the user',
+        'RECEIVES, from you or from the app\'s own list, only if they switched it',
+        'on in the app — read get_quests.weekly_challenge before saying a word',
+        'about it. When it is on and the week has none, or they ask for another,',
+        'propose ONE tied to what they told you they want: the Norte sentences',
+        'and desired_gap (get_profile_summary), about_me and "A vida que eu',
+        'quero" (get_self_knowledge), and this conversation; do not repeat one',
+        'from weekly_challenge.earlier. Say why in one sentence, then',
+        'set_weekly_challenge in two steps, like create_practice. It is an',
+        'invitation, never a duty: no pressure, no streak talk, and nothing said',
+        'about a week that passed without one.',
         'WHO THEY ARE vs WHAT THEY DID: get_self_knowledge carries the six',
         'instrument results and the context they wrote about themselves —',
         'about_me says how they want you to talk (tone, how hard to push, topics',
@@ -572,8 +675,10 @@ function buildServer(token: string, userId: string): McpServer {
         'level and XP to the next one, lifetime XP per dimension, current sub ' +
         'scores, the gap between where they rate themselves and where they want ' +
         'to be, entity counts, the first/last dates with data (use these to pick ' +
-        'windows), TODAY\'s date in their timezone, and which optional modules ' +
-        'are switched on.\n' +
+        'windows), TODAY\'s date in their timezone, which optional modules ' +
+        'are switched on, and weekly_challenge_on (whether they switched the ' +
+        'Desafio da semana on in the app — free on every plan, not a module; its ' +
+        'state is in get_quests.weekly_challenge).\n' +
         'north_areas is the WHY behind the targets (the Norte, Perfil › Desejada): ' +
         'only the areas the user marked as mattering, each with `want` — their ' +
         'own words finishing "Quero poder escolher…" ("I want to be free to ' +
@@ -643,6 +748,11 @@ function buildServer(token: string, userId: string): McpServer {
 
       const now = new Date();
 
+      // profile.modules also holds flags that are not modules (the weekly
+      // challenge switch): they leave the modules map and get their own field.
+      const { [CHALLENGE_FLAG]: challengeFlag, ...storedModules } =
+        (profile.data?.[0]?.modules ?? {}) as Record<string, boolean>;
+
       // Norte: the sentence first, the area's gap rows under it — the same
       // order the app draws. 182 days = the app's NORTH_REVIEW_DAYS.
       type Note = {
@@ -684,11 +794,9 @@ function buildServer(token: string, userId: string): McpServer {
         timezone: TZ,
         modules:
           profile.data?.[0]?.subscription_tier === 'premium'
-            ? {
-                ...MODULE_DEFAULTS,
-                ...((profile.data?.[0]?.modules ?? {}) as Record<string, boolean>),
-              }
+            ? { ...MODULE_DEFAULTS, ...storedModules }
             : { ...MODULE_DEFAULTS },
+        weekly_challenge_on: challengeFlag === true,
         desired_gap: gap,
         north_areas: north,
       });
@@ -1064,7 +1172,7 @@ function buildServer(token: string, userId: string): McpServer {
   server.registerTool(
     'get_quests',
     {
-      title: 'Quests and goals',
+      title: 'Quests, goals and the weekly challenge',
       description:
         'Missões (quests) and Metas (goals) with their requirements and computed ' +
         'progress. Windowed by overlap with [from, to] when given; omit both for ' +
@@ -1075,7 +1183,15 @@ function buildServer(token: string, userId: string): McpServer {
         'deadline is last_day.\n' +
         'Both are optional modules that may be switched OFF (check ' +
         'get_profile_summary.modules): if so, treat what comes back as history ' +
-        'and do not tell the user to open those screens.',
+        'and do not tell the user to open those screens.\n' +
+        'weekly_challenge is a separate thing, free on every plan and never ' +
+        'filtered by from/to/status: the Desafio da semana. `on` says whether ' +
+        'the user switched it on in the app (off → do not bring it up). When on: ' +
+        'bonus_coins, `current` (this week\'s challenge or null — its text, who ' +
+        'proposed it, until which day, and status open / ready_to_claim / ' +
+        'claimed; a practice challenge lists the days done since it was set) ' +
+        'and `earlier` weeks. To propose or swap one → set_weekly_challenge. ' +
+        'Marking it done and claiming the bonus is theirs, in the app.',
       inputSchema: {
         from: DATE.optional(),
         to: DATE.optional(),
@@ -1085,12 +1201,41 @@ function buildServer(token: string, userId: string): McpServer {
       },
       annotations: { readOnlyHint: true },
     },
-    (args, _extra) =>
-      rpc(token, 'mcp_get_quests', {
-        p_from: args.from ?? null,
-        p_to: args.to ?? null,
-        p_status: args.status ?? 'all',
-      }),
+    async (args, _extra) => {
+      const db = userClient(token);
+      const today = localDate(new Date());
+      const [quests, wc] = await Promise.all([
+        db.rpc('mcp_get_quests', {
+          p_from: args.from ?? null,
+          p_to: args.to ?? null,
+          p_status: args.status ?? 'all',
+        }),
+        loadChallenge(db, today),
+      ]);
+      if (quests.error) return fail(`mcp_get_quests: ${quests.error.message}`);
+
+      let weekly: Record<string, unknown>;
+      if (wc === 'unavailable') {
+        weekly = { available: false, ...CHALLENGE_UNAVAILABLE };
+      } else if (wc === 'off') {
+        weekly = { available: true, on: false, ...CHALLENGE_OFF };
+      } else {
+        const current = wc.current && 'days_left' in wc.plan
+          ? challengeOut(wc.current, wc.plan.days_left)
+          : null;
+        weekly = {
+          available: true,
+          on: true,
+          today,
+          bonus_coins: wc.bonus_coins,
+          current,
+          earlier: wc.earlier.map((e) => ({ ...challengeSummary(e), claimed: e.claimed })),
+          where_in_app: CHALLENGE_CARD,
+          note: CHALLENGE_NOTES[current?.status ?? 'none'],
+        };
+      }
+      return ok({ ...((quests.data ?? {}) as Record<string, unknown>), weekly_challenge: weekly });
+    },
   );
 
   server.registerTool(
@@ -2632,8 +2777,6 @@ function buildServer(token: string, userId: string): McpServer {
     async (args, _extra) => {
       const db = userClient(token);
       const manage = `${APP}://tasks`;
-      const bad = (error: string, extra: Record<string, unknown> = {}) =>
-        fail(JSON.stringify({ error, ...extra }));
 
       const catalogMode = args.template_id != null;
       if (catalogMode === (args.title != null)) return bad('pass_template_id_or_title');
@@ -2701,11 +2844,8 @@ function buildServer(token: string, userId: string): McpServer {
       } else {
         // Same rule as the RPC ([[:cntrl:]], length in code points), plus one
         // the RPC does not have: a title of only invisible characters is refused.
-        const title = cleanText(args.title!.replace(/\p{Cc}/gu, ' '), true);
-        const visible = title.replace(/[\p{Cf}\p{Z}\u2800\u3164]/gu, '');
-        if (!visible.length || [...title].length > TITLE_MAX) {
-          return bad('invalid_title', { max: TITLE_MAX });
-        }
+        const title = cleanTitle(args.title!, TITLE_MAX);
+        if (title === null) return bad('invalid_title', { max: TITLE_MAX });
         if (!rec) return bad('recurrence_required');
         const subs = args.subs ?? [];
         if (new Set(subs.map((s) => s.sub_id)).size !== subs.length) return bad('repeated_sub');
@@ -2805,6 +2945,242 @@ function buildServer(token: string, userId: string): McpServer {
         open_in_app: `${APP}://task-form?id=${r.task_id}`,
         note: 'Tell the user it was added and what one completion pays. Changing or ' +
           'archiving it is in the app (open_in_app).',
+      });
+    },
+  );
+
+  server.registerTool(
+    'set_weekly_challenge',
+    {
+      title: 'Set the week\'s challenge — preview first, write after the user says yes',
+      description:
+        'Sets (or swaps) this week\'s Desafio da semana: it shows on a card at ' +
+        'the top of Hoje in the app, with a small fixed coin bonus the user ' +
+        'claims there. Only for users who switched the challenge on in the app ' +
+        '(get_quests.weekly_challenge.on).\n' +
+        'FREE: kind "free" + title — one concrete action that fits in the days ' +
+        'left of the week, in the user\'s language, a short line starting with a ' +
+        'verb ("Mandar o currículo pra duas vagas"), at most 120 characters, ' +
+        'plain words, no emoji. Optional sub_id: the area it serves. They mark ' +
+        'it done themselves, so it must not depend on proof.\n' +
+        'PRACTICE: kind "practice" + task_id (from list_practices) + ' +
+        'target_days (3 to 7): that practice on N distinct days, counted by ' +
+        'itself from the day the challenge is set (earlier days do not count). ' +
+        'Leave target_days out to take the suggested number; a practice done ' +
+        'every day is asked for about 5 of every 7 days left, never all of them.\n' +
+        'TWO STEPS, always. (1) Call WITHOUT confirm_code: nothing is saved; it ' +
+        'returns the challenge as it would be set (the text, until which day, ' +
+        'the bonus) and what it would replace, plus a confirm_code. Read it ' +
+        'back and ask. (2) Only after an explicit yes, call again with the SAME ' +
+        'fields plus the code.\n' +
+        'Swapping replaces the open challenge and restarts a practice count; ' +
+        'once the week\'s challenge was claimed the week is closed ' +
+        '(already_completed). The connector sets at most 5 challenges per 24 ' +
+        'hours.\n' +
+        'When NOT to use this: to mark the challenge done or claim its bonus ' +
+        '(that is the button on the card, in the app); to switch the challenge ' +
+        'on or off (app, Módulos); for a challenge the user did not agree to.',
+      inputSchema: {
+        kind: z.enum(['free', 'practice']),
+        title: z.string().optional()
+          .describe('Free challenge: the action, one short line (≤120), in the user\'s language.'),
+        sub_id: z.enum(SUBS).optional()
+          .describe('Free challenge, optional: the area it serves.'),
+        task_id: z.string().uuid().optional()
+          .describe('Practice challenge: the practice id from list_practices.'),
+        target_days: z.number().int().min(CHALLENGE_MIN_DAYS).max(CHALLENGE_MAX_DAYS).optional()
+          .describe('Practice challenge: distinct days, 3 to 7. Leave out for the suggested number.'),
+        confirm_code: z.string().optional()
+          .describe('Leave out to preview. Pass the code from the preview ONLY after the user said yes.'),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+    },
+    async (args, _extra) => {
+      const db = userClient(token);
+      const today = localDate(new Date());
+      const unknownPractice = () =>
+        bad('unknown_practice', { hint: 'Use an id of an active practice from list_practices.' });
+
+      const practiceKind = args.kind === 'practice';
+      let title: string | null = null;
+      if (practiceKind) {
+        if (!args.task_id) return bad('practice_needs_task_id');
+        if (args.title != null || args.sub_id != null) {
+          return bad('practice_takes_only_task_id_and_target_days');
+        }
+      } else {
+        if (args.title == null) return bad('free_needs_title');
+        if (args.task_id != null || args.target_days != null) {
+          return bad('free_takes_only_title_and_sub_id');
+        }
+        title = cleanTitle(args.title, CHALLENGE_TITLE_MAX);
+        if (title === null) return bad('invalid_title', { max: CHALLENGE_TITLE_MAX });
+      }
+
+      const [wc, taskRes] = await Promise.all([
+        loadChallenge(db, today),
+        practiceKind
+          ? db.from('task').select('id,title,recurrence').eq('id', args.task_id!)
+            .eq('is_archived', false).limit(1)
+          : null,
+      ]);
+      if (wc === 'unavailable') {
+        return ok({ status: 'unavailable', written: false, ...CHALLENGE_UNAVAILABLE });
+      }
+      if (wc === 'off') return ok({ status: 'challenge_off', written: false, ...CHALLENGE_OFF });
+      const { current, plan } = wc;
+      if (!('days_left' in plan)) {
+        return ok({
+          status: 'week_overlap', written: false, next_start: plan.next_start,
+          note: CHALLENGE_REFUSED.week_overlap,
+        });
+      }
+      if (current?.completed_at) {
+        return ok({
+          status: 'already_completed', written: false,
+          current: challengeOut(current, plan.days_left),
+          next_from: shiftDate(current.week_end, 1),
+          note: CHALLENGE_NOTES.claimed + ' A new one can be set from next_from.',
+        });
+      }
+
+      // What would be set, normalized — the preview and the code's subject.
+      const spec = {
+        kind: args.kind,
+        title,
+        sub_id: practiceKind ? null : args.sub_id ?? null,
+        task_id: null as string | null,
+        target_days: null as number | null,
+      };
+      let text = title ?? '';
+      let practice: Record<string, unknown> | null = null;
+
+      if (practiceKind) {
+        if (taskRes?.error) return fail(`set_weekly_challenge: ${taskRes.error.message}`);
+        const t = taskRes?.data?.[0] as { id: string; title: string; recurrence: unknown } | undefined;
+        if (!t) return unknownPractice();
+        const rec = parseRecurrence(t.recurrence);
+        // The app's rule (propose.ts): only practices with days of the week.
+        if (rec.type === 'monthly' || (rec.type === 'weekly' && !rec.days?.length)) {
+          return ok({
+            status: 'practice_not_eligible', written: false, practice: t.title,
+            note: 'Only a practice done every day or on set weekdays can be a challenge. ' +
+              'Propose a free challenge about it instead.',
+          });
+        }
+        let scheduledLeft = 0;
+        for (let day = today; day <= plan.week_end; day = shiftDate(day, 1)) {
+          if (isScheduledOn(rec, day)) scheduledLeft += 1;
+        }
+        const targets = practiceTargets(scheduledLeft, isEveryDay(rec));
+        const target = args.target_days ?? targets.suggested;
+        if (target == null || targets.max === null || target > targets.max) {
+          return ok({
+            status: 'not_enough_days', written: false,
+            practice: t.title,
+            week_end: plan.week_end,
+            scheduled_days_left: scheduledLeft,
+            max_target_days: targets.max,
+            next_week_from: shiftDate(plan.week_end, 1),
+            note: targets.max === null
+              ? 'Fewer than 3 of this practice\'s days are left in the week, so it cannot ' +
+                'be a challenge now. Propose a free challenge, or this one from next_week_from.'
+              : args.target_days == null
+              ? 'Too few days are left to suggest a target with slack. Pass target_days up ' +
+                'to max_target_days if they want every remaining day, or propose a free challenge.'
+              : 'That is more days than this practice still has in the week. Use at most ' +
+                'max_target_days, or propose a free challenge.',
+          });
+        }
+        spec.task_id = t.id;
+        spec.target_days = target;
+        text = challengeText('practice', t.title, target);
+        practice = {
+          task_id: t.id,
+          title: t.title,
+          target_days: target,
+          scheduled_days_left: scheduledLeft,
+          counts_from: today,
+        };
+      }
+
+      const challenge = {
+        text,
+        kind: spec.kind,
+        ...(spec.sub_id ? { sub_id: spec.sub_id } : {}),
+        ...(practice ? { practice } : {}),
+        from: today,
+        until: plan.week_end,
+        until_label_pt: dateLabelPt(plan.week_end),
+        days_left: plan.days_left,
+        bonus_coins: wc.bonus_coins,
+      };
+      const replaces = current
+        ? {
+            ...challengeSummary(current),
+            ...(current.kind === 'practice'
+              ? { days_done_that_will_be_lost: current.done_days.length }
+              : {}),
+          }
+        : null;
+      // The stamp ties the code to everything the preview showed that is not
+      // in the spec: the day, the window, the bonus, the practice's name and
+      // the challenge it replaces (with its progress). Swapping or completing
+      // in the app, a rename, or midnight asks for a fresh preview.
+      const code = await specCode(userId, spec, JSON.stringify([today, plan, challenge, replaces]));
+
+      if (!args.confirm_code || args.confirm_code.trim().toUpperCase() !== code) {
+        return ok({
+          status: args.confirm_code ? 'code_mismatch' : 'preview',
+          written: false,
+          challenge,
+          replaces,
+          confirm_code: code,
+          note: args.confirm_code
+            ? 'Nothing was saved: the fields, the day or the current challenge changed. Show this preview and ask again.'
+            : 'Nothing was saved yet. Read the challenge back (the text, until which ' +
+              'day, the bonus)' + (replaces ? ' and say it replaces the current one' : '') +
+              ', and ask.' +
+              (plan.days_left <= 2
+                ? ` The week ends ${plan.days_left === 1 ? 'today' : 'tomorrow'}: say so. If ` +
+                  `they would rather have a full week, a new one can be set from ${shiftDate(plan.week_end, 1)}.`
+                : ''),
+        });
+      }
+
+      const { data, error } = await db.rpc('mcp_set_weekly_challenge', {
+        p_today: today,
+        p_kind: spec.kind,
+        p_title: spec.title,
+        p_sub_id: spec.sub_id,
+        p_task_id: spec.task_id,
+        p_target_days: spec.target_days,
+      });
+      if (error) {
+        if (error.message.includes('weekly_challenge_disabled')) {
+          return ok({ status: 'unavailable', written: false, ...CHALLENGE_UNAVAILABLE });
+        }
+        if (error.message.includes('task_not_found')) return unknownPractice();
+        return fail(`set_weekly_challenge: ${error.message}`);
+      }
+      const r = data as { status: string; challenge?: ChallengeState['current'] } & Record<string, unknown>;
+      if (r.status !== 'set' || !r.challenge) {
+        const { challenge: _c, ...rest } = r;
+        return ok({
+          ...rest,
+          written: false,
+          note: CHALLENGE_REFUSED[r.status] ??
+            'Nothing was saved. Read the state again with get_quests.',
+        });
+      }
+      return ok({
+        status: 'set',
+        written: true,
+        challenge: challengeOut(r.challenge, plan.days_left),
+        where_in_app: CHALLENGE_CARD,
+        note: 'Tell the user it is set and until which day. A practice challenge ' +
+          'counts by itself as the practice is completed, here or in the app. When ' +
+          'it is done, THEY claim the bonus on the card in the app.',
       });
     },
   );
