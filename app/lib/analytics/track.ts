@@ -97,7 +97,18 @@ export type AppEventName =
   /** The card screen opened. */
   | 'letter_card_opened'
   /** The person deleted the letter. */
-  | 'letter_deleted';
+  | 'letter_deleted'
+  /*
+   * Desafio da semana (lib/weeklyChallenge). Nunca o texto do desafio nem o
+   * nome da prática: só o tipo (`kind` = free | practice) e de onde veio.
+   */
+  /** O desafio foi ligado (`source` = hub) ou desligado (`source` = card). */
+  | 'weekly_challenge_on'
+  | 'weekly_challenge_off'
+  /** Um desafio foi aceito (`kind`, `swap` = trocou um já aceito, `skipped` = quantos "Outro" antes). */
+  | 'weekly_challenge_accepted'
+  /** O bônus foi pago (`kind`, `coins`). */
+  | 'weekly_challenge_completed';
 
 export type AppEventProps = Record<string, string | number | boolean | null>;
 
