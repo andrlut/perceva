@@ -27,6 +27,14 @@ import { supabase } from '@/lib/supabase';
  */
 export type ModuleKey = 'semana' | 'missoes' | 'metas' | 'skills' | 'vida';
 
+/**
+ * Chaves que moram em `profile.modules` sem serem módulos: opt-ins GRÁTIS,
+ * fora de MODULE_REGISTRY e do corte Premium de useModules. Só passam pelo
+ * mesmo gravador (useSetModule), pra uma escrita não atropelar a outra.
+ *   desafio  Desafio da semana (lib/weeklyChallenge)
+ */
+export type ProfileFlagKey = 'desafio';
+
 export interface ModuleDef {
   key: ModuleKey;
   /** What a fresh profile gets before the user ever touches the switch. */
@@ -140,7 +148,7 @@ export function useSetModule() {
   const qc = useQueryClient();
   return useMutation({
     scope: { id: 'profile-modules' },
-    mutationFn: async (params: { key: ModuleKey; value: boolean }) => {
+    mutationFn: async (params: { key: ModuleKey | ProfileFlagKey; value: boolean }) => {
       const cached = qc.getQueryData<CharacterWithProfile>(characterKeys.me());
       if (!cached) throw new Error('Profile not loaded yet');
       const next = { ...cached.profile.modules, [params.key]: params.value };

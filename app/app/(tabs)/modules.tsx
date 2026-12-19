@@ -30,14 +30,16 @@ import { PremiumBadge } from '@/components/PremiumBadge';
 import { ScreenBackground } from '@/components/ScreenBackground';
 import { readAiCredits } from '@/components/suaIa/AiCreditsCard';
 import { useAiAccess } from '@/lib/api/ai';
+import { track } from '@/lib/analytics';
 import { useCharacter } from '@/lib/api/character';
-import { useCompletionStats } from '@/lib/api/history';
+import { dateKeyFromLocal, useCompletionStats } from '@/lib/api/history';
 import {
   partnerKeys,
   useActivePartnerCampaign,
   usePartnerCampaignStatus,
 } from '@/lib/api/partners';
 import { useOwnedOneShotIds, useRewards } from '@/lib/api/rewards';
+import { useWeeklyChallenge } from '@/lib/api/weeklyChallenge';
 import { useYearLetter } from '@/lib/api/yearLetter';
 import { useT } from '@/lib/i18n';
 import { LETTER_ENABLED, LETTER_YEAR, letterDoors } from '@/lib/letter';
@@ -50,6 +52,11 @@ import {
 } from '@/lib/nav';
 import { usePendingPartnerCoupons } from '@/lib/partnerPending';
 import { useIsPremium } from '@/lib/premium';
+import {
+  WEEKLY_CHALLENGE_ENABLED,
+  WEEKLY_CHALLENGE_FLAG,
+  useWeeklyChallengeOn,
+} from '@/lib/weeklyChallenge';
 import { UNLOCK_TRIGGERS, useIsLocked } from '@/lib/unlock';
 import { usePullToRefresh } from '@/lib/usePullToRefresh';
 import { tokens } from '@/theme';
@@ -59,7 +66,10 @@ const TOAST_MS = 5000;
 /** …and with a screen reader on, long enough to reach its button. */
 const TOAST_READER_MS = 20000;
 
-type Toast = { kind: 'on' | 'failed' | 'undoFailed'; key: ModuleKey };
+type Toast =
+  | { kind: 'on' | 'failed' | 'undoFailed'; key: ModuleKey }
+  /** O desafio da semana não ligou (não é módulo: sem nome nem Desfazer). */
+  | { kind: 'challengeFailed' };
 
 /**
  * Módulos — menu v2's fourth tab (lib/nav.ts): everything that is not one
@@ -68,7 +78,8 @@ type Toast = { kind: 'on' | 'failed' | 'undoFailed'; key: ModuleKey };
  *   Em cartaz        one wide gold card: what is worth opening now
  *                    (components/hub/spotlight.ts decides)
  *   Sempre com você  Recompensas, Sua IA, the year-end letter while its
- *                    door is up (lib/letter.ts) and Juntos (coming)
+ *                    door is up (lib/letter.ts), the weekly challenge (free
+ *                    opt-in, lib/weeklyChallenge) and Juntos (coming)
  *   Seus módulos     one card per MODULE_REGISTRY key — the Premium modules
  *
  * A module card is a three-state control with one gesture, the tap:
@@ -133,6 +144,12 @@ function ModulesScreenContent() {
   const letter = useYearLetter(LETTER_YEAR, LETTER_ENABLED);
   const hasLetter = letter.data === undefined ? null : letter.data != null;
   const letterDoor = letterDoors(hasLetter);
+
+  // ── Desafio da semana ───────────────────────────────────────────────────
+  // Opt-in grátis: null enquanto o perfil carrega. O estado da semana só é
+  // buscado com ele ligado.
+  const challengeOn = useWeeklyChallengeOn();
+  const challenge = useWeeklyChallenge(dateKeyFromLocal(new Date()), challengeOn === true);
   // The invitation would lead "em cartaz" once the answer arrives: hold the
   // card's place until then, so its content does not swap under the thumb.
   const letterPending = letter.isLoading && letterDoors(false).invite;
@@ -287,6 +304,77 @@ function ModulesScreenContent() {
     router.push({ pathname: '/carta', params: { source: 'hub' } });
   };
 
+  // Desligado: liga e leva pra Hoje, onde o cartão propõe o da semana.
+  // Espera a gravação antes de sair daqui: se falhar, o aviso é nesta tela.
+  const turnOnChallenge = () => {
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    track('weekly_challenge_on', { source: 'hub' });
+    setModule.mutateAsync({ key: WEEKLY_CHALLENGE_FLAG, value: true }).then(
+      () => router.navigate('/(tabs)'),
+      () => setToast({ kind: 'challengeFailed' }),
+    );
+  };
+
+  const openChallenge = () => {
+    tap();
+    router.navigate('/(tabs)');
+  };
+
+  const challengeCard = () => {
+    if (!WEEKLY_CHALLENGE_ENABLED) return null;
+    const name = t('weeklyChallenge.hub.name');
+    const what = t('weeklyChallenge.hub.off');
+    if (challengeOn == null) {
+      return (
+        <HubCard
+          icon="trophy-outline"
+          tone="neutral"
+          name={name}
+          line={profileFailed ? what : undefined}
+        />
+      );
+    }
+    if (!challengeOn) {
+      return (
+        <HubCard
+          icon="trophy-outline"
+          tone="gold"
+          name={name}
+          line={what}
+          dashed
+          tag={{ label: t('hub.modules.state.turnOn'), tone: 'gold' }}
+          onPress={turnOnChallenge}
+          a11yHint={t('hub.a11y.turnOn')}
+        />
+      );
+    }
+    const current = challenge.data?.challenge;
+    const line = !challenge.data
+      ? challenge.isError
+        ? what
+        : undefined
+      : !current
+        ? t('weeklyChallenge.hub.pick')
+        : current.completed_at
+          ? t('weeklyChallenge.hub.done')
+          : current.kind === 'practice'
+            ? t('weeklyChallenge.hub.days', {
+                done: current.done_days.length,
+                target: current.target_days ?? 0,
+              })
+            : t('weeklyChallenge.hub.running');
+    return (
+      <HubCard
+        icon="trophy-outline"
+        tone="gold"
+        name={name}
+        line={line}
+        tag={{ label: t('hub.modules.state.on'), tone: 'on' }}
+        onPress={openChallenge}
+      />
+    );
+  };
+
   const openAi = () => {
     tap();
     trackNav('sua-ia', 'hub');
@@ -400,6 +488,7 @@ function ModulesScreenContent() {
       aiAccess.refetch(),
       // refetch() ignores `enabled`: guarded by the campaign's switch
       LETTER_ENABLED ? letter.refetch() : null,
+      challengeOn === true ? challenge.refetch() : null,
       rewardsLocked ? stats.refetch() : null,
       // invalidate (not refetch): respects the partner queries' `enabled`
       queryClient.invalidateQueries({ queryKey: partnerKeys.all }),
@@ -475,6 +564,7 @@ function ModulesScreenContent() {
                     onPress={openLetter}
                   />
                 ) : null}
+                {challengeCard()}
                 {HUB_TOGETHER_CARD_ENABLED ? (
                   <HubCard
                     icon="people-outline"
@@ -504,7 +594,9 @@ function ModulesScreenContent() {
               ? t('hub.toast.on', { name: t(`profile.modules.${toast.key}`) })
               : toast.kind === 'undoFailed'
                 ? t('hub.toast.undoFailed')
-                : t('hub.toast.failed')
+                : toast.kind === 'challengeFailed'
+                  ? t('weeklyChallenge.hub.failed')
+                  : t('hub.toast.failed')
           }
           actionLabel={toast.kind === 'on' ? t('hub.toast.undo') : undefined}
           onAction={toast.kind === 'on' ? undoTurnOn : undefined}

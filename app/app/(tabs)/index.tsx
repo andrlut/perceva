@@ -48,6 +48,7 @@ import {
 } from '@/components/guide/screens/PracticesGuide';
 import { RewardsPill } from '@/components/RewardsPill';
 import { TodayHeader } from '@/components/TodayHeader';
+import { WeeklyChallengeCard } from '@/components/challenge/WeeklyChallengeCard';
 import { LetterHomeCard } from '@/components/letter/LetterHomeCard';
 import { RecantoCard } from '@/components/unlock/RecantoCard';
 import { useIsFirstDay } from '@/lib/unlock/useFirstDay';
@@ -1185,6 +1186,10 @@ export default function HomeScreen() {
                         a tour step owns the screen. */}
                     <LetterHomeCard enabled={!activeTourStep && tourFinished} />
                     <NotificationOptInCard enabled={!activeTourStep} />
+                    {/* Desafio da semana — só pra quem ligou em Módulos
+                        (lib/weeklyChallenge); fora enquanto um tour é dono
+                        da tela. */}
+                    <WeeklyChallengeCard enabled={!activeTourStep && tourFinished} />
                     {/* Minha Semana — module-gated; renders nothing when off. */}
                     <WeekStrip />
                   </View>
