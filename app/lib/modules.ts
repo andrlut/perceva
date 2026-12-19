@@ -8,6 +8,7 @@ import {
   type CharacterWithProfile,
 } from '@/lib/api/character';
 import { screenTimeShownHere } from '@/lib/connect/screenTimeIOS';
+import { mealsLiberado } from '@/lib/meals/flags';
 import { supabase } from '@/lib/supabase';
 
 /**
@@ -28,7 +29,14 @@ import { supabase } from '@/lib/supabase';
  * Derived from the shared `character/me` query (useIsPremium precedent):
  * zero extra fetch, survives reinstall, syncs across devices.
  */
-export type ModuleKey = 'semana' | 'missoes' | 'metas' | 'skills' | 'vida' | 'conectividades';
+export type ModuleKey =
+  | 'semana'
+  | 'missoes'
+  | 'metas'
+  | 'skills'
+  | 'vida'
+  | 'conectividades'
+  | 'refeicoes';
 
 export interface ModuleDef {
   key: ModuleKey;
@@ -37,6 +45,10 @@ export interface ModuleDef {
   /** Needs Premium. false = the module works on a free account too (its
    *  switch flips and its screen opens there). */
   premium: boolean;
+  /** Whether this build offers the module at all (a kill-switch, a gate by
+   *  build). Without it: no card, no switch, and the module reads OFF
+   *  whatever is stored. Omitted = always offered. */
+  available?: () => boolean;
 }
 
 /**
@@ -77,6 +89,13 @@ export const MODULE_REGISTRY: readonly ModuleDef[] = [
   // Time APIs (guideline 4.10) and says paid functionality must not depend
   // on granting access to health data (5.1.1(ii)).
   { key: 'conectividades', default: false, premium: false },
+  // Comer bem — the meals of the day, each noted as bem / mais ou menos /
+  // mal / pulei (lib/meals, kept on this phone). Under it, ONE ordinary
+  // practice ("Comer bem", Nutrição) that the day's last note completes; the
+  // practice lists leave it out and the Hoje card is its door
+  // (lib/meals/module.ts). Perceva Dev only while the owner tries it. Free
+  // for now: Premium × free is decided before the store.
+  { key: 'refeicoes', default: false, premium: false, available: mealsLiberado },
   // Conte seu dia is NOT a key here on purpose: its switch is the AI consent
   // in Ajustes › Sua IA (owner, 2026-11-25). A second "Conte seu dia" switch
   // in this card read as the same thing and left the door hidden.
@@ -91,6 +110,12 @@ export const MODULE_REGISTRY: readonly ModuleDef[] = [
  */
 export function moduleTextKey(module: ModuleKey, key: string): string {
   return module === 'conectividades' && !screenTimeShownHere() ? `${key}Ios` : key;
+}
+
+/** The registry as this build offers it: the cards in Módulos and the
+ *  switches in Ajustes map over this, never over MODULE_REGISTRY. */
+export function shownModules(): readonly ModuleDef[] {
+  return MODULE_REGISTRY.filter((def) => def.available?.() ?? true);
 }
 
 export const MODULE_DEFAULTS: Record<ModuleKey, boolean> = Object.fromEntries(
@@ -114,11 +139,15 @@ export function useModules(): Record<ModuleKey, boolean> {
     Record<ModuleKey, boolean>
   >;
   const merged = { ...MODULE_DEFAULTS, ...stored };
-  if (data.profile.subscription_tier === 'premium') return merged;
+  const premium = data.profile.subscription_tier === 'premium';
   // Free: a Premium module reads OFF (its stored flag is kept for the day
-  // the person subscribes); a free module keeps its own value.
+  // the person subscribes); a free module keeps its own value. A module this
+  // build doesn't offer reads OFF on every plan.
   return Object.fromEntries(
-    MODULE_REGISTRY.map((def) => [def.key, def.premium ? false : merged[def.key] === true]),
+    MODULE_REGISTRY.map((def) => [
+      def.key,
+      (def.available?.() ?? true) && (premium || !def.premium) && merged[def.key] === true,
+    ]),
   ) as Record<ModuleKey, boolean>;
 }
 

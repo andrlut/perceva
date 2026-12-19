@@ -317,6 +317,7 @@ export default function RootLayout() {
             <Stack.Screen name="conectividades" options={{ headerShown: false }} />
             <Stack.Screen name="conectividades-conectar" options={{ headerShown: false }} />
             <Stack.Screen name="conectividades-apps" options={{ headerShown: false }} />
+            <Stack.Screen name="refeicoes" options={{ headerShown: false }} />
             <Stack.Screen name="norte-form" options={{ headerShown: false }} />
             <Stack.Screen name="sobre-voce" options={{ headerShown: false }} />
             <Stack.Screen name="week" options={{ headerShown: false }} />

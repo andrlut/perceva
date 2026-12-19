@@ -499,6 +499,13 @@ const en = {
         empty: 'Connect health or screen time',
         emptyIos: 'Connect the Health app',
       },
+      /** Eat well (Perceva Dev): `live` = today's meals noted; `empty` = on,
+       *  with no practice yet. */
+      refeicoes: {
+        off: 'The day’s meals in one tap · free',
+        live: 'Today: {{noted}} of {{total}} noted',
+        empty: 'Choose your meals and times',
+      },
     },
     /** The floating notice after turning a module on from its card. */
     toast: {
@@ -3491,8 +3498,12 @@ const en = {
       conectividadesDesc: 'Sleep, exercise, steps and screen time, read on your phone. Free.',
       /** iPhone binary without Screen Time: health only (moduleTextKey). */
       conectividadesDescIos: 'Sleep, exercise and steps from the Health app, read on your phone. Free.',
+      refeicoes: 'Eat well',
+      refeicoesDesc: 'Your meals of the day, noted in one tap: good, so-so, bad or skipped. Free.',
       footnote: 'Turning a module off never deletes anything. Turn it back on and everything returns.',
       premiumNote: 'Modules are part of Premium, except Connections, which is free. Tap one to learn more.',
+      /** Perceva Dev, where Eat well shows up. */
+      premiumNoteMeals: 'Modules are part of Premium, except Connections and Eat well, which are free. Tap one to learn more.',
     },
     fields: {
       displayName: 'Display name',
@@ -5174,7 +5185,6 @@ const en = {
     macro: { protein: 'Protein', carbs: 'Carbs', fat: 'Fat' },
     form: {
       typeMeals: 'Meals',
-      info: 'Meals: you choose how many meals you have and when. After each one, a notification asks how it went: good, so-so or bad. If you skipped it, note that you skipped it; that counts too. Once every meal is noted, the practice is done for the day. What you eat doesn’t go to Perceva: it stays on your phone and in its backup.',
       count: 'Meals per day',
       meals: 'Name, time and reminder for each',
       rowHint: 'Tap the time to change it. The switch turns that meal’s reminder on or off.',
@@ -5243,6 +5253,30 @@ const en = {
       closeBodyPast: 'The meal is noted, but the practice couldn’t be completed right now. That day stays open: you can complete it later with its card’s button in the calendar.',
       closeOnlyTitle: 'Couldn’t complete the day',
       closeOnlyBody: 'The meals are still noted. Try again in a moment, with the same button.',
+    },
+    /** The Eat well module: the card on top of Today and the /refeicoes screen. */
+    module: {
+      eyebrow: 'Eat well',
+      cardSetup: 'Choose how many meals you have and when.',
+      noted: '{{noted}} of {{total}}',
+      allNoted: 'All noted',
+      settingsA11y: 'Adjust your meals',
+      ask: '{{meal}} ({{time}}): how did it go?',
+      quickA11y: '{{meal}}: {{status}}',
+      hint: 'Tap a meal to change its note or add the dish.',
+      doneHint: 'Day done: it counts for the Eat well practice.',
+      screenEyebrow: 'Module',
+      title: 'Eat well',
+      lead: 'After each meal, note how it went: good, so-so, bad or skipped. Skipped counts too. Once every meal is noted, the day is done.',
+      rewardNew: 'Completing the day is worth {{stars}}★ in {{area}} (+{{xp}} Dedication). Turning it on, Perceva creates the "Eat well" practice to count the days.',
+      rewardOwn: 'Counts for your "{{title}}" practice: completing the day is worth {{stars}}★ in {{area}} (+{{xp}} Dedication).',
+      practiceTitle: 'Eat well',
+      save: 'Save',
+      turnOn: 'Turn on Eat well',
+      offHint: 'To turn it off: Settings › Modules. Turning it off deletes nothing.',
+      onFailedTitle: 'Almost there',
+      onFailedBody: 'Your meals are saved, but the module couldn’t be turned on right now. Tap again in a moment.',
+      saveFailed: 'Couldn’t save',
     },
   },
 

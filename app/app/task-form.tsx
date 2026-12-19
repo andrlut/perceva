@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { type Href, Redirect, Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -35,16 +35,14 @@ import { track } from '@/lib/analytics/track';
 import { requestAutoFill } from '@/lib/autofill/AutoFillSync';
 import { autoFillLiberado } from '@/lib/autofill/flags';
 import { setRule, useAutoFill } from '@/lib/autofill/store';
-import { todayKey } from '@/lib/connect/dates';
 import { mealsLiberado } from '@/lib/meals/flags';
-import { MACRO_MAX } from '@/lib/meals/rules';
-import { setMealConfig, useMeals } from '@/lib/meals/store';
+import { useMeals } from '@/lib/meals/store';
+import { useModuleEnabled } from '@/lib/modules';
 import { useT } from '@/lib/i18n';
 import { clockToSql, parseClock } from '@/lib/api/aboutMe';
 import {
   canHaveReminder,
   requestNotificationPermissions,
-  scheduleMealTest,
 } from '@/lib/notifications';
 import { freeLimitEntity, useLimitModalStore } from '@/lib/premium';
 import { SUB_META } from '@/theme/dimensions';
@@ -57,12 +55,6 @@ import {
   type TaskFormInput,
 } from '@/lib/api/tasks';
 import { CoinMultiplierPicker } from '@/components/CoinMultiplierPicker';
-import {
-  configFromDraft,
-  MealConfigFields,
-  type MealDraft,
-  mealDraftFrom,
-} from '@/components/meals/MealConfigFields';
 import type { CoinMultiplier, Recurrence, TaskSub } from '@/lib/db/types';
 import {
   defaultMeasureStep,
@@ -87,13 +79,31 @@ import { tokens } from '@/theme';
 const REMINDER_HOURS = [...Array(24).keys()].map((i) => (i + 5) % 24);
 const REMINDER_DEFAULT_HOUR = 8;
 
+/**
+ * Comer bem left the form: it is a module now (lib/meals/module.ts), set up
+ * on its own screen. Two doors still point here and are sent there:
+ *
+ *   - `type=meals`, the Missões "Comer bem" invite (it waits for the new
+ *     practice to appear, which the module's screen makes);
+ *   - editing a Refeições practice while the module is on.
+ */
 export default function TaskFormScreen() {
+  const params = useLocalSearchParams<{ id?: string; type?: string }>();
+  const meals = useMeals();
+  const mealsModuleOn = useModuleEnabled('refeicoes');
+  if (mealsLiberado()) {
+    if (params.type === 'meals') return <Redirect href={'/refeicoes?ligar=1' as Href} />;
+    if (params.id && mealsModuleOn && meals.state.configs[params.id]) {
+      return <Redirect href={'/refeicoes' as Href} />;
+    }
+  }
+  return <TaskFormContent />;
+}
+
+function TaskFormContent() {
   const router = useRouter();
   const { t, locale } = useT();
-  // `type=meals`: a new practice that opens already on the Refeições type
-  // (Comer bem). The Missões "Comer bem" mission links here by this exact
-  // name: renaming it breaks that door.
-  const params = useLocalSearchParams<{ id?: string; from_template?: string; type?: string }>();
+  const params = useLocalSearchParams<{ id?: string; from_template?: string }>();
 
   const isEdit = !!params.id;
   const fromTemplateId = params.from_template;
@@ -164,19 +174,12 @@ export default function TaskFormScreen() {
     setAutoDraft(autoDraftFrom(savedRule, (n) => formatAmount(n, locale)));
     if (savedRule) setAutoOn(true);
   }, [autoAvailable, autoFill.ready, autoDraft, savedRule, locale]);
-  // Refeições (Comer bem, Perceva Dev only, lib/meals): the fourth type.
-  // Its meals, reminders and macro goal are kept on this phone; the practice
-  // itself is saved as a plain one, without the generic reminder.
-  const mealsAvailable = mealsLiberado();
+  // A Refeições practice (Comer bem) opened here with its module off: the
+  // name, area and stars can change; how it is marked and reminded can't
+  // (its meals are set up on /refeicoes, and kept on this phone).
   const meals = useMeals();
-  const [mealsOn, setMealsOn] = useState(false);
-  const [mealDraft, setMealDraft] = useState<MealDraft | null>(null);
-  const savedMeals = params.id ? meals.state.configs[params.id] : undefined;
-  useEffect(() => {
-    if (!mealsAvailable || !meals.ready || mealDraft) return;
-    setMealDraft(mealDraftFrom(savedMeals, todayKey()));
-    if (savedMeals || (!isEdit && params.type === 'meals')) setMealsOn(true);
-  }, [mealsAvailable, meals.ready, mealDraft, savedMeals, isEdit, params.type]);
+  const isMealPractice =
+    mealsLiberado() && !!params.id && meals.state.configs[params.id] != null;
   // null = not asked in this visit. Asked when a reminder is switched on.
   const [osPermission, setOsPermission] = useState<boolean | null>(null);
   const settings = useLoadedSettings();
@@ -293,16 +296,13 @@ export default function TaskFormScreen() {
       ? { target, unit: unitForSave, step }
       : null;
   }, [targetText, stepText, unitForSave]);
-  const practiceType: 'check' | 'measure' | 'auto' | 'meals' =
-    mealsAvailable && mealsOn
-      ? 'meals'
-      : autoAvailable && autoOn
-        ? 'auto'
-        : measured
-          ? 'measure'
-          : 'check';
-  const mealConfig =
-    practiceType === 'meals' && mealDraft ? configFromDraft(mealDraft) : null;
+  const practiceType: 'check' | 'measure' | 'auto' = isMealPractice
+    ? 'check'
+    : autoAvailable && autoOn
+      ? 'auto'
+      : measured
+        ? 'measure'
+        : 'check';
   const autoRule = practiceType === 'auto' && autoDraft ? ruleFromDraft(autoDraft) : null;
   // As it would be saved: null for a yes/no (or automatic) practice.
   const measureForSave = practiceType === 'measure' ? measureDraft : null;
@@ -313,7 +313,7 @@ export default function TaskFormScreen() {
 
   const reminderAllowed = canHaveReminder(recurrence);
   // A Refeições practice is reminded meal by meal, never by the generic one.
-  const reminderForSave = reminderAllowed && practiceType !== 'meals' ? reminderTime : null;
+  const reminderForSave = reminderAllowed && !isMealPractice ? reminderTime : null;
   const reminderClock = parseClock(reminderForSave);
   const reminderChanged =
     reminderForSave !== (isEdit ? existing.data?.reminder_time ?? null : null);
@@ -335,32 +335,7 @@ export default function TaskFormScreen() {
     'check',
     'measure',
     ...(autoAvailable ? (['auto'] as const) : []),
-    ...(mealsAvailable ? (['meals'] as const) : []),
   ] as const;
-
-  const askMealPermission = () => {
-    if (Platform.OS !== 'web' && settings.notificationsEnabled) {
-      void requestNotificationPermissions()
-        .then(setOsPermission)
-        .catch(() => {});
-    }
-  };
-
-  /** "Testar aviso (10 s)": the saved practice's first reminded meal, today,
-   *  buttons included, so the person sees it without waiting. */
-  const testMealReminder = async (taskId: string) => {
-    const config = meals.state.configs[taskId];
-    const slot = config?.slots.find((s) => s.remind) ?? config?.slots[0];
-    if (!slot) return;
-    const granted = await requestNotificationPermissions().catch(() => false);
-    setOsPermission(granted);
-    if (!granted) return;
-    await scheduleMealTest(locale === 'en' ? 'en-US' : 'pt-BR', {
-      slot: slot.key,
-      name: slot.name,
-    }).catch(() => {});
-    Alert.alert(t('meals.form.testSentTitle'), t('meals.form.testSentBody'));
-  };
 
   const formInput = useMemo<TaskFormInput | null>(() => {
     if (!coinsOnly && (subs.length === 0 || totalStars === 0)) return null;
@@ -433,10 +408,6 @@ export default function TaskFormScreen() {
       Alert.alert(t('measure.form.invalidTitle'), t('measure.form.invalidBody'));
       return;
     }
-    if (practiceType === 'meals' && !mealConfig) {
-      Alert.alert(t('meals.form.invalidTitle'), t('meals.form.invalidBody', { ...MACRO_MAX }));
-      return;
-    }
     try {
       let savedId: string | undefined = params.id;
       if (isEdit && params.id) {
@@ -460,23 +431,6 @@ export default function TaskFormScreen() {
         if (JSON.stringify(before) !== JSON.stringify(autoRule)) {
           await setRule(autoFill.update, savedId, autoRule);
           if (autoRule) requestAutoFill();
-        }
-      }
-      // The meals, on this phone, saved after the practice for the same
-      // reason. A practice turned into another type loses them here.
-      if (mealsAvailable && meals.ready && savedId) {
-        const before = savedMeals ?? null;
-        if (JSON.stringify(before) !== JSON.stringify(mealConfig)) {
-          await setMealConfig(meals.update, savedId, mealConfig);
-          // Counts only: how many meals and reminders, whether numbers are on.
-          if (mealConfig) {
-            track('meal_setup', {
-              meals: mealConfig.slots.length,
-              // A schedule with no days rings none of them.
-              reminders: reminderAllowed ? mealConfig.slots.filter((s) => s.remind).length : 0,
-              numbers: mealConfig.numbers,
-            });
-          }
         }
       }
       // Counts only: whether a reminder was switched on or off, never which
@@ -765,6 +719,7 @@ export default function TaskFormScreen() {
             />
           </View>
 
+          {!isMealPractice && (
           <View style={styles.field}>
             <SectionLabel
               icon="speedometer-outline"
@@ -775,7 +730,6 @@ export default function TaskFormScreen() {
                   body: [
                     t('measure.form.info'),
                     ...(autoAvailable ? [t('autofill.form.info')] : []),
-                    ...(mealsAvailable ? [t('meals.form.info')] : []),
                   ].join('\n\n'),
                 })
               }
@@ -787,7 +741,6 @@ export default function TaskFormScreen() {
                   onPress={() => {
                     setMeasured(value === 'measure');
                     setAutoOn(value === 'auto');
-                    setMealsOn(value === 'meals');
                   }}
                   style={[
                     styles.measureChip,
@@ -802,9 +755,7 @@ export default function TaskFormScreen() {
                   >
                     {value === 'auto'
                       ? `⚡ ${t('autofill.form.typeAuto')}`
-                      : value === 'meals'
-                        ? `🍽 ${t('meals.form.typeMeals')}`
-                        : t(value === 'measure' ? 'measure.form.typeMeasure' : 'measure.form.typeCheck')}
+                      : t(value === 'measure' ? 'measure.form.typeMeasure' : 'measure.form.typeCheck')}
                   </Text>
                 </Pressable>
               ))}
@@ -815,34 +766,6 @@ export default function TaskFormScreen() {
                 onChange={setAutoDraft}
                 schedulable={canHaveReminder(recurrence)}
                 formatNumber={(n) => formatAmount(n, locale)}
-              />
-            )}
-            {practiceType === 'meals' && mealDraft && (
-              <MealConfigFields
-                draft={mealDraft}
-                onChange={setMealDraft}
-                onReminderOn={askMealPermission}
-                reminderNote={
-                  !settings.notificationsEnabled
-                    ? t('taskForm.reminder.masterOff')
-                    : osPermission === false
-                      ? t('taskForm.reminder.blocked')
-                      : null
-                }
-                remindersBlocked={
-                  reminderAllowed
-                    ? null
-                    : t(
-                        recurrence.type === 'monthly'
-                          ? 'taskForm.reminder.needsDay'
-                          : 'taskForm.reminder.needsDays',
-                      )
-                }
-                onTest={
-                  isEdit && params.id && savedMeals && Platform.OS !== 'web'
-                    ? () => void testMealReminder(params.id!)
-                    : undefined
-                }
               />
             )}
             {practiceType === 'measure' && (
@@ -922,8 +845,9 @@ export default function TaskFormScreen() {
               </>
             )}
           </View>
+          )}
 
-          {practiceType !== 'meals' && (
+          {!isMealPractice && (
           <View style={styles.field}>
             <SectionLabel
               icon="notifications-outline"

@@ -490,6 +490,13 @@ const pt: Translations = {
         empty: 'Conecte saúde ou tempo de tela',
         emptyIos: 'Conecte o app Saúde',
       },
+      /** Comer bem (Perceva Dev): `live` = as refeições de hoje anotadas;
+       *  `empty` = ligado e ainda sem a prática. */
+      refeicoes: {
+        off: 'Refeições do dia num toque · grátis',
+        live: 'Hoje: {{noted}} de {{total}} anotadas',
+        empty: 'Escolha suas refeições e horários',
+      },
     },
     /** O aviso flutuante depois de ligar um módulo pelo cartão. */
     toast: {
@@ -3522,8 +3529,12 @@ const pt: Translations = {
       conectividadesDesc: 'Sono, exercício, passos e tempo de tela, lidos no seu celular. Grátis.',
       /** iPhone sem o Tempo de Uso no binário: só a saúde (moduleTextKey). */
       conectividadesDescIos: 'Sono, exercício e passos do app Saúde, lidos no seu celular. Grátis.',
+      refeicoes: 'Comer bem',
+      refeicoesDesc: 'Suas refeições do dia, anotadas num toque: bem, mais ou menos, mal ou pulei. Grátis.',
       footnote: 'Desligar nunca apaga nada. Religou, voltou tudo.',
       premiumNote: 'Os módulos fazem parte do Premium, menos Conectividades, que é grátis. Toque num deles para conhecer.',
+      /** Perceva Dev, onde Comer bem aparece. */
+      premiumNoteMeals: 'Os módulos fazem parte do Premium, menos Conectividades e Comer bem, que são grátis. Toque num deles para conhecer.',
     },
     fields: {
       displayName: 'Nome de exibição',
@@ -5208,7 +5219,6 @@ const pt: Translations = {
     macro: { protein: 'Proteína', carbs: 'Carboidrato', fat: 'Gordura' },
     form: {
       typeMeals: 'Refeições',
-      info: 'Refeições: você escolhe quantas refeições faz e em que horário. Depois de cada uma, um aviso pergunta como foi: bem, mais ou menos ou mal. Se pulou, anote que pulou, que também conta. Com todas anotadas, a prática fica feita no dia. O que você come não vai para o Perceva: fica no seu celular e no backup dele.',
       count: 'Quantas refeições por dia',
       meals: 'Nome, horário e aviso de cada uma',
       rowHint: 'Toque no horário para mudar. A chave liga ou desliga o aviso daquela refeição.',
@@ -5277,6 +5287,30 @@ const pt: Translations = {
       closeBodyPast: 'A refeição ficou anotada, mas não deu para concluir a prática agora. Esse dia fica aberto: dá para concluir depois pelo botão do cartão dele no calendário.',
       closeOnlyTitle: 'Não deu para concluir',
       closeOnlyBody: 'As refeições continuam anotadas. Tente de novo daqui a pouco, pelo mesmo botão.',
+    },
+    /** O módulo Comer bem: o cartão no topo de Hoje e a tela /refeicoes. */
+    module: {
+      eyebrow: 'Comer bem',
+      cardSetup: 'Escolha quantas refeições você faz e os horários.',
+      noted: '{{noted}} de {{total}}',
+      allNoted: 'Todas anotadas',
+      settingsA11y: 'Ajustar as refeições',
+      ask: '{{meal}} ({{time}}): como foi?',
+      quickA11y: '{{meal}}: {{status}}',
+      hint: 'Toque numa refeição para mudar a nota ou pôr o prato.',
+      doneHint: 'Dia feito: conta na prática Comer bem.',
+      screenEyebrow: 'Módulo',
+      title: 'Comer bem',
+      lead: 'Depois de cada refeição, anote como foi: bem, mais ou menos, mal ou pulei. Pulei também conta. Com todas anotadas, o dia fica feito.',
+      rewardNew: 'Fechar o dia vale {{stars}}★ em {{area}} (+{{xp}} de Dedicação). Ao ligar, o Perceva cria a prática "Comer bem" para contar os dias.',
+      rewardOwn: 'Conta na sua prática "{{title}}": fechar o dia vale {{stars}}★ em {{area}} (+{{xp}} de Dedicação).',
+      practiceTitle: 'Comer bem',
+      save: 'Salvar',
+      turnOn: 'Ligar Comer bem',
+      offHint: 'Para desligar: Ajustes › Módulos. Desligar não apaga nada.',
+      onFailedTitle: 'Quase lá',
+      onFailedBody: 'As refeições ficaram salvas, mas não deu para ligar o módulo agora. Toque de novo daqui a pouco.',
+      saveFailed: 'Não deu para salvar',
     },
   },
 

@@ -2,14 +2,17 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 
+import { useCharacter } from '@/lib/api/character';
 import { dateKeyFromLocal } from '@/lib/api/history';
 import { homeBucketsQueryOptions, useActiveTasks } from '@/lib/api/tasks';
 import { useAuthUser } from '@/lib/auth/user-id';
 import { soNoPercevaDev } from '@/lib/devGate';
 import { useT } from '@/lib/i18n';
-import { MEALS_ENABLED } from '@/lib/meals/flags';
+import { MEALS_ENABLED, mealsLiberado } from '@/lib/meals/flags';
+import { useAdoptMealsModule } from '@/lib/meals/module';
 import type { MealReminderSource, MealSlotKey } from '@/lib/meals/rules';
 import { dayKeyOf, useMeals } from '@/lib/meals/store';
+import { useModuleEnabled } from '@/lib/modules';
 import { useLoadedSettings, useSettingsStore } from '@/lib/settings';
 
 import { setMealReminders } from './index';
@@ -24,13 +27,27 @@ const UNKNOWN: MealReminderInput = { known: false };
  * reads the SAME cache entry as Práticas › Hoje. Mounted once inside the
  * QueryClientProvider.
  *
- * Unknown (settings, session, the meals on this phone, the practice list or
- * today's list still loading) touches nothing: the reminders armed on the
- * last good open keep ringing.
+ * Unknown (settings, session, the profile, the meals on this phone, the
+ * practice list or today's list still loading) touches nothing: the
+ * reminders armed on the last good open keep ringing. The Comer bem module
+ * switched off rings none.
+ *
+ * Also mounts the one-time switch-on of the module for whoever already had a
+ * Refeições practice (useAdoptMealsModule), on every platform.
  */
 export function MealRemindersSync() {
-  if (Platform.OS === 'web' || !soNoPercevaDev()) return null;
-  return <MealRemindersSyncInner />;
+  if (!mealsLiberado()) return null;
+  return (
+    <>
+      <MealsModuleAdopt />
+      {Platform.OS !== 'web' && soNoPercevaDev() && <MealRemindersSyncInner />}
+    </>
+  );
+}
+
+function MealsModuleAdopt() {
+  useAdoptMealsModule();
+  return null;
 }
 
 function MealRemindersSyncInner() {
@@ -39,6 +56,8 @@ function MealRemindersSyncInner() {
   const settingsReady = useSettingsStore((s) => s.status) === 'ready';
   const { userId, ready: authReady, since } = useAuthUser();
   const meals = useMeals();
+  const profileReady = useCharacter().data != null;
+  const moduleOn = useModuleEnabled('refeicoes');
 
   const [dayKey, setDayKey] = useState(() => dateKeyFromLocal(new Date()));
   useEffect(() => {
@@ -50,7 +69,7 @@ function MealRemindersSyncInner() {
 
   const on = MEALS_ENABLED && settings.notificationsEnabled;
   const hasMeals = Object.keys(meals.state.configs).length > 0;
-  const want = settingsReady && on && userId != null && hasMeals;
+  const want = settingsReady && on && moduleOn && userId != null && hasMeals;
 
   const active = useActiveTasks();
   const buckets = useQuery({
@@ -66,6 +85,10 @@ function MealRemindersSyncInner() {
     if (!settingsReady || !authReady) return UNKNOWN;
     const none: MealReminderInput = { known: true, sources: [], dayKey };
     if (!on || userId == null) return none;
+    // useModules fails closed while the profile loads: only a loaded
+    // profile's "off" is an off.
+    if (!profileReady) return UNKNOWN;
+    if (!moduleOn) return none;
     if (!meals.ready) return UNKNOWN;
     if (!hasMeals) return none;
     if (!tasks || !openToday) return UNKNOWN;
@@ -84,7 +107,20 @@ function MealRemindersSyncInner() {
       });
     }
     return { known: true, sources, dayKey };
-  }, [settingsReady, authReady, on, userId, meals.ready, meals.state, hasMeals, tasks, openToday, dayKey]);
+  }, [
+    settingsReady,
+    authReady,
+    on,
+    userId,
+    profileReady,
+    moduleOn,
+    meals.ready,
+    meals.state,
+    hasMeals,
+    tasks,
+    openToday,
+    dayKey,
+  ]);
 
   const osLocale = locale === 'en' ? 'en-US' : 'pt-BR';
   useEffect(() => {

@@ -5,6 +5,7 @@ import { create } from 'zustand';
 import { parseClock } from '@/lib/api/aboutMe';
 import { useCharacter } from '@/lib/api/character';
 import { addDays, todayKey } from '@/lib/connect/dates';
+import { useModuleEnabled } from '@/lib/modules';
 
 import {
   DISH_NAME_MAX,
@@ -261,11 +262,20 @@ export function isMealTask(state: MealsState, taskId: string): boolean {
   return state.configs[taskId] != null;
 }
 
-/** The practices that are "Refeições" on this phone. While `ready` is
- *  false nothing is known yet — never read that as "none". */
+/** The practices that are "Refeições" on this phone, for other features
+ *  (the Missões "Comer bem" mission). With the Comer bem module off there
+ *  are none: the module is invisible, so a mission must not count on a
+ *  practice nobody can note (its invite opens /refeicoes, which adopts the
+ *  practice and switches the module on). While `ready` is false nothing is
+ *  known yet (the meals, or the profile that says whether the module is
+ *  on) — never read that as "none". */
 export function useMealPractices(): { ready: boolean; taskIds: string[] } {
-  const { ready, state } = useMeals();
-  const sig = Object.keys(state.configs).sort().join(',');
+  const meals = useMeals();
+  const profileReady = useCharacter().data != null;
+  const moduleOn = useModuleEnabled('refeicoes');
+  const ready = meals.ready && profileReady;
+  const state = meals.state;
+  const sig = ready && moduleOn ? Object.keys(state.configs).sort().join(',') : '';
   const taskIds = useMemo(() => (sig ? sig.split(',') : []), [sig]);
   return { ready, taskIds };
 }

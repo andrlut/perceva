@@ -22,6 +22,7 @@ export const MODULE_ICON: Record<ModuleKey, IconName> = {
   skills: 'medal-outline',
   vida: 'sparkles-outline',
   conectividades: 'pulse-outline',
+  refeicoes: 'restaurant-outline',
 };
 
 /** The screen a switched-on module opens from its card. */
@@ -33,4 +34,5 @@ export const MODULE_HOME: Record<ModuleKey, Href> = {
   vida: '/vida',
   // Cast: a route added after the typed-routes file was last generated.
   conectividades: '/conectividades' as Href,
+  refeicoes: '/refeicoes' as Href,
 };

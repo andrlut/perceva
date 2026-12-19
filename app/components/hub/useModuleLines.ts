@@ -13,6 +13,9 @@ import {
   useTodayKey,
 } from '@/lib/connect/hooks';
 import { useT } from '@/lib/i18n';
+import { useMealsModule } from '@/lib/meals/module';
+import { dayStatus } from '@/lib/meals/rules';
+import { dayKeyOf, useMeals } from '@/lib/meals/store';
 import { moduleTextKey, type ModuleKey } from '@/lib/modules';
 import { isMissionQuest } from '@/lib/quests/days';
 import { useLoadedSettings } from '@/lib/settings';
@@ -28,6 +31,7 @@ const WEEK_BIGS = 3;
  *   semana   the week's bigs done of 3 skills  skills with a record logged
  *   vida     the day the vision was last drawn
  *   conectividades  today's screen time (Android), else last night's sleep
+ *   refeicoes  today's meals noted, of how many (read on this phone)
  *
  * Every read is the query its module's own surface already runs (the Home
  * strips, the Eu tab), on the same key, so opening the tab costs nothing new
@@ -65,6 +69,19 @@ export function useModuleLines(modules: Record<ModuleKey, boolean>): {
   const healthDay = useHealthDay(today, connectOn && health.canRead);
   const screenDay = useScreenTimeDay(today, connectOn && screen.canRead);
   const refreshConnect = useConnectRefresh();
+
+  // Comer bem: the module's practice and today's notes, both on this phone.
+  const mealsMod = useMealsModule();
+  const mealsState = useMeals().state;
+  let refeicoes: string | null = null;
+  if (modules.refeicoes && mealsMod.known) {
+    if (!mealsMod.task || !mealsMod.config) {
+      refeicoes = t('hub.modules.refeicoes.empty');
+    } else {
+      const day = dayStatus(mealsMod.config, mealsState.diary[dayKeyOf(mealsMod.task.id, today)]);
+      refeicoes = t('hub.modules.refeicoes.live', { noted: day.noted, total: day.total });
+    }
+  }
 
   // Same split as the Home strip (QuestChipsStrip): a quest with a
   // sub-stars or a days requirement is a Missão, every other one is a Meta.
@@ -144,6 +161,7 @@ export function useModuleLines(modules: Record<ModuleKey, boolean>): {
     skills: modules.skills && skills.data ? counted('skills', recorded) : null,
     vida,
     conectividades,
+    refeicoes,
   };
 
   const refetch = () =>

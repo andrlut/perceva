@@ -22,6 +22,7 @@ import { useMeasureCards } from '@/components/practices/useMeasureCards';
 import { AutoFillBanner } from '@/components/autofill/AutoFillBanner';
 import { useAutoCards } from '@/components/autofill/useAutoCards';
 import { MealBackfillCard } from '@/components/meals/MealBackfillCard';
+import { MealsTodayCard } from '@/components/meals/MealsTodayCard';
 import { useMealCards } from '@/components/meals/useMealCards';
 import { ScreenUseCard } from '@/components/aviso/ScreenUseCard';
 import { DayClearedCelebration } from '@/components/DayClearedCelebration';
@@ -100,6 +101,7 @@ import {
 import { confirmAction } from '@/lib/util/confirm';
 import { useQuests } from '@/lib/api/quests';
 import { useModuleEnabled } from '@/lib/modules';
+import { useMealsHiddenIds } from '@/lib/meals/module';
 import { NAV_V2_ENABLED } from '@/lib/nav';
 import type { CoinMultiplier, TaskSub, TaskWithSubs } from '@/lib/db/types';
 import { isDueOn } from '@/lib/recurrence';
@@ -170,6 +172,9 @@ export default function HomeScreen() {
   const character = useCharacter();
   const buckets = useHomeBuckets(settings.weekStart);
   const allActiveTasks = useActiveTasks();
+  // Comer bem: every Refeições practice stays out of the lists below.
+  const mealHiddenIds = useMealsHiddenIds();
+  const mealsModuleOn = useModuleEnabled('refeicoes');
   // Home only holds this query for pull-to-refresh — QuestChipsStrip shares
   // the key. With both quest modules off there is nothing to keep fresh, so
   // the fetch is gated too.
@@ -609,9 +614,11 @@ export default function HomeScreen() {
     const filterActedToday = (t: TaskWithSubs) =>
       !completedTodayIds.has(t.id) && !skippedTodayIds.has(t.id);
 
-    const today = data.today.filter(filterActedToday);
+    // Comer bem's practice is not a card here: its own card on top is the
+    // door (lib/meals/module.ts).
+    const today = data.today.filter((t) => filterActedToday(t) && !mealHiddenIds.has(t.id));
     return { today };
-  }, [data]);
+  }, [data, mealHiddenIds]);
 
   const skippedTodayItems = useMemo<CompletedItem[]>(
     () =>
@@ -637,16 +644,20 @@ export default function HomeScreen() {
   // isOpenOnDay); all that is left here is the retro optimistic hide.
   const pastOpen = useMemo<TaskWithSubs[]>(() => {
     if (isToday || !dayDetail.data) return [];
-    return dayDetail.data.openTasks.filter((task) => !retroHidden.has(task.id));
-  }, [isToday, dayDetail.data, retroHidden]);
+    return dayDetail.data.openTasks.filter(
+      (task) => !retroHidden.has(task.id) && !mealHiddenIds.has(task.id),
+    );
+  }, [isToday, dayDetail.data, retroHidden, mealHiddenIds]);
 
   // Practices created after the selected day: loggable on it, never open —
   // they live in their own block under the list and stay out of DaySeal, so
   // creating a practice today does not reopen every closed past day.
   const pastLater = useMemo<TaskWithSubs[]>(() => {
     if (isToday || !dayDetail.data) return [];
-    return dayDetail.data.laterTasks.filter((task) => !retroHidden.has(task.id));
-  }, [isToday, dayDetail.data, retroHidden]);
+    return dayDetail.data.laterTasks.filter(
+      (task) => !retroHidden.has(task.id) && !mealHiddenIds.has(task.id),
+    );
+  }, [isToday, dayDetail.data, retroHidden, mealHiddenIds]);
 
   // Every completion the day's XP hero counts must also appear here, so the
   // drawer and the hero never disagree. When the live task is gone from the
@@ -695,11 +706,17 @@ export default function HomeScreen() {
     tasks: dayOpen,
     onAutoComplete: onPracticeAutoComplete,
   });
-  // Comer bem (Perceva Dev): meal pills on the card, the sheet, and the
-  // tapped meal reminders (this tab answers them while in front).
+  // Comer bem (module `refeicoes`, Perceva Dev): its card on top, the meal
+  // sheet, and the tapped meal reminders (this tab answers them while in
+  // front and the module is on).
+  // Days the Comer bem card just completed, until the day's detail shows the
+  // completion: in between, the card would offer "Concluir o dia" for a day
+  // that is already done.
+  const [mealClosed, setMealClosed] = useState<ReadonlySet<string>>(() => new Set());
   const meal = useMealCards({
     dateKey: selectedKey,
     onAutoComplete: (done, at) => {
+      setMealClosed((prev) => new Set(prev).add(`${at.taskId}|${at.dateKey}`));
       // A past day closed through its meals is a retro completion like a tap
       // on the check: the day counts as acted on, and the card hides until
       // the day's list agrees (see completeRetro).
@@ -711,8 +728,32 @@ export default function HomeScreen() {
       }
       onPracticeAutoComplete(done);
     },
-    focusActive: isFocused,
+    focusActive: isFocused && mealsModuleOn,
   });
+  /** Whether a practice is completed or skipped on the day on screen; null
+   *  while that day's detail is not loaded. */
+  const doneOnDay = (taskId: string): boolean | null => {
+    if (mealClosed.has(`${taskId}|${selectedKey}`)) return true;
+    const d = dayDetail.data;
+    if (!d || d.dateKey !== selectedKey) return null;
+    return d.completions.some((c) => c.taskId === taskId) || d.skipped.some((x) => x.id === taskId);
+  };
+  // Once the day's detail has it, the server is the truth again (a later
+  // undo from the drawer brings "Concluir o dia" back).
+  useEffect(() => {
+    const d = dayDetail.data;
+    if (!d || mealClosed.size === 0) return;
+    const settled = [...mealClosed].filter((k) => {
+      const [taskId, dateKey] = k.split('|');
+      return dateKey === d.dateKey && d.completions.some((c) => c.taskId === taskId);
+    });
+    if (settled.length === 0) return;
+    setMealClosed((prev) => {
+      const next = new Set(prev);
+      settled.forEach((k) => next.delete(k));
+      return next;
+    });
+  }, [dayDetail.data, mealClosed]);
 
   // ── Lembrete por prática: a tapped reminder asks for ONE practice ──────
   // The tap handler brings this tab to the front and hands over the
@@ -1172,7 +1213,6 @@ export default function HomeScreen() {
         }
         measure={measure.cardMeasure(task)}
         auto={autoCard(task)}
-        meal={meal.cardMeal(task)}
       />
     );
     // A tapped reminder rings its practice (see reminderFocus above).
@@ -1326,6 +1366,15 @@ export default function HomeScreen() {
                         renders only while its window is open and the person
                         has not written (lib/letter.ts). Out of the way while
                         a tour step owns the screen. */}
+                    <MealsTodayCard
+                      enabled={!activeTourStep}
+                      dateKey={selectedKey}
+                      doneOnDay={doneOnDay}
+                      busy={meal.busy}
+                      onQuick={meal.quick}
+                      onOpenMeal={meal.openMeal}
+                      onCloseDay={meal.closeDay}
+                    />
                     <LetterHomeCard enabled={!activeTourStep && tourFinished} />
                     <AutoFillBanner enabled={!activeTourStep} />
                     <MealBackfillCard
