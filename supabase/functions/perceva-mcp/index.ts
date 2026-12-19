@@ -52,10 +52,25 @@
 //   - Two practice READS since 0.7.0, zero SQL: `list_practices` (the user's
 //     practices with areas, stars and what one completion pays by default)
 //     and `get_practice_catalog` (Gerenciar › Sugeridas, with "you have it").
-//     They feed the SUGGESTING PRACTICES rules in the instructions; adopting
-//     and creating stay in the app until the write tools of the plan
-//     "práticas pelo conector" ship (mcp_complete_task, create_practice).
+//     They feed the SUGGESTING PRACTICES rules in the instructions.
 //     The reward math lives in practices.ts, mirroring complete_task.
+//   - The FIRST write that touches the economy since 0.8.0: `complete_practice`
+//     (+ `undo_practice`). It still never calls complete_task: it goes through
+//     mcp_complete_task (20261218000005), which pays only the practice's
+//     defaults, locks the practice row, accepts one completion per local day,
+//     today and two days back, caps the connector at 20 completions in 24h
+//     and stamps task_completion.source = 'mcp' — the only rows
+//     mcp_undo_completion may undo (and only within 24h). Two steps, like
+//     update_about_me: the write needs the preview's code (practices.ts
+//     markCode), bound to the exact (practice, day) pairs and their state.
+//     Deploy 0.8.0 only AFTER that migration is in the cloud.
+//   - `create_practice` since 0.9.0, the same two steps: adopt from the
+//     catalog (template_id) or create a custom practice, through
+//     mcp_create_task (20261218000006) — one transaction, never duplicates
+//     (already_have / duplicate), the free cap answered as free_limit, and
+//     at most 3 new practices per 24h from the connector. The preview's code
+//     (practices.ts specCode) is bound to the normalized practice. Editing,
+//     archiving and deleting stay in the app.
 //   - The write does NOT call the log_mood RPC. That RPC keeps the day's note
 //     and tags only on a mood-ONLY call (the app's quick log); any call that
 //     carries a note or tags replaces both, so a model sending just a note
@@ -111,6 +126,7 @@ import {
   APP,
   applyPatch,
   buildChecklist,
+  cleanText,
   confirmCode,
   CONTEXT_COLUMNS,
   currentValues,
@@ -123,8 +139,19 @@ import {
 import {
   areasOf,
   buildCatalog,
+  cleanRecurrence,
+  COIN_MULTIPLIERS,
+  CUSTOM_SUBS_MAX,
+  foldTitle,
+  specCode,
+  TITLE_MAX,
   FREE_CUSTOM_PRACTICES,
+  MARK_DAYS_BACK,
+  MARK_MAX_ITEMS,
+  markCode,
   rewardFor,
+  XP_PER_STAR,
+  type MarkItem,
   type CatalogRow,
   type SubInfo,
   type SubRow,
@@ -399,7 +426,7 @@ const TRAIN_NOTES: Record<Exclude<TrainReason, 'advanced'>, string> = {
 
 function buildServer(token: string, userId: string): McpServer {
   const server = new McpServer(
-    { name: 'perceva-mcp', version: '0.7.0' },
+    { name: 'perceva-mcp', version: '0.9.0' },
     {
       instructions: [
         'Perceva is a habit/wellness app organized in 6 dimensions',
@@ -410,9 +437,11 @@ function buildServer(token: string, userId: string): McpServer {
         'weekly sheet and skill records.',
         'Every tool is scoped to the authenticated user; they only ever see',
         'their own data.',
-        'WHAT YOU CANNOT DO HERE: you cannot complete or skip a practice, create',
-        'or edit or archive practices, rewards, quests or skills, claim a quest,',
-        'log a skill value, spend or mint coins, mark a Learning material read,',
+        'WHAT YOU CANNOT DO HERE: you cannot skip a practice, add a second',
+        'repetition to a day already done, complete a measured practice, edit or',
+        'archive or delete a practice, create or edit or archive rewards, quests',
+        'or skills, claim a quest,',
+        'log a skill value, spend coins, change what a practice pays, mark a Learning material read,',
         'absorb an idea (that is the card flip at the end of the idea screen, in',
         'the app), nor favorite or release one (that is the swipe in the review',
         'pile of Minhas ideias). Nor can you take a test or the Avaliação for',
@@ -421,8 +450,21 @@ function buildServer(token: string, userId: string): McpServer {
         'Those stay in the app on purpose. Never claim to have done any of',
         'them, and when the user asks, say plainly that it has to be done in',
         'the app — hand over the open_in_app link when a tool gave you one.',
-        'THREE WRITES, all outside the XP/coin economy: log_mood,',
-        'log_idea_training and update_about_me.',
+        'THREE WRITES outside the XP/coin economy: log_mood, log_idea_training and',
+        'update_about_me. ONE that pays XP and coins: complete_practice (with',
+        'undo_practice to take it back). ONE that adds to their list:',
+        'create_practice.',
+        'MARKING PRACTICES ("fiz academia e meditei", "ontem eu corri"): mark only',
+        'what the user said they did, in their words — never infer it from their',
+        'mood, calendar, a note or what is usually done. Find each id in',
+        'get_day_plan (the day\'s open practices) or list_practices; if a name',
+        'matches two practices, or none, ask. Call complete_practice WITHOUT',
+        'confirm_code first, read the preview back (each practice, the day, XP',
+        'and coins), and only after an explicit yes call it again with the same',
+        'items and the code. Then read back what was paid. A day already done or',
+        'skipped is not marked again — say so. If they say it was a mistake,',
+        'undo_practice with the completion_id (within 24 hours; older ones and',
+        'anything marked in the app are undone in the app\'s calendar).',
         'SETUP ("o que falta configurar", "me ajuda a completar meu perfil"):',
         'get_setup_checklist lists what is still missing, each item with a deep',
         'link. Suggest ONE next step at a time and never pressure; an item with',
@@ -479,12 +521,21 @@ function buildServer(token: string, userId: string): McpServer {
         'know of their routine and calendar from this conversation — that part',
         'stays with you; nothing of it is saved in Perceva.',
         'Suggest one to three, one sentence of why each, from',
-        'get_practice_catalog before inventing one (adopting is free and',
-        'unlimited; a custom practice counts against the free plan\'s cap of',
-        'custom practices). Start small: one star, a few days a week. Prefer',
-        'adjusting a skipped practice over adding another. You cannot add or',
-        'change practices here: hand over open_in_app (Gerenciar › Escolher',
-        'sugerida) and say what to pick there.',
+        'get_practice_catalog before inventing one (a catalog practice does',
+        'not count against the free plan\'s cap of 10 custom practices; a custom',
+        'one does). Start small: one star, a few days a week. Prefer',
+        'adjusting a skipped practice over adding another — and adjusting is in',
+        'the app, you cannot edit a practice here.',
+        'CREATING PRACTICES: only when the user chose one of your suggestions or',
+        'asked to add something. One at a time, with create_practice: template_id',
+        'for a catalog practice, or title + areas and stars + recurrence for a',
+        'custom one (when unsure of the area, ask; do not guess more than two',
+        'areas). Call it WITHOUT confirm_code, read the preview back (name, areas,',
+        'which days, what one completion pays), and only after an explicit yes',
+        'call it again with the same fields and the code. Never create a practice',
+        'the user did not ask for, and never several in a row to "set them up":',
+        'the connector adds at most 3 practices per 24 hours, catalog included;',
+        'more than that is done in the app.',
         'WHO THEY ARE vs WHAT THEY DID: get_self_knowledge carries the six',
         'instrument results and the context they wrote about themselves —',
         'about_me says how they want you to talk (tone, how hard to push, topics',
@@ -1015,7 +1066,11 @@ function buildServer(token: string, userId: string): McpServer {
       description:
         'Missões (quests) and Metas (goals) with their requirements and computed ' +
         'progress. Windowed by overlap with [from, to] when given; omit both for ' +
-        'all. is_meta distinguishes goals from sub-star missions.\n' +
+        'all. is_meta is false for missions (sub-star missions and health ' +
+        'missions counted in days) and true for goals. A health mission ' +
+        '(requirement unit "days") counts distinct local days its practice was ' +
+        'done inside [first_day, last_day]; done_days lists them, and its ' +
+        'deadline is last_day.\n' +
         'Both are optional modules that may be switched OFF (check ' +
         'get_profile_summary.modules): if so, treat what comes back as history ' +
         'and do not tell the user to open those screens.',
@@ -2104,7 +2159,7 @@ function buildServer(token: string, userId: string): McpServer {
 
   // ─── Practices (0.7.0): the two reads the suggestions need ────────────────
   // Zero SQL: PostgREST under the user's token, numbers from practices.ts.
-  // Both stay read-only — adopting or creating a practice is still the app.
+  // Both are read-only; adding a practice is create_practice (0.9.0), below.
 
   server.registerTool(
     'list_practices',
@@ -2205,7 +2260,7 @@ function buildServer(token: string, userId: string): McpServer {
         'Filter by sub_id (e.g. "sleep") or dimension_id (e.g. "body"). By ' +
         'default the ones they already have are left out.\n' +
         'When NOT to use this: the user\'s own practices → list_practices. ' +
-        'Adopting is done in the app (open_in_app) — you cannot add it for them.',
+        'To add one for them: create_practice with its template_id, after they chose it.',
       inputSchema: {
         sub_id: z.enum(SUBS).optional().describe('Only practices that train this sub.'),
         dimension_id: z.enum(DIMENSIONS).optional()
@@ -2252,8 +2307,493 @@ function buildServer(token: string, userId: string): McpServer {
         count: items.length,
         practices: items,
         open_in_app: `${APP}://tasks`,
-        note: 'Adopting is in the app: Gerenciar › Escolher sugerida, where the ' +
-          'cadence can be adjusted before saving.',
+        note: 'To add one: create_practice with template_id (two steps). They can ' +
+          'also adopt it in the app, in Gerenciar › Escolher sugerida.',
+      });
+    },
+  );
+
+  // ─── Marking practices (0.8.0) ─────────────────────────────────────────────
+  // The fourth write, and the first that touches the economy — so it never
+  // calls complete_task: mcp_complete_task (20261218000005) pays only the
+  // practice's defaults, locks the practice, accepts one completion per local
+  // day, today and the two days before, and stamps source = 'mcp'. On top of
+  // that, two steps like update_about_me: nothing is written without a code
+  // bound to the exact (practice, day) pairs the user saw.
+
+  server.registerTool(
+    'complete_practice',
+    {
+      title: 'Mark practices done — preview first, write after the user says yes',
+      description:
+        'Marks as done the practices the user SAID they did, paying exactly ' +
+        'each practice\'s default XP and coins (there is no parameter for stars ' +
+        'or coins). One completion per practice per day: a day already done or ' +
+        'skipped is reported, never doubled. Up to 5 practices per call, today ' +
+        'or the two days before.\n' +
+        'TWO STEPS, always. (1) Call WITHOUT confirm_code: nothing is saved; it ' +
+        'returns, per practice, the day, the XP per area and the coins it would ' +
+        'pay, plus a confirm_code. Read that back to the user and ask. (2) Only ' +
+        'after an explicit yes, call again with the SAME items plus the code. A ' +
+        'code that no longer matches (the items changed, or the user marked ' +
+        'something in the app meanwhile) saves nothing and returns a fresh ' +
+        'preview to show again.\n' +
+        'task_id comes from get_day_plan or list_practices — never guess one. ' +
+        'Leave date out for today; pass it only when the user named the day ' +
+        '("ontem", a weekday). Before 04:00 local, "today" is the night that ' +
+        'just ended (like log_mood); the preview names the day, so read it back.\n' +
+        'When NOT to use this: anything the user did not say they did — never ' +
+        'infer it from their mood, calendar or a note; an extra repetition on a ' +
+        'day already done (the "+1" is in the app); a measured practice ' +
+        '("Beber água · 2 L": log the amount in the app); skipping a practice.',
+      inputSchema: {
+        items: z.array(z.object({
+          task_id: z.string().uuid().describe('The practice id, from get_day_plan or list_practices.'),
+          date: DATE.optional().describe('Leave out for today. Today or up to 2 days back.'),
+        })).min(1).max(MARK_MAX_ITEMS),
+        confirm_code: z.string().optional()
+          .describe('Leave out to preview. Pass the code from the preview ONLY after the user said yes.'),
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        // A repeat with the same code finds the day already done.
+        idempotentHint: true,
+      },
+    },
+    async (args, _extra) => {
+      const db = userClient(token);
+      const now = new Date();
+      const calendarToday = localDate(now);
+      // Small hours: "fiz academia hoje" at 00:30 is about the evening that
+      // just ended, like log_mood. The RPC accepts both days.
+      const today = localHour(now) < 4 ? shiftDate(calendarToday, -1) : calendarToday;
+      const earliest = shiftDate(calendarToday, -MARK_DAYS_BACK);
+
+      // Resolve the days and drop repeats of the same (practice, day).
+      const seen = new Set<string>();
+      const items: MarkItem[] = [];
+      for (const it of args.items) {
+        const date = it.date ?? today;
+        const key = `${it.task_id}|${date}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        items.push({ task_id: it.task_id, date });
+      }
+
+      const ids = [...new Set(items.map((i) => i.task_id))];
+      const dates = [...new Set(items.map((i) => i.date))];
+      const [tasksRes, compRes, skipRes, subsRes] = await Promise.all([
+        db.from('task')
+          .select('id,title,created_at,coin_multiplier,coin_stars,measure_target,task_sub(sub_id,stars)')
+          .in('id', ids).eq('is_archived', false),
+        db.from('task_completion')
+          .select('id,task_id,completed_local_date,completed_at')
+          .in('task_id', ids).in('completed_local_date', dates),
+        db.from('task_skip')
+          .select('task_id,skipped_for')
+          .in('task_id', ids).in('skipped_for', dates),
+        db.from('dimension_sub').select('id,display_name_pt,dimension_id'),
+      ]);
+      if (tasksRes.error) return fail(`complete_practice: ${tasksRes.error.message}`);
+      if (compRes.error) return fail(`complete_practice: ${compRes.error.message}`);
+      if (skipRes.error) return fail(`complete_practice: ${skipRes.error.message}`);
+      if (subsRes.error) return fail(`complete_practice: ${subsRes.error.message}`);
+
+      type TaskRow = {
+        id: string; title: string; created_at: string;
+        coin_multiplier: number | string | null; coin_stars: number | null;
+        measure_target: number | string | null; task_sub: SubRow[] | null;
+      };
+      const tasks = new Map(
+        ((tasksRes.data ?? []) as unknown as TaskRow[]).map((t) => [t.id, t]),
+      );
+      const done = new Map(
+        (compRes.data ?? []).map((c) => [
+          `${c.task_id}|${c.completed_local_date}`,
+          { completion_id: c.id as string, completed_at: c.completed_at as string },
+        ]),
+      );
+      const skipped = new Set(
+        (skipRes.data ?? []).map((s) => `${s.task_id}|${s.skipped_for}`),
+      );
+      const subInfo = subInfoMap(subsRes.data);
+
+      const preview = items.map((it) => {
+        const t = tasks.get(it.task_id);
+        const base = { task_id: it.task_id, date: it.date, date_label_pt: dateLabelPt(it.date) };
+        if (!t) return { ...base, status: 'not_found' as const };
+        const head = { ...base, title: t.title };
+        if (daysBetween(it.date, calendarToday) < 0) return { ...head, status: 'future_day' as const };
+        if (daysBetween(earliest, it.date) < 0) {
+          return { ...head, status: 'outside_window' as const, earliest };
+        }
+        const createdOn = localDate(new Date(t.created_at));
+        if (daysBetween(createdOn, it.date) < 0) {
+          return { ...head, status: 'before_created' as const, created_on: createdOn };
+        }
+        if (t.measure_target != null) return { ...head, status: 'measured' as const };
+        const key = `${it.task_id}|${it.date}`;
+        const prior = done.get(key);
+        if (prior) return { ...head, status: 'already_done' as const, ...prior };
+        if (skipped.has(key)) return { ...head, status: 'skipped' as const };
+        const subs = t.task_sub ?? [];
+        // complete_task refuses a practice with neither areas nor coin stars.
+        if (subs.length === 0 && t.coin_stars == null) {
+          return { ...head, status: 'not_set_up' as const };
+        }
+        const reward = rewardFor(subs, Number(t.coin_multiplier ?? 1), t.coin_stars);
+        return {
+          ...head,
+          status: 'will_complete' as const,
+          areas: areasOf(subs, subInfo, DIM_LABEL_PT).map((a) => ({
+            ...a, xp: XP_PER_STAR * a.stars,
+          })),
+          xp: reward.xp_per_completion,
+          coins: reward.coins_per_completion,
+        };
+      });
+
+      const payable = preview.filter((p) => p.status === 'will_complete');
+      // The state the preview was read in: which completions and skips exist
+      // on those (practice, day) pairs, by id.
+      const stamp = [
+        ...(compRes.data ?? []).map((c) => `c:${c.id}`),
+        ...(skipRes.data ?? []).map((k) => `s:${k.task_id}|${k.skipped_for}`),
+      ].sort().join(',');
+      const code = await markCode(userId, payable, stamp);
+      const totals = {
+        xp: payable.reduce((a, p) => a + (p.xp ?? 0), 0),
+        coins: payable.reduce((a, p) => a + (p.coins ?? 0), 0),
+      };
+
+      const showPreview = (status: 'preview' | 'code_mismatch') =>
+        ok({
+          status,
+          written: false,
+          today,
+          items: preview,
+          totals,
+          ...(payable.length
+            ? { confirm_code: code }
+            : { note: 'Nothing here can be marked: say why, per item.' }),
+          ...(status === 'code_mismatch'
+            ? { note: 'Nothing was saved: the items or their state changed. Show this new preview and ask again.' }
+            : {}),
+        });
+
+      if (!args.confirm_code) return showPreview('preview');
+      if (!payable.length || args.confirm_code.trim().toUpperCase() !== code) {
+        return showPreview('code_mismatch');
+      }
+
+      // Confirmed: one RPC per practice (each locks its own row). The RPC
+      // re-checks everything, so a race since the read only skips, never pays twice.
+      const results: Array<Record<string, unknown>> = [];
+      for (const p of payable) {
+        const { data, error } = await db.rpc('mcp_complete_task', {
+          p_task_id: p.task_id,
+          p_local_date: p.date,
+        });
+        results.push(
+          error
+            ? { task_id: p.task_id, title: p.title, date: p.date, status: 'error', error: error.message }
+            : { task_id: p.task_id, title: p.title, date: p.date, ...(data as Record<string, unknown>) },
+        );
+      }
+      const bal = await db.from('character').select('coins,total_xp').limit(1);
+      const paid = results.filter((r) => r.status === 'done');
+      return ok({
+        status: paid.length === 0
+          ? 'not_saved'
+          : paid.length === results.length ? 'saved' : 'partly_saved',
+        written: paid.length > 0,
+        results,
+        paid: {
+          xp: paid.reduce((a, r) => a + Number(r.xp_granted ?? 0), 0),
+          coins: paid.reduce((a, r) => a + Number(r.coins_granted ?? 0), 0),
+        },
+        balance: bal.data?.[0] ?? null,
+        note: 'Read back what was marked and what it paid. To undo one, ' +
+          'undo_practice with its completion_id (within 24 hours).',
+      });
+    },
+  );
+
+  server.registerTool(
+    'undo_practice',
+    {
+      title: 'Undo a practice marked from this chat',
+      description:
+        'Undoes ONE completion that was marked through this connector ' +
+        '(complete_practice) in the last 24 hours, returning its XP and coins. ' +
+        'Use it when the user says it was a mistake ("não fiz", "marquei ' +
+        'errado"). Confirm which one with the user first.\n' +
+        'When NOT to use this: a completion made in the app or by a measured ' +
+        'practice, or older than 24 hours — those are undone in the app ' +
+        '(calendar › the day). Not for skipping a practice.',
+      inputSchema: {
+        completion_id: z.string().uuid()
+          .describe('From complete_practice\'s results (completion_id).'),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+    },
+    async (args, _extra) => {
+      const { data, error } = await userClient(token).rpc('mcp_undo_completion', {
+        p_completion_id: args.completion_id,
+      });
+      if (error) return fail(`undo_practice: ${error.message}`);
+      const r = data as Record<string, unknown>;
+      if (r.status !== 'undone') {
+        return ok({
+          ...r,
+          written: false,
+          open_in_app: `${APP}://history`,
+          note: r.status === 'not_from_chat' || r.status === 'too_old'
+            ? 'This one can only be undone in the app, in the calendar.'
+            : 'Nothing was undone.',
+        });
+      }
+      return ok({ ...r, written: true, note: 'Tell the user it was undone and what came back.' });
+    },
+  );
+
+  // ─── Creating practices (0.9.0) ────────────────────────────────────────────
+  // Two modes behind one tool and one RPC (mcp_create_task, 20261218000006):
+  // adopting from the catalog (unlimited on every plan) and a custom practice
+  // (counts against the free plan's cap). Two steps, like complete_practice.
+  // Editing, archiving and deleting stay in the app.
+
+  server.registerTool(
+    'create_practice',
+    {
+      title: 'Create a practice — preview first, write after the user says yes',
+      description:
+        'Adds ONE practice to the user\'s list, in one of two modes.\n' +
+        'CATALOG (preferred): pass template_id from get_practice_catalog. The ' +
+        'areas and stars come from the catalog; adopting is unlimited on every ' +
+        'plan. Optionally pass recurrence to start smaller than the catalog\'s ' +
+        'cadence.\n' +
+        'CUSTOM: pass title (≤80), recurrence, and either subs (1 to 3 of ' +
+        '{sub_id, stars 1-5}) or, for a practice with no area that pays only ' +
+        'coins, coin_stars (1-5). Optional coin_multiplier (0, 0.5, 1 or 2; ' +
+        'default 1). A custom practice counts against the ' +
+        'free plan\'s cap of 10.\n' +
+        'recurrence: {type:"daily"}, {type:"weekly", days:[1,3,5]} (0 = Sunday ' +
+        '.. 6 = Saturday) or {type:"monthly", day:1-31}.\n' +
+        'TWO STEPS, always. (1) Call WITHOUT confirm_code: nothing is saved; it ' +
+        'returns the practice as it would be created (title, areas and stars, ' +
+        'cadence in words, XP and coins per completion) and a confirm_code. ' +
+        'Read it back and ask. (2) Only after an explicit yes, call again with ' +
+        'the SAME fields plus the code.\n' +
+        'It never duplicates: a catalog practice they already have returns ' +
+        'already_have, a custom title equal to an active practice returns ' +
+        'duplicate. The connector adds at most 3 practices per 24 hours, catalog ' +
+        'included, across all chats.\n' +
+        'When NOT to use this: to change, rename, archive or delete a practice ' +
+        '(that is in the app — hand over open_in_app); to create several at ' +
+        'once without the user choosing each; for anything the user did not ' +
+        'ask to add.',
+      inputSchema: {
+        template_id: z.string().min(1).max(80).optional()
+          .describe('Catalog mode: the id from get_practice_catalog.'),
+        title: z.string().optional().describe('Custom mode: the practice name (≤80).'),
+        subs: z.array(z.object({
+          sub_id: z.enum(SUBS),
+          stars: z.number().int().min(1).max(5),
+        })).max(CUSTOM_SUBS_MAX).optional()
+          .describe('Custom mode: 1 to 3 areas with stars (effort). Start with 1 star.'),
+        coin_stars: z.number().int().min(1).max(5).optional()
+          .describe('Custom mode, only for a practice with NO area: stars that become coins.'),
+        recurrence: z.object({
+          type: z.enum(['daily', 'weekly', 'monthly']),
+          days: z.array(z.number().int().min(0).max(6)).max(7).optional()
+            .describe('weekly: weekdays, 0 = Sunday .. 6 = Saturday.'),
+          day: z.number().int().min(1).max(31).optional().describe('monthly: day of the month.'),
+        }).optional().describe('Required in custom mode; optional override in catalog mode.'),
+        coin_multiplier: z.number().optional()
+          .describe('Custom mode: coins relative to XP — 0, 0.5, 1 (default) or 2.'),
+        confirm_code: z.string().optional()
+          .describe('Leave out to preview. Pass the code from the preview ONLY after the user said yes.'),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    },
+    async (args, _extra) => {
+      const db = userClient(token);
+      const manage = `${APP}://tasks`;
+      const bad = (error: string, extra: Record<string, unknown> = {}) =>
+        fail(JSON.stringify({ error, ...extra }));
+
+      const catalogMode = args.template_id != null;
+      if (catalogMode === (args.title != null)) return bad('pass_template_id_or_title');
+
+      let rec: ReturnType<typeof cleanRecurrence> | null = null;
+      if (args.recurrence) {
+        rec = cleanRecurrence(args.recurrence);
+        if (!rec.ok) return bad(rec.error);
+      }
+
+      const [mineRes, subsRes, profileRes] = await Promise.all([
+        db.from('task').select('id,title,template_id').eq('is_archived', false),
+        db.from('dimension_sub').select('id,display_name_pt,dimension_id'),
+        db.from('profile').select('subscription_tier').limit(1),
+      ]);
+      if (mineRes.error) return fail(`create_practice: ${mineRes.error.message}`);
+      if (subsRes.error) return fail(`create_practice: ${subsRes.error.message}`);
+      const mine = (mineRes.data ?? []) as Array<{ id: string; title: string; template_id: string | null }>;
+      const subInfo = subInfoMap(subsRes.data);
+
+      // What would be created, normalized — the preview and the code's subject.
+      let spec: {
+        mode: 'catalog' | 'custom';
+        template_id: string | null;
+        title: string;
+        subs: SubRow[];
+        coin_stars: number | null;
+        coin_multiplier: number;
+        recurrence: unknown;
+        target: number;
+      };
+
+      if (catalogMode) {
+        if (args.subs?.length || args.coin_stars != null || args.coin_multiplier != null) {
+          return bad('catalog_mode_takes_only_recurrence');
+        }
+        const tpl = await db.from('task_template')
+          .select('id,title,recurrence,target_count,task_template_sub(sub_id,stars)')
+          .eq('id', args.template_id!).limit(1);
+        if (tpl.error) return fail(`create_practice: ${tpl.error.message}`);
+        const t = tpl.data?.[0] as unknown as {
+          id: string; title: string; recurrence: unknown; target_count: number | null;
+          task_template_sub: SubRow[] | null;
+        } | undefined;
+        if (!t) return bad('unknown_template', { hint: 'Use an id from get_practice_catalog.' });
+        const have = mine.find((m) => m.template_id === t.id);
+        if (have) {
+          return ok({
+            status: 'already_have', written: false, task_id: have.id, title: have.title,
+            open_in_app: manage,
+            note: 'They already have this practice. If you added it a moment ago in this ' +
+              'conversation, it is there: say it was added.',
+          });
+        }
+        spec = {
+          mode: 'catalog',
+          template_id: t.id,
+          title: t.title,
+          subs: t.task_template_sub ?? [],
+          coin_stars: null,
+          coin_multiplier: 1,
+          recurrence: rec ? rec.recurrence : t.recurrence,
+          target: rec ? rec.target : (t.target_count ?? 1),
+        };
+      } else {
+        // Same rule as the RPC ([[:cntrl:]], length in code points), plus one
+        // the RPC does not have: a title of only invisible characters is refused.
+        const title = cleanText(args.title!.replace(/\p{Cc}/gu, ' '), true);
+        const visible = title.replace(/[\p{Cf}\p{Z}\u2800\u3164]/gu, '');
+        if (!visible.length || [...title].length > TITLE_MAX) {
+          return bad('invalid_title', { max: TITLE_MAX });
+        }
+        if (!rec) return bad('recurrence_required');
+        const subs = args.subs ?? [];
+        if (new Set(subs.map((s) => s.sub_id)).size !== subs.length) return bad('repeated_sub');
+        if (subs.length === 0 && args.coin_stars == null) return bad('subs_or_coin_stars_required');
+        if (subs.length > 0 && args.coin_stars != null) return bad('coin_stars_only_without_subs');
+        const mult = args.coin_multiplier ?? 1;
+        if (!(COIN_MULTIPLIERS as readonly number[]).includes(mult)) {
+          return bad('invalid_coin_multiplier', { allowed: COIN_MULTIPLIERS });
+        }
+        const dup = mine.find((m) => foldTitle(m.title) === foldTitle(title));
+        if (dup) {
+          return ok({
+            status: 'duplicate', written: false, task_id: dup.id, title: dup.title,
+            open_in_app: `${APP}://task-form?id=${dup.id}`,
+            note: 'They already have an active practice with this name; do not create ' +
+              'another. If you added it a moment ago in this conversation, it is there: ' +
+              'say it was added.',
+          });
+        }
+        // Only a courtesy before the preview: if the plan could not be read, the
+        // trigger behind the RPC still decides.
+        const free = !profileRes.error &&
+          profileRes.data?.[0]?.subscription_tier !== 'premium';
+        const customActive = mine.filter((m) => !m.template_id).length;
+        if (free && customActive >= FREE_CUSTOM_PRACTICES) {
+          return ok({
+            status: 'free_limit', written: false,
+            custom_practices: customActive, limit: FREE_CUSTOM_PRACTICES,
+            open_in_app: manage,
+            note: 'The free plan holds 10 custom practices. Say it once, plainly, with no ' +
+              'sales pitch: they can archive one in Gerenciar, or adopt from the catalog ' +
+              '(get_practice_catalog), which does not count.',
+          });
+        }
+        spec = {
+          mode: 'custom',
+          template_id: null,
+          title,
+          subs,
+          coin_stars: subs.length === 0 ? args.coin_stars! : null,
+          coin_multiplier: mult,
+          recurrence: rec.recurrence,
+          target: rec.target,
+        };
+      }
+
+      const reward = rewardFor(spec.subs, spec.coin_multiplier, spec.coin_stars);
+      const practice = {
+        title: spec.title,
+        from_catalog: spec.template_id,
+        cadence: describeRecurrence(parseRecurrence(spec.recurrence), spec.target),
+        areas: areasOf(spec.subs, subInfo, DIM_LABEL_PT),
+        ...reward,
+        coin_multiplier: spec.coin_multiplier,
+      };
+      const code = await specCode(userId, spec, String(mine.length));
+
+      if (!args.confirm_code || args.confirm_code.trim().toUpperCase() !== code) {
+        return ok({
+          status: args.confirm_code ? 'code_mismatch' : 'preview',
+          written: false,
+          practice,
+          confirm_code: code,
+          ...(args.confirm_code
+            ? { note: 'Nothing was saved: the fields or the practice list changed. Show this preview and ask again.' }
+            : {}),
+        });
+      }
+
+      const { data, error } = await db.rpc('mcp_create_task', {
+        p_template_id: spec.template_id,
+        p_title: spec.mode === 'custom' ? spec.title : null,
+        p_subs: spec.mode === 'custom' ? spec.subs : null,
+        p_coin_stars: spec.mode === 'custom' ? spec.coin_stars : null,
+        p_recurrence: spec.mode === 'custom' || rec ? spec.recurrence : null,
+        p_coin_multiplier: spec.mode === 'custom' ? spec.coin_multiplier : null,
+      });
+      if (error) return fail(`create_practice: ${error.message}`);
+      const r = data as { status: string; task_id?: string } & Record<string, unknown>;
+      if (r.status !== 'created') {
+        return ok({
+          ...r,
+          written: false,
+          open_in_app: manage,
+          note: r.status === 'daily_cap'
+            ? 'The connector already added 3 practices in the last 24 hours (catalog included). More can be added in the app.'
+            : r.status === 'free_limit'
+            ? 'The free plan holds 10 custom practices. Say it once, with no sales pitch.'
+            : 'Nothing was created.',
+        });
+      }
+      return ok({
+        status: 'created',
+        written: true,
+        task_id: r.task_id,
+        practice,
+        open_in_app: `${APP}://task-form?id=${r.task_id}`,
+        note: 'Tell the user it was added and what one completion pays. Changing or ' +
+          'archiving it is in the app (open_in_app).',
       });
     },
   );
