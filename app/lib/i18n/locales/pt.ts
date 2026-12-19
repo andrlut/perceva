@@ -5282,14 +5282,16 @@ const pt: Translations = {
 
   presence: {
     strip: {
-      flameA11y: { one: 'Chama: 1 dia. Abrir a Chama', other: 'Chama: {{count}} dias. Abrir a Chama' },
+      flameA11y: { one: 'Chama: 1 dia', other: 'Chama: {{count}} dias' },
       light: 'Acenda hoje',
-      lightA11y: 'Chama ainda não acesa. Abrir a Chama',
+      lightA11y: 'Chama ainda não acesa',
       relight: { one: '1 dia pra reacender', other: '{{count}} dias pra reacender' },
+      relightA11y: {
+        one: 'Chama: falta 1 dia pra reacender',
+        other: 'Chama: faltam {{count}} dias pra reacender',
+      },
       folgas: { zero: 'sem folga', one: '1 folga', other: '{{count}} folgas' },
-      balance: '{{count}} presença',
-      balanceA11y: '{{count}} moedas de presença',
-      box: 'Caixa do dia',
+      openHint: 'Abre a tela da Chama',
       boxA11y: 'Abrir a caixa do dia',
     },
     screen: {

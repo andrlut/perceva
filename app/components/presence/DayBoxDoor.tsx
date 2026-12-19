@@ -8,9 +8,11 @@ import { tokens } from '@/theme';
 import { P } from './presenceTheme';
 
 /**
- * A porta da caixa do dia, logo abaixo do selo do dia fechado. Só aparece
- * quando a caixa está pronta (dia fechado + registro feito hoje + ainda não
- * aberta); quem decide isso é a tela de Hoje.
+ * A porta da caixa do dia, logo abaixo do selo do dia fechado. É a ÚNICA
+ * porta da caixa em Hoje (a faixa da Chama não tem presente): está onde a
+ * pessoa olha quando fecha o dia, com nome e "Grátis". Só aparece quando a
+ * caixa está pronta (dia fechado + registro feito hoje + ainda não aberta);
+ * quem decide isso é a tela de Hoje. As chances ficam na tela da Chama.
  */
 export function DayBoxDoor({ onPress }: { onPress: () => void }) {
   const { t } = useT();

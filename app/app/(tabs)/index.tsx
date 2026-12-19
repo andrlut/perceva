@@ -1271,13 +1271,7 @@ export default function HomeScreen() {
                 );
               }}
             />
-            {isToday && presence ? (
-              <PresenceStrip
-                status={presence}
-                dayClosed={!isLoading && !hasError && dayOpen.length === 0}
-                onBox={(ready) => setBoxSheet({ ready })}
-              />
-            ) : null}
+            {isToday && presence ? <PresenceStrip status={presence} /> : null}
           </View>
         </DaySwipeZone>
 

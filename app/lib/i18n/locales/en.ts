@@ -5248,14 +5248,16 @@ const en = {
 
   presence: {
     strip: {
-      flameA11y: { one: 'Flame: 1 day. Open the Flame', other: 'Flame: {{count}} days. Open the Flame' },
+      flameA11y: { one: 'Flame: 1 day', other: 'Flame: {{count}} days' },
       light: 'Light it today',
-      lightA11y: 'Flame not lit yet. Open the Flame',
+      lightA11y: 'Flame not lit yet',
       relight: { one: '1 day to relight', other: '{{count}} days to relight' },
+      relightA11y: {
+        one: 'Flame: 1 day to relight',
+        other: 'Flame: {{count}} days to relight',
+      },
       folgas: { zero: 'no rest days', one: '1 rest day', other: '{{count}} rest days' },
-      balance: '{{count}} presence',
-      balanceA11y: '{{count}} presence coins',
-      box: 'Daily box',
+      openHint: 'Opens the Flame screen',
       boxA11y: 'Open the daily box',
     },
     screen: {
