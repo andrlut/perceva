@@ -165,3 +165,67 @@ export async function markCode(
 export const MARK_DAYS_BACK = 2;
 /** Practices per complete_practice call. */
 export const MARK_MAX_ITEMS = 5;
+
+// ─── create_practice (0.9.0) ───────────────────────────────────────────────
+
+export const TITLE_MAX = 80;
+export const CUSTOM_SUBS_MAX = 3;
+export const COIN_MULTIPLIERS = [0, 0.5, 1, 2] as const;
+
+/** "Is this the same title?" — case, accents and spacing do not count. */
+export function foldTitle(s: string): string {
+  return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/\s+/g, ' ').trim();
+}
+
+export type RecurrenceInput = { type: string; days?: number[]; day?: number };
+export type CleanRecurrence =
+  | { type: 'daily' }
+  | { type: 'weekly'; days: number[] }
+  | { type: 'monthly'; day: number };
+
+/**
+ * The only recurrence shapes the chat may create, mirroring what
+ * mcp_create_task accepts (20261218000006): daily; weekly WITH days (0 = Sunday
+ * .. 6 = Saturday; all seven collapse to daily); monthly with a day 1..31.
+ * target is the app's convention: 1, or the number of weekdays.
+ */
+export function cleanRecurrence(
+  r: RecurrenceInput,
+): { ok: true; recurrence: CleanRecurrence; target: number } | { ok: false; error: string } {
+  if (r.type === 'daily') return { ok: true, recurrence: { type: 'daily' }, target: 1 };
+  if (r.type === 'weekly') {
+    const days = [...new Set(r.days ?? [])].sort((a, b) => a - b);
+    if (!days.length) return { ok: false, error: 'weekly_needs_days' };
+    if (days.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) {
+      return { ok: false, error: 'invalid_weekday' };
+    }
+    if (days.length === 7) return { ok: true, recurrence: { type: 'daily' }, target: 1 };
+    return { ok: true, recurrence: { type: 'weekly', days }, target: days.length };
+  }
+  if (r.type === 'monthly') {
+    const day = r.day;
+    if (typeof day !== 'number' || !Number.isInteger(day) || day < 1 || day > 31) {
+      return { ok: false, error: 'monthly_needs_day' };
+    }
+    return { ok: true, recurrence: { type: 'monthly', day }, target: 1 };
+  }
+  return { ok: false, error: 'invalid_recurrence_type' };
+}
+
+/**
+ * The confirm code of a create_practice preview: 8 hex chars over the user,
+ * the exact practice that would be created (already normalized) and a stamp of
+ * the user's practice list. Same doctrine as markCode: the RPC re-checks
+ * everything; the code only ties the write to the preview the user saw.
+ */
+export async function specCode(
+  userId: string,
+  spec: unknown,
+  stateStamp: string,
+): Promise<string> {
+  const payload = JSON.stringify([userId, stateStamp, spec]);
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(payload));
+  return [...new Uint8Array(digest)].slice(0, 4)
+    .map((b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+}

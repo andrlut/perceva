@@ -158,7 +158,7 @@ function fold(s: string): string {
  * control/bidi characters that could reshape how it renders later.
  * `singleLine` also folds newlines (profession, focus, topics).
  */
-function cleanText(s: string, singleLine: boolean): string {
+export function cleanText(s: string, singleLine: boolean): string {
   let out = s
     .normalize('NFC')
     // deno-lint-ignore no-control-regex
