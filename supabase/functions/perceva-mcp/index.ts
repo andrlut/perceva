@@ -1043,7 +1043,11 @@ function buildServer(token: string, userId: string): McpServer {
       description:
         'Missões (quests) and Metas (goals) with their requirements and computed ' +
         'progress. Windowed by overlap with [from, to] when given; omit both for ' +
-        'all. is_meta distinguishes goals from sub-star missions.\n' +
+        'all. is_meta is false for missions (sub-star missions and health ' +
+        'missions counted in days) and true for goals. A health mission ' +
+        '(requirement unit "days") counts distinct local days its practice was ' +
+        'done inside [first_day, last_day]; done_days lists them, and its ' +
+        'deadline is last_day.\n' +
         'Both are optional modules that may be switched OFF (check ' +
         'get_profile_summary.modules): if so, treat what comes back as history ' +
         'and do not tell the user to open those screens.',
