@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -29,6 +29,8 @@ import {
   signInWithGoogle,
 } from '@/lib/auth';
 import { useT } from '@/lib/i18n';
+import { isSaveable } from '@/lib/onboarding/core/draft';
+import { useOnbDraft } from '@/lib/onboarding/draft';
 import { supabase } from '@/lib/supabase';
 import { useKeyboardOverlap } from '@/lib/use-keyboard-height';
 import { tokens } from '@/theme';
@@ -38,7 +40,12 @@ type Mode = 'login' | 'signup';
 export default function LoginScreen() {
   const router = useRouter();
   const { t } = useT();
-  const [mode, setMode] = useState<Mode>('login');
+  // Opened from the new onboarding ("Continuar com e-mail" / "Já tenho conta").
+  // Without the param nothing below changes.
+  const { onb } = useLocalSearchParams<{ onb?: string }>();
+  const onbOrigin: 'signup' | 'login' | null = onb === 'signup' || onb === 'login' ? onb : null;
+  const onbDraft = useOnbDraft((s) => s.draft);
+  const [mode, setMode] = useState<Mode>(onbOrigin === 'signup' ? 'signup' : 'login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -94,6 +101,15 @@ export default function LoginScreen() {
     setCode('');
     setCooldown(RESEND_COOLDOWN_SECONDS);
   };
+
+  // The app was closed between the sign-up and the typed code: the onboarding
+  // remembers the address and reopens this step. Nothing is sent again.
+  useEffect(() => {
+    if (onbOrigin !== 'signup') return;
+    const pending = useOnbDraft.getState().draft?.account.pendingEmail;
+    if (pending) openCodeScreen(pending, 'signup');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleSubmit = async () => {
     if (!email.trim() || !password) {
@@ -175,6 +191,7 @@ export default function LoginScreen() {
       }
 
       openCodeScreen(email.trim(), 'signup');
+      if (onbOrigin) void useOnbDraft.getState().setPendingEmail(email.trim());
     } finally {
       setIsSubmitting(false);
     }
@@ -276,7 +293,23 @@ export default function LoginScreen() {
     setCooldown(0);
     setMode('login');
     setConfirmPassword('');
+    if (onbOrigin) void useOnbDraft.getState().setPendingEmail(null);
   };
+
+  // What the sign-in does to the answers kept on this phone, said before it:
+  // a draft the onboarding can save is offered to the account; an incomplete
+  // one is discarded when the account already exists.
+  const onbSubtitle = !onbOrigin
+    ? null
+    : mode === 'signup'
+      ? t('onboarding.login.signupSubtitle')
+      : !onbDraft
+        ? null
+        : onbDraft.account.reached || isSaveable(onbDraft)
+          ? t('onboarding.login.loginSubtitle')
+          : Object.keys(onbDraft.ratings).length > 0
+            ? t('onboarding.login.loginPartial')
+            : null;
 
   return (
     <View style={styles.container}>
@@ -305,7 +338,16 @@ export default function LoginScreen() {
             <PercevaGlyph size={96} bare={false} palette="gilded" idSuffix="login" />
           </View>
           <Text style={styles.brandTitle}>{t('auth.brand.title')}</Text>
-          <Text style={styles.brandTagline}>{t('auth.brand.tagline')}</Text>
+          {onbOrigin && !awaitingCode ? (
+            <>
+              <Text style={[styles.confirmTitle, { marginTop: tokens.space[4] }]}>
+                {mode === 'signup' ? t('onboarding.login.signupTitle') : t('auth.login.title')}
+              </Text>
+              {onbSubtitle ? <Text style={styles.confirmSub}>{onbSubtitle}</Text> : null}
+            </>
+          ) : onbOrigin ? null : (
+            <Text style={styles.brandTagline}>{t('auth.brand.tagline')}</Text>
+          )}
         </View>
 
         {awaitingCode ? (
@@ -490,6 +532,8 @@ export default function LoginScreen() {
             </Pressable>
           )}
 
+          {/* "Já tenho conta" is sign-in only: no way to switch to sign-up there. */}
+          {onbOrigin === 'login' ? null : (
           <Pressable
             onPress={() => {
               setMode((m) => (m === 'login' ? 'signup' : 'login'));
@@ -506,6 +550,19 @@ export default function LoginScreen() {
               </Text>
             </Text>
           </Pressable>
+          )}
+          {onbOrigin ? (
+            <Pressable
+              onPress={() => router.back()}
+              disabled={isSubmitting || isSocialSubmitting}
+              accessibilityRole="button"
+              style={styles.toggle}
+            >
+              <Text style={[styles.toggleText, styles.toggleAction]}>
+                {t('onboarding.shared.back')}
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
         )}
         </ScrollView>
