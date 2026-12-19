@@ -49,6 +49,13 @@
 //     column — not modules, plan, name nor the Emblema. `get_setup_checklist`
 //     is its read companion: what is still missing in the app, with a deep
 //     link per screen (about-me.ts holds both tools' pure logic).
+//   - Two practice READS since 0.7.0, zero SQL: `list_practices` (the user's
+//     practices with areas, stars and what one completion pays by default)
+//     and `get_practice_catalog` (Gerenciar › Sugeridas, with "you have it").
+//     They feed the SUGGESTING PRACTICES rules in the instructions; adopting
+//     and creating stay in the app until the write tools of the plan
+//     "práticas pelo conector" ship (mcp_complete_task, create_practice).
+//     The reward math lives in practices.ts, mirroring complete_task.
 //   - The write does NOT call the log_mood RPC. That RPC keeps the day's note
 //     and tags only on a mood-ONLY call (the app's quick log); any call that
 //     carries a note or tags replaces both, so a model sending just a note
@@ -113,6 +120,15 @@ import {
   type PatchInput,
   type ProfileRow,
 } from './about-me.ts';
+import {
+  areasOf,
+  buildCatalog,
+  FREE_CUSTOM_PRACTICES,
+  rewardFor,
+  type CatalogRow,
+  type SubInfo,
+  type SubRow,
+} from './practices.ts';
 import { publishableKey } from '../_shared/keys.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
@@ -311,6 +327,18 @@ const DIM_LABEL_PT: Record<string, string> = {
   craft: 'Ofício',
 };
 
+/** dimension_sub rows → sub id → (pt name, area). */
+function subInfoMap(
+  rows: Array<Record<string, unknown>> | null,
+): Map<string, SubInfo> {
+  return new Map(
+    (rows ?? []).map((s) => [
+      s.id as string,
+      { name: s.display_name_pt as string, dimension_id: s.dimension_id as string },
+    ]),
+  );
+}
+
 // Level curve, mirroring app/lib/xp.ts: tiers of ten levels — 1→11 cost 100
 // each, 11→21 cost 200 each, … (cost of L→L+1 = 100 × ceil(L/10)).
 function xpForLevel(level: number): number {
@@ -371,7 +399,7 @@ const TRAIN_NOTES: Record<Exclude<TrainReason, 'advanced'>, string> = {
 
 function buildServer(token: string, userId: string): McpServer {
   const server = new McpServer(
-    { name: 'perceva-mcp', version: '0.6.1' },
+    { name: 'perceva-mcp', version: '0.7.0' },
     {
       instructions: [
         'Perceva is a habit/wellness app organized in 6 dimensions',
@@ -438,6 +466,25 @@ function buildServer(token: string, userId: string): McpServer {
         'the app has no rule for it; suggest one, say why, hand over open_in_app;',
         '"as ideias que eu guardei/favoritei" → the same tool with',
         'favorites_only:true.',
+        'SUGGESTING PRACTICES ("me sugere algo pra corpo", "o que eu devia começar"):',
+        'picking is YOUR job, the app has no rule for it. First see what they',
+        'already do (list_practices), then where there is room: the biggest',
+        'desired_gap and the Norte sentence of that area (get_profile_summary),',
+        'areas with no practice in recent weeks (get_task_completions), and what',
+        'is not working — a practice skipped or left open day after day',
+        '(get_day_plan over a couple of weeks) asks for a smaller version of it,',
+        'not one more practice. Fit it to their life: about_me in',
+        'get_self_knowledge (best time of day, life stage, what gets in the way),',
+        'get_mood_stats (what comes with their good days) and what you already',
+        'know of their routine and calendar from this conversation — that part',
+        'stays with you; nothing of it is saved in Perceva.',
+        'Suggest one to three, one sentence of why each, from',
+        'get_practice_catalog before inventing one (adopting is free and',
+        'unlimited; a custom practice counts against the free plan\'s cap of',
+        'custom practices). Start small: one star, a few days a week. Prefer',
+        'adjusting a skipped practice over adding another. You cannot add or',
+        'change practices here: hand over open_in_app (Gerenciar › Escolher',
+        'sugerida) and say what to pick there.',
         'WHO THEY ARE vs WHAT THEY DID: get_self_knowledge carries the six',
         'instrument results and the context they wrote about themselves —',
         'about_me says how they want you to talk (tone, how hard to push, topics',
@@ -2051,6 +2098,162 @@ function buildServer(token: string, userId: string): McpServer {
         note: 'Read back to the user what was saved. To undo, write the ' +
           'previous values back (preview and confirm again). They can also ' +
           'edit it in the app, in Perfil › Sobre você.',
+      });
+    },
+  );
+
+  // ─── Practices (0.7.0): the two reads the suggestions need ────────────────
+  // Zero SQL: PostgREST under the user's token, numbers from practices.ts.
+  // Both stay read-only — adopting or creating a practice is still the app.
+
+  server.registerTool(
+    'list_practices',
+    {
+      title: 'List the user\'s practices',
+      description:
+        'Every practice the user has, as set up today: id, title, cadence, the ' +
+        'areas it trains with their stars, what ONE completion pays by default (XP and ' +
+        'coins, by the server\'s own formula), whether it is coins-only (no ' +
+        'area), measured ("Beber água · 2 L") or adopted from the catalog, its ' +
+        'reminder time and the day it was created. Also how many CUSTOM ' +
+        'practices count against the free plan\'s cap (catalog adoptions never ' +
+        'count). In the app a single completion can be logged with other stars, ' +
+        'so history may differ from these defaults.\n' +
+        'Use it to see what they already do before suggesting anything, and to ' +
+        'find a practice id.\n' +
+        'When NOT to use this: what is left or done on a given day → ' +
+        'get_day_plan; history and XP earned → get_task_completions; ideas for ' +
+        'a new practice → get_practice_catalog.',
+      inputSchema: {
+        include_archived: z.boolean().optional()
+          .describe('Also list archived practices (default false).'),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async (args, _extra) => {
+      const db = userClient(token);
+      let tasksQ = db.from('task')
+        .select(
+          'id,title,recurrence,target_count,is_archived,created_at,template_id,' +
+            'coin_multiplier,coin_stars,reminder_time,measure_target,measure_unit,' +
+            'measure_step,sort_order,task_sub(sub_id,stars)',
+        )
+        .order('sort_order', { ascending: true });
+      if (!args.include_archived) tasksQ = tasksQ.eq('is_archived', false);
+      const [tasksRes, subsRes, profileRes] = await Promise.all([
+        tasksQ,
+        db.from('dimension_sub').select('id,display_name_pt,dimension_id'),
+        db.from('profile').select('subscription_tier').limit(1),
+      ]);
+      if (tasksRes.error) return fail(`list_practices: ${tasksRes.error.message}`);
+
+      const subInfo = subInfoMap(subsRes.data);
+      type TaskRow = {
+        id: string; title: string; recurrence: unknown; target_count: number | null;
+        is_archived: boolean; created_at: string; template_id: string | null;
+        coin_multiplier: number | string | null; coin_stars: number | null;
+        reminder_time: string | null; measure_target: number | string | null;
+        measure_unit: string | null; measure_step: number | string | null;
+        task_sub: SubRow[] | null;
+      };
+      const rows = (tasksRes.data ?? []) as unknown as TaskRow[];
+      const practices = rows.map((t) => {
+        const subs = t.task_sub ?? [];
+        const mult = Number(t.coin_multiplier ?? 1);
+        return {
+          task_id: t.id,
+          title: t.title,
+          cadence: describeRecurrence(parseRecurrence(t.recurrence), t.target_count ?? 1),
+          areas: areasOf(subs, subInfo, DIM_LABEL_PT),
+          ...rewardFor(subs, mult, t.coin_stars),
+          coin_multiplier: mult,
+          measured: t.measure_target == null ? null : {
+            target: Number(t.measure_target),
+            unit: t.measure_unit,
+            step: t.measure_step == null ? null : Number(t.measure_step),
+          },
+          from_catalog: t.template_id,
+          reminder_time: t.reminder_time ? t.reminder_time.slice(0, 5) : null,
+          created_on: localDate(new Date(t.created_at)),
+          ...(args.include_archived ? { archived: t.is_archived } : {}),
+        };
+      });
+
+      const premium = profileRes.data?.[0]?.subscription_tier === 'premium';
+      const customActive = rows.filter((t) => !t.is_archived && !t.template_id).length;
+      return ok({
+        count: rows.filter((t) => !t.is_archived).length,
+        practices,
+        custom_practices: customActive,
+        free_custom_limit: premium ? null : FREE_CUSTOM_PRACTICES,
+        open_in_app: `${APP}://tasks`,
+      });
+    },
+  );
+
+  server.registerTool(
+    'get_practice_catalog',
+    {
+      title: 'Practice catalog (Sugeridas)',
+      description:
+        'The catalog of ready-made practices the app offers in Gerenciar › ' +
+        'Sugeridas, each with its areas and stars (already calibrated), the ' +
+        'suggested cadence, what one completion pays at the default 1× coins, ' +
+        'and whether the user already has it. Adopting from the catalog is ' +
+        'unlimited on every plan, so it is the first place to look when ' +
+        'suggesting something new.\n' +
+        'Filter by sub_id (e.g. "sleep") or dimension_id (e.g. "body"). By ' +
+        'default the ones they already have are left out.\n' +
+        'When NOT to use this: the user\'s own practices → list_practices. ' +
+        'Adopting is done in the app (open_in_app) — you cannot add it for them.',
+      inputSchema: {
+        sub_id: z.enum(SUBS).optional().describe('Only practices that train this sub.'),
+        dimension_id: z.enum(DIMENSIONS).optional()
+          .describe('Only practices that train this area.'),
+        exclude_adopted: z.boolean().optional()
+          .describe('Leave out what the user already has (default true).'),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async (args, _extra) => {
+      const db = userClient(token);
+      const [tplRes, mineRes, subsRes] = await Promise.all([
+        db.from('task_template')
+          .select('id,title,description,recurrence,target_count,sort_order,task_template_sub(sub_id,stars)'),
+        db.from('task').select('template_id').eq('is_archived', false)
+          .not('template_id', 'is', null),
+        db.from('dimension_sub').select('id,display_name_pt,dimension_id'),
+      ]);
+      if (tplRes.error) return fail(`get_practice_catalog: ${tplRes.error.message}`);
+      if (mineRes.error) return fail(`get_practice_catalog: ${mineRes.error.message}`);
+
+      type TplRow = {
+        id: string; title: string; description: string | null; recurrence: unknown;
+        target_count: number | null; sort_order: number | null;
+        task_template_sub: SubRow[] | null;
+      };
+      const rows: CatalogRow[] = ((tplRes.data ?? []) as unknown as TplRow[]).map((t) => ({
+        id: t.id,
+        title: t.title,
+        description: t.description,
+        sort_order: t.sort_order ?? 0,
+        subs: t.task_template_sub ?? [],
+        cadence: describeRecurrence(parseRecurrence(t.recurrence), t.target_count ?? 1),
+      }));
+      const adopted = new Set(
+        (mineRes.data ?? []).map((r) => r.template_id as string),
+      );
+      const items = buildCatalog(rows, adopted, subInfoMap(subsRes.data), DIM_LABEL_PT, {
+        subId: args.sub_id,
+        dimensionId: args.dimension_id,
+        excludeAdopted: args.exclude_adopted ?? true,
+      });
+      return ok({
+        count: items.length,
+        practices: items,
+        open_in_app: `${APP}://tasks`,
+        note: 'Adopting is in the app: Gerenciar › Escolher sugerida, where the ' +
+          'cadence can be adjusted before saving.',
       });
     },
   );
