@@ -51,7 +51,8 @@ begin
   end if;
 
   -- O saldo tem que cobrir o estorno inteiro. A trava vale até o fim da
-  -- transação: um resgate que chegue no meio espera e vê o saldo já estornado.
+  -- transação. (Um resgate em paralelo lê o saldo sem trava e pode deixá-lo
+  -- negativo, como dois resgates em paralelo já podiam; nada é cunhado.)
   select coins, total_xp into v_char
   from public.character
   where id = v_uid

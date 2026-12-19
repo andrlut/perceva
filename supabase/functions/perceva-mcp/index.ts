@@ -2547,16 +2547,20 @@ function buildServer(token: string, userId: string): McpServer {
       });
       if (error) return fail(`undo_practice: ${error.message}`);
       const r = data as Record<string, unknown>;
+      if (r.status === 'spent') {
+        return ok({
+          ...r,
+          written: false,
+          note: 'Nothing was undone: the coins this completion paid were already ' +
+            'spent, so it stays recorded. Tell the user plainly.',
+        });
+      }
       if (r.status !== 'undone') {
         return ok({
           ...r,
           written: false,
           open_in_app: `${APP}://history`,
-          note: r.status === 'spent'
-            ? 'Nothing was undone: the coins this completion paid were already ' +
-              'spent, so the chat cannot take them back. Tell the user plainly; ' +
-              'if it really was a mistake, it can be undone in the app, in the calendar.'
-            : r.status === 'not_from_chat' || r.status === 'too_old'
+          note: r.status === 'not_from_chat' || r.status === 'too_old'
             ? 'This one can only be undone in the app, in the calendar.'
             : 'Nothing was undone.',
         });
