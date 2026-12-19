@@ -1007,6 +1007,30 @@ export function useTask(id: string | null | undefined) {
   });
 }
 
+/**
+ * One practice by id, archived or not, read fresh on every mount; null when
+ * it no longer exists (deleted). For a screen that must not act on a cached
+ * copy (Comer bem's switch-on restores the archived practice it pinned).
+ */
+export function useTaskLookup(id: string | null) {
+  return useQuery({
+    queryKey: id ? [...taskKeys.detail(id), 'lookup'] : ['tasks', 'detail', 'none', 'lookup'],
+    enabled: !!id,
+    staleTime: 0,
+    refetchOnMount: 'always',
+    queryFn: async (): Promise<TaskWithSubs | null> => {
+      if (!id) return null;
+      const { data, error } = await supabase
+        .from('task')
+        .select('*, task_sub(sub_id, stars)')
+        .eq('id', id)
+        .maybeSingle();
+      if (error) throw error;
+      return data ? mapTaskRow(data as TaskRow) : null;
+    },
+  });
+}
+
 /** The form's measure → the three columns (all null for a yes/no practice:
  *  the table's check constraint wants them to move together). */
 function measureColumns(measure: TaskFormInput['measure']) {

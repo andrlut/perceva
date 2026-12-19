@@ -26,7 +26,7 @@ import { useT } from '@/lib/i18n';
 import { NAV_V2_ENABLED, navBackHref } from '@/lib/nav';
 import { moduleTextKey, shownModules, useModules, useSetModule } from '@/lib/modules';
 import { mealsLiberado } from '@/lib/meals/flags';
-import { useSwitchOffMeals } from '@/lib/meals/module';
+import { MealsOffPartialError, useSwitchOffMeals } from '@/lib/meals/module';
 import {
   useLoadedSettings,
   useSettingsStore,
@@ -503,10 +503,14 @@ export default function SettingsScreen() {
                     : def.key === 'refeicoes'
                       ? v
                         ? router.push('/refeicoes?ligar=1' as Href)
-                        : void switchOffMeals().catch(() =>
+                        : void switchOffMeals().catch((e: unknown) =>
                             Alert.alert(
                               t('meals.module.offFailedTitle'),
-                              t('meals.module.offFailedBody'),
+                              t(
+                                e instanceof MealsOffPartialError
+                                  ? 'meals.module.offPartialBody'
+                                  : 'meals.module.offFailedBody',
+                              ),
                             ),
                           )
                       : setModule.mutate({ key: def.key, value: v })

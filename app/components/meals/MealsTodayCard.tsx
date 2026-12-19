@@ -3,10 +3,10 @@ import { type Href, useRouter } from 'expo-router';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { parseClock } from '@/lib/api/aboutMe';
-import { addDays, todayKey } from '@/lib/connect/dates';
+import { todayKey } from '@/lib/connect/dates';
 import type { TaskWithSubs } from '@/lib/db/types';
 import { useT } from '@/lib/i18n';
-import { useMealsModule } from '@/lib/meals/module';
+import { mealCardCovers, useMealsModule } from '@/lib/meals/module';
 import {
   dayStatus,
   MEAL_RATINGS,
@@ -16,7 +16,7 @@ import {
   mealTimeOn,
   nextMeal,
 } from '@/lib/meals/rules';
-import { DIARY_KEEP_DAYS, dayKeyOf, useMeals } from '@/lib/meals/store';
+import { dayKeyOf, useMeals } from '@/lib/meals/store';
 import { formatClock } from '@/lib/time';
 import { tokens } from '@/theme';
 
@@ -91,10 +91,8 @@ export function MealsTodayCard({
 
   const task = mod.task;
   const config = mod.config;
-  const today = todayKey();
-  if (dateKey > today || dateKey < config.since || dateKey < addDays(today, -DIARY_KEEP_DAYS)) {
-    return null;
-  }
+  // The same days Hoje leaves the practice out of its list for.
+  if (!mealCardCovers(config, dateKey, todayKey())) return null;
 
   const entries = meals.state.diary[dayKeyOf(task.id, dateKey)];
   const status = dayStatus(config, entries);

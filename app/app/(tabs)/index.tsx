@@ -101,7 +101,7 @@ import {
 import { confirmAction } from '@/lib/util/confirm';
 import { useQuests } from '@/lib/api/quests';
 import { useModuleEnabled } from '@/lib/modules';
-import { useMealsListHiddenId } from '@/lib/meals/module';
+import { useMealsCardHiddenId, useMealsListHiddenId } from '@/lib/meals/module';
 import { NAV_V2_ENABLED } from '@/lib/nav';
 import type { CoinMultiplier, TaskSub, TaskWithSubs } from '@/lib/db/types';
 import { isDueOn } from '@/lib/recurrence';
@@ -172,9 +172,10 @@ export default function HomeScreen() {
   const character = useCharacter();
   const buckets = useHomeBuckets(settings.weekStart);
   const allActiveTasks = useActiveTasks();
-  // Comer bem: every Refeições practice stays out of the lists below.
-  // Comer bem's practice (module on): not a card in the lists, but it keeps
-  // the day open until its meals close it (lib/meals/module.ts).
+  // Comer bem's practice (module on): out of the "Todas" count; and on the
+  // days its own card can note (mealCardHiddenToday / mealCardHiddenDay
+  // below), not a card in the day's list either, though it keeps the day
+  // open until its meals close it (lib/meals/module.ts).
   const mealTaskId = useMealsListHiddenId();
   const mealsModuleOn = useModuleEnabled('refeicoes');
   // Home only holds this query for pull-to-refresh — QuestChipsStrip shares
@@ -215,6 +216,10 @@ export default function HomeScreen() {
     selectedKeyRef.current = selectedKey;
   }, [selectedKey]);
   const isToday = selectedKey === todayKey;
+  // On a day the Comer bem card can't note (before its meals started, past
+  // the diary), the practice is an ordinary card again.
+  const mealCardHiddenToday = useMealsCardHiddenId(todayKey);
+  const mealCardHiddenDay = useMealsCardHiddenId(selectedKey);
   // The selected day's detail — completions (with undo), still-open tasks
   // for retro logging, skips, and the day's XP total. Drives the past-day
   // view AND the XP hero for every day (today included).
@@ -620,9 +625,9 @@ export default function HomeScreen() {
     // They differ only by Comer bem's practice, whose door is its own card
     // on top (lib/meals/module.ts).
     const open = data.today.filter(filterActedToday);
-    const today = open.filter((t) => t.id !== mealTaskId);
+    const today = open.filter((t) => t.id !== mealCardHiddenToday);
     return { today, open };
-  }, [data, mealTaskId]);
+  }, [data, mealCardHiddenToday]);
 
   const skippedTodayItems = useMemo<CompletedItem[]>(
     () =>
@@ -652,8 +657,8 @@ export default function HomeScreen() {
   }, [isToday, dayDetail.data, retroHidden]);
   // The cards of that day (Comer bem's practice is noted on its own card).
   const pastOpen = useMemo(
-    () => pastOpenAll.filter((task) => task.id !== mealTaskId),
-    [pastOpenAll, mealTaskId],
+    () => pastOpenAll.filter((task) => task.id !== mealCardHiddenDay),
+    [pastOpenAll, mealCardHiddenDay],
   );
 
   // Practices created after the selected day: loggable on it, never open —
@@ -662,9 +667,9 @@ export default function HomeScreen() {
   const pastLater = useMemo<TaskWithSubs[]>(() => {
     if (isToday || !dayDetail.data) return [];
     return dayDetail.data.laterTasks.filter(
-      (task) => !retroHidden.has(task.id) && task.id !== mealTaskId,
+      (task) => !retroHidden.has(task.id) && task.id !== mealCardHiddenDay,
     );
-  }, [isToday, dayDetail.data, retroHidden, mealTaskId]);
+  }, [isToday, dayDetail.data, retroHidden, mealCardHiddenDay]);
 
   // Every completion the day's XP hero counts must also appear here, so the
   // drawer and the hero never disagree. When the live task is gone from the
@@ -1139,6 +1144,9 @@ export default function HomeScreen() {
     if (!isM1Current || !isToday || !isFocused) return;
     if (!buckets.isSuccess || buckets.isFetching) return;
     if (completeTask.isPending || skipTask.isPending || skipTasksBulk.isPending) return;
+    // Closing the day through its last meal: wait for that completion, or
+    // M1 would end as skipped a moment before doneToday turns true.
+    if (meal.busy) return;
     if (dayOpenAll.length > 0) return;
     void setTourStatus('M1', doneToday ? 'completed' : 'skipped');
     setTourStepIndex('M1', 0);
@@ -1152,6 +1160,7 @@ export default function HomeScreen() {
     completeTask.isPending,
     skipTask.isPending,
     skipTasksBulk.isPending,
+    meal.busy,
     dayOpenAll.length,
     setTourStatus,
     setTourStepIndex,
@@ -1445,6 +1454,9 @@ export default function HomeScreen() {
                     !completeTask.isPending &&
                     !skipTask.isPending &&
                     !skipTasksBulk.isPending &&
+                    // The last meal of a day completes through its own
+                    // mutation (the celebration waits for it too).
+                    !meal.busy &&
                     retroHidden.size === 0
                   }
                 />

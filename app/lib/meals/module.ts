@@ -1,13 +1,14 @@
 import { useEffect, useMemo } from 'react';
 
 import { useCharacter } from '@/lib/api/character';
+import { addDays, todayKey } from '@/lib/connect/dates';
 import { useActiveTasks, useArchiveTask, useRestoreTask } from '@/lib/api/tasks';
 import type { TaskWithSubs } from '@/lib/db/types';
 import { useModuleEnabled, useSetModule } from '@/lib/modules';
 
 import { mealsLiberado } from './flags';
 import type { MealConfig } from './rules';
-import { type MealsState, setMealModuleTask, useMeals } from './store';
+import { DIARY_KEEP_DAYS, type MealsState, setMealModuleTask, useMeals } from './store';
 
 /**
  * Comer bem as a MODULE (key `refeicoes`, lib/modules.ts). Under it lives
@@ -80,6 +81,28 @@ export function useMealsListHiddenId(): string | null {
   return mod.task?.id ?? null;
 }
 
+/**
+ * Whether the Comer bem card can note `dateKey`: not ahead of today, not
+ * before the meals started (`since`), not older than the diary keeps. On
+ * the other days the module's practice is an ordinary card (a day from
+ * before it became Refeições is still closable from Hoje).
+ */
+export function mealCardCovers(config: MealConfig, dateKey: string, today: string): boolean {
+  return dateKey <= today && dateKey >= config.since && dateKey >= addDays(today, -DIARY_KEEP_DAYS);
+}
+
+/**
+ * The practice Hoje's list leaves out on `dateKey`: the module's, on the
+ * days its card can note (see mealCardCovers). It still keeps that day open
+ * until its meals close it.
+ */
+export function useMealsCardHiddenId(dateKey: string): string | null {
+  const id = useMealsListHiddenId();
+  const meals = useMeals();
+  const config = id && meals.ready ? meals.state.configs[id] : undefined;
+  return id && config && mealCardCovers(config, dateKey, todayKey()) ? id : null;
+}
+
 /** The practices that are "Refeições", for other features (the Missões
  *  "Comer bem" mission): the module's, while the module is on and set up.
  *  With the module off there are none (its invite opens /refeicoes, which
@@ -127,11 +150,21 @@ export function useAdoptMealsModule(): void {
   }, [pin, update]);
 }
 
+/** Switching off failed and so did putting the practice back: the module
+ *  is still on, its practice in the archive (the Hoje card then invites to
+ *  set it up, and /refeicoes restores it). */
+export class MealsOffPartialError extends Error {
+  constructor() {
+    super('meals_off_partial');
+    this.name = 'MealsOffPartialError';
+  }
+}
+
 /**
  * Switching the module off: the practice goes to the archive first, then the
  * switch. If the switch fails the practice comes back, so "on" never ends up
- * without its practice. Rejects while the module is not known yet (nothing
- * changes then).
+ * without its practice; if that fails too, MealsOffPartialError. Rejects
+ * while the module is not known yet (nothing changes then).
  */
 export function useSwitchOffMeals(): () => Promise<void> {
   const mod = useMealsModule();
@@ -145,7 +178,12 @@ export function useSwitchOffMeals(): () => Promise<void> {
     try {
       await setModule.mutateAsync({ key: 'refeicoes', value: false });
     } catch (e) {
-      if (id) restore.mutate(id);
+      if (!id) throw e;
+      try {
+        await restore.mutateAsync(id);
+      } catch {
+        throw new MealsOffPartialError();
+      }
       throw e;
     }
   };

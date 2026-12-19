@@ -25,9 +25,9 @@ import { track } from '@/lib/analytics/track';
 import { useCharacter } from '@/lib/api/character';
 import {
   type TaskFormInput,
-  useArchivedTasks,
   useCreateTask,
   useRestoreTask,
+  useTaskLookup,
 } from '@/lib/api/tasks';
 import { todayKey } from '@/lib/connect/dates';
 import type { TaskSub } from '@/lib/db/types';
@@ -76,14 +76,15 @@ export default function RefeicoesScreen() {
   const meals = useMeals();
   const createTask = useCreateTask();
   const restoreTask = useRestoreTask();
-  // The module's practice when it is archived (the module was switched off):
-  // switching on brings that same one back, with its history.
-  const archived = useArchivedTasks();
-  const parked =
-    mod.taskId && !mod.task ? (archived.data ?? []).find((x) => x.id === mod.taskId) ?? null : null;
-  // Whether the practice is known: active, or the archive read (a practice
-  // that is in neither was deleted, and a new one is made).
-  const ownKnown = !mod.taskId || mod.task != null || archived.data != null;
+  // The pinned practice when it is not in the active list: archived (the
+  // module was switched off), and switching on brings that same one back
+  // with its history. Read fresh by id, never from a cached list that may
+  // predate the archiving (or a second practice would be made); a practice
+  // that no longer exists (deleted) gets a new one.
+  const lookup = useTaskLookup(mod.taskId && !mod.task ? mod.taskId : null);
+  const lookupFresh = lookup.isFetchedAfterMount && !lookup.isFetching && !lookup.isError;
+  const parked = mod.task ? null : lookupFresh ? lookup.data ?? null : null;
+  const ownKnown = !mod.taskId || mod.task != null || lookupFresh;
   const own = mod.task ?? parked;
   const setModule = useSetModule();
   const settings = useLoadedSettings();
@@ -147,7 +148,7 @@ export default function RefeicoesScreen() {
     try {
       let taskId = mod.task?.id;
       if (!taskId && parked) {
-        await restoreTask.mutateAsync(parked.id);
+        if (parked.is_archived) await restoreTask.mutateAsync(parked.id);
         taskId = parked.id;
       }
       if (!taskId) {
