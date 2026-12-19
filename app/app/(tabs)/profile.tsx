@@ -5,6 +5,7 @@ import * as Updates from 'expo-updates';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Platform,
   Pressable,
   ScrollView,
@@ -25,6 +26,7 @@ import { useT } from '@/lib/i18n';
 import { NAV_V2_ENABLED, navBackHref } from '@/lib/nav';
 import { moduleTextKey, shownModules, useModules, useSetModule } from '@/lib/modules';
 import { mealsLiberado } from '@/lib/meals/flags';
+import { useSwitchOffMeals } from '@/lib/meals/module';
 import {
   useLoadedSettings,
   useSettingsStore,
@@ -62,6 +64,7 @@ export default function SettingsScreen() {
   const setSettings = useSettingsStore((s) => s.setMany);
   const modules = useModules();
   const setModule = useSetModule();
+  const switchOffMeals = useSwitchOffMeals();
   const aiAccess = useAiAccess();
   const revokeAi = useRevokeAiConsent();
   const { t, locale } = useT();
@@ -482,7 +485,9 @@ export default function SettingsScreen() {
             profile every Premium switch reads off and a flip opens the
             paywall; a free module (`premium: false`, Conectividades) flips
             on every plan. Comer bem is switched on by its own screen, where
-            the meals are set up (the practice under it is made there). */}
+            the meals are set up (the practice under it is made or restored
+            there); switching it off archives that practice, history kept
+            (lib/meals/module.ts). */}
         <SectionHeader icon="apps-outline" label={t('profile.sections.modules')} />
         <Card>
           {shownModules().map((def, i) => (
@@ -495,8 +500,15 @@ export default function SettingsScreen() {
                 onChange={(v) =>
                   !isPremium && def.premium
                     ? router.push('/premium?source=modules')
-                    : def.key === 'refeicoes' && v
-                      ? router.push('/refeicoes?ligar=1' as Href)
+                    : def.key === 'refeicoes'
+                      ? v
+                        ? router.push('/refeicoes?ligar=1' as Href)
+                        : void switchOffMeals().catch(() =>
+                            Alert.alert(
+                              t('meals.module.offFailedTitle'),
+                              t('meals.module.offFailedBody'),
+                            ),
+                          )
                       : setModule.mutate({ key: def.key, value: v })
                 }
               />

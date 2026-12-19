@@ -9,6 +9,7 @@ import { addDays } from '@/lib/connect/dates';
 import { useTodayKey } from '@/lib/connect/hooks';
 import { useT } from '@/lib/i18n';
 import { mealsLiberado } from '@/lib/meals/flags';
+import { useMealsListHiddenId } from '@/lib/meals/module';
 import { useModuleEnabled } from '@/lib/modules';
 import { MEAL_FILL_DAYS, MEAL_RATINGS, type MealRating, missedMealDays } from '@/lib/meals/rules';
 import { dismissMealDay, notedMealDays, useMeals } from '@/lib/meals/store';
@@ -79,7 +80,12 @@ export function MealBackfillCard({
   const moduleOn = useModuleEnabled('refeicoes');
   const on = mealsLiberado() && moduleOn && enabled;
 
-  const tasks = on && meals.ready ? (active.data ?? []).filter((x) => meals.state.configs[x.id]) : [];
+  // Only the module's practice (an older practice with a config is plain).
+  const moduleTaskId = useMealsListHiddenId();
+  const tasks =
+    on && meals.ready
+      ? (active.data ?? []).filter((x) => x.id === moduleTaskId && meals.state.configs[x.id])
+      : [];
   const fromKey = addDays(today, -MEAL_FILL_DAYS);
   const closed = useClosedMealDays(
     tasks.map((x) => x.id),
@@ -211,7 +217,9 @@ export function MealBackfillCard({
 
 const styles = StyleSheet.create({
   card: {
-    marginBottom: tokens.space[3],
+    // The same frame as the other cards on top of Hoje (LetterHomeCard).
+    marginHorizontal: tokens.space[4],
+    marginTop: tokens.space[3],
     padding: tokens.space[3],
     borderRadius: tokens.radius.lg,
     backgroundColor: 'rgba(123, 92, 255, 0.14)',

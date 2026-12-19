@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react';
 
 import { mealsLiberado } from '@/lib/meals/flags';
-import { useMealPractices } from '@/lib/meals/store';
+import { useMealPractices } from '@/lib/meals/module';
 
 /**
  * Practice kinds a day mission can name (`requirements[0].practice`) — how

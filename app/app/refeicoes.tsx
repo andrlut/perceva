@@ -23,13 +23,18 @@ import {
 import { ScreenBackground } from '@/components/ScreenBackground';
 import { track } from '@/lib/analytics/track';
 import { useCharacter } from '@/lib/api/character';
-import { type TaskFormInput, useCreateTask } from '@/lib/api/tasks';
+import {
+  type TaskFormInput,
+  useArchivedTasks,
+  useCreateTask,
+  useRestoreTask,
+} from '@/lib/api/tasks';
 import { todayKey } from '@/lib/connect/dates';
 import type { TaskSub } from '@/lib/db/types';
 import { useT } from '@/lib/i18n';
 import { useMealsModule } from '@/lib/meals/module';
 import { MACRO_MAX } from '@/lib/meals/rules';
-import { setMealConfig, useMeals } from '@/lib/meals/store';
+import { setMealConfig, setMealModuleTask, useMeals } from '@/lib/meals/store';
 import { useSetModule } from '@/lib/modules';
 import { requestNotificationPermissions, scheduleMealTest } from '@/lib/notifications';
 import { freeLimitEntity, useLimitModalStore } from '@/lib/premium';
@@ -39,7 +44,12 @@ import { rewardForTaskSubs } from '@/lib/xp';
 import { tokens } from '@/theme';
 
 /** The practice the module makes when the person has none: one, daily, in
- *  Nutrição. Closing the day pays like any check of it. */
+ *  Nutrição. Closing the day pays like any check of it.
+ *
+ *  Open decision (not solved here): the module is free, but this practice is
+ *  a custom one, so it counts toward the free plan's 10 (FREE_LIMITS, held
+ *  by the server's trigger). A free account at its cap gets the limit modal
+ *  on save. */
 const NEW_PRACTICE_SUBS: TaskSub[] = [{ sub_id: 'nutrition', stars: 3 }];
 const NEW_PRACTICE_COINS = 1;
 
@@ -51,7 +61,8 @@ const NEW_PRACTICE_COINS = 1;
  *
  * Doors: the module's card in Módulos and its switch in Ajustes open it with
  * `ligar=1` while the module is off, and the module is switched on only when
- * the person saves (backing out changes nothing). The Missões "Comer bem"
+ * the person saves (backing out changes nothing). Switching off archived the
+ * practice (useSwitchOffMeals): saving here restores that same one. The Missões "Comer bem"
  * invite reaches it the same way, through `/task-form?type=meals`. With the
  * module on, the gear on the Hoje card opens it.
  */
@@ -64,6 +75,16 @@ export default function RefeicoesScreen() {
   const mod = useMealsModule();
   const meals = useMeals();
   const createTask = useCreateTask();
+  const restoreTask = useRestoreTask();
+  // The module's practice when it is archived (the module was switched off):
+  // switching on brings that same one back, with its history.
+  const archived = useArchivedTasks();
+  const parked =
+    mod.taskId && !mod.task ? (archived.data ?? []).find((x) => x.id === mod.taskId) ?? null : null;
+  // Whether the practice is known: active, or the archive read (a practice
+  // that is in neither was deleted, and a new one is made).
+  const ownKnown = !mod.taskId || mod.task != null || archived.data != null;
+  const own = mod.task ?? parked;
   const setModule = useSetModule();
   const settings = useLoadedSettings();
   const bottomClearance = useBottomSafeClearance();
@@ -86,9 +107,9 @@ export default function RefeicoesScreen() {
     setDraft(mealDraftFrom(mod.config ?? undefined, todayKey()));
   }, [mod.known, mod.config, draft]);
 
-  const subs = mod.task ? mod.task.subs : NEW_PRACTICE_SUBS;
-  const reward = mod.task
-    ? rewardForTaskSubs(mod.task.subs, mod.task.coin_multiplier, mod.task.coin_stars)
+  const subs = own ? own.subs : NEW_PRACTICE_SUBS;
+  const reward = own
+    ? rewardForTaskSubs(own.subs, own.coin_multiplier, own.coin_stars)
     : rewardForTaskSubs(NEW_PRACTICE_SUBS, NEW_PRACTICE_COINS);
   const area = subs[0] ? t(`subs.${subs[0].sub_id}.label`) : null;
 
@@ -116,7 +137,7 @@ export default function RefeicoesScreen() {
   };
 
   const save = async () => {
-    if (!draft || saving || !mod.known || !meals.ready) return;
+    if (!draft || saving || !mod.known || !ownKnown || !meals.ready) return;
     const config = configFromDraft(draft);
     if (!config) {
       Alert.alert(t('meals.form.invalidTitle'), t('meals.form.invalidBody', { ...MACRO_MAX }));
@@ -125,6 +146,10 @@ export default function RefeicoesScreen() {
     setSaving(true);
     try {
       let taskId = mod.task?.id;
+      if (!taskId && parked) {
+        await restoreTask.mutateAsync(parked.id);
+        taskId = parked.id;
+      }
       if (!taskId) {
         const input: TaskFormInput = {
           title: t('meals.module.practiceTitle'),
@@ -141,9 +166,11 @@ export default function RefeicoesScreen() {
         };
         taskId = await createTask.mutateAsync(input);
       }
+      await setMealModuleTask(meals.update, taskId);
       // The meals, on this phone, saved after the practice: a refused create
-      // never leaves a config behind.
-      if (JSON.stringify(mod.config) !== JSON.stringify(config)) {
+      // never leaves a config behind. A new practice (the old one was
+      // deleted) gets the meals too.
+      if (taskId !== mod.taskId || JSON.stringify(mod.config) !== JSON.stringify(config)) {
         await setMealConfig(meals.update, taskId, config);
         // Counts only: how many meals and reminders, whether numbers are on.
         track('meal_setup', {
@@ -178,7 +205,7 @@ export default function RefeicoesScreen() {
     }
   };
 
-  const ready = draft != null && mod.known && (mod.on || ligar);
+  const ready = draft != null && mod.known && ownKnown && (mod.on || ligar);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -219,9 +246,9 @@ export default function RefeicoesScreen() {
             <View style={styles.reward}>
               <Ionicons name="star" size={16} color={tokens.semantic.xp} />
               <Text style={styles.rewardText}>
-                {mod.task
+                {own
                   ? t('meals.module.rewardOwn', {
-                      title: mod.task.title,
+                      title: own.title,
                       stars: reward.totalStars,
                       area: area ?? '',
                       xp: reward.total.xp,

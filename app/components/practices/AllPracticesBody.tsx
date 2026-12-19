@@ -32,7 +32,7 @@ import {
 } from '@/lib/api/tasks';
 import type { CoinMultiplier, TaskSub, TaskWithSubs } from '@/lib/db/types';
 import { useT } from '@/lib/i18n';
-import { useMealsHiddenIds } from '@/lib/meals/module';
+import { useMealsListHiddenId } from '@/lib/meals/module';
 import { useLimitModalStore, useTaskLimit } from '@/lib/premium';
 import { isEffectivelyDaily } from '@/lib/recurrence';
 import { useLoadedSettings } from '@/lib/settings';
@@ -67,13 +67,13 @@ export function AllPracticesBody({ selectedDate }: { selectedDate: Date }) {
   const { t } = useT();
   const settings = useLoadedSettings();
   const tasks = useActiveTasks();
-  // Comer bem: every Refeições practice stays out of this list; the Hoje
+  // Comer bem: the module's practice stays out of this list; the Hoje
   // card is its door (lib/meals/module.ts). The drawer of the day's
   // completions still finds it (activeById reads the whole list).
-  const mealHiddenIds = useMealsHiddenIds();
+  const mealTaskId = useMealsListHiddenId();
   const listed = useMemo(
-    () => tasks.data?.filter((task) => !mealHiddenIds.has(task.id)),
-    [tasks.data, mealHiddenIds],
+    () => tasks.data?.filter((task) => task.id !== mealTaskId),
+    [tasks.data, mealTaskId],
   );
   const selectedKey = dateKeyFromLocal(selectedDate);
   const isToday = selectedKey === dateKeyFromLocal(new Date());

@@ -101,7 +101,7 @@ import {
 import { confirmAction } from '@/lib/util/confirm';
 import { useQuests } from '@/lib/api/quests';
 import { useModuleEnabled } from '@/lib/modules';
-import { useMealsHiddenIds } from '@/lib/meals/module';
+import { useMealsListHiddenId } from '@/lib/meals/module';
 import { NAV_V2_ENABLED } from '@/lib/nav';
 import type { CoinMultiplier, TaskSub, TaskWithSubs } from '@/lib/db/types';
 import { isDueOn } from '@/lib/recurrence';
@@ -173,7 +173,9 @@ export default function HomeScreen() {
   const buckets = useHomeBuckets(settings.weekStart);
   const allActiveTasks = useActiveTasks();
   // Comer bem: every Refeições practice stays out of the lists below.
-  const mealHiddenIds = useMealsHiddenIds();
+  // Comer bem's practice (module on): not a card in the lists, but it keeps
+  // the day open until its meals close it (lib/meals/module.ts).
+  const mealTaskId = useMealsListHiddenId();
   const mealsModuleOn = useModuleEnabled('refeicoes');
   // Home only holds this query for pull-to-refresh — QuestChipsStrip shares
   // the key. With both quest modules off there is nothing to keep fresh, so
@@ -603,7 +605,7 @@ export default function HomeScreen() {
   // FIRST completion of the day (extras happen via the completed drawer).
   const lists = useMemo(() => {
     if (!data) {
-      return { today: [] as TaskWithSubs[] };
+      return { today: [] as TaskWithSubs[], open: [] as TaskWithSubs[] };
     }
     const completedTodayIds = new Set(
       data.todayActivity.completed.map((c) => c.task.id),
@@ -614,11 +616,13 @@ export default function HomeScreen() {
     const filterActedToday = (t: TaskWithSubs) =>
       !completedTodayIds.has(t.id) && !skippedTodayIds.has(t.id);
 
-    // Comer bem's practice is not a card here: its own card on top is the
-    // door (lib/meals/module.ts).
-    const today = data.today.filter((t) => filterActedToday(t) && !mealHiddenIds.has(t.id));
-    return { today };
-  }, [data, mealHiddenIds]);
+    // `open` is what keeps the day open; `today` is what renders as a card.
+    // They differ only by Comer bem's practice, whose door is its own card
+    // on top (lib/meals/module.ts).
+    const open = data.today.filter(filterActedToday);
+    const today = open.filter((t) => t.id !== mealTaskId);
+    return { today, open };
+  }, [data, mealTaskId]);
 
   const skippedTodayItems = useMemo<CompletedItem[]>(
     () =>
@@ -642,12 +646,15 @@ export default function HomeScreen() {
   // dayDetail.openTasks already drops what was completed/skipped that day
   // (the schedule + completed + skipped rules all live in useDayDetail,
   // isOpenOnDay); all that is left here is the retro optimistic hide.
-  const pastOpen = useMemo<TaskWithSubs[]>(() => {
+  const pastOpenAll = useMemo<TaskWithSubs[]>(() => {
     if (isToday || !dayDetail.data) return [];
-    return dayDetail.data.openTasks.filter(
-      (task) => !retroHidden.has(task.id) && !mealHiddenIds.has(task.id),
-    );
-  }, [isToday, dayDetail.data, retroHidden, mealHiddenIds]);
+    return dayDetail.data.openTasks.filter((task) => !retroHidden.has(task.id));
+  }, [isToday, dayDetail.data, retroHidden]);
+  // The cards of that day (Comer bem's practice is noted on its own card).
+  const pastOpen = useMemo(
+    () => pastOpenAll.filter((task) => task.id !== mealTaskId),
+    [pastOpenAll, mealTaskId],
+  );
 
   // Practices created after the selected day: loggable on it, never open —
   // they live in their own block under the list and stay out of DaySeal, so
@@ -655,9 +662,9 @@ export default function HomeScreen() {
   const pastLater = useMemo<TaskWithSubs[]>(() => {
     if (isToday || !dayDetail.data) return [];
     return dayDetail.data.laterTasks.filter(
-      (task) => !retroHidden.has(task.id) && !mealHiddenIds.has(task.id),
+      (task) => !retroHidden.has(task.id) && task.id !== mealTaskId,
     );
-  }, [isToday, dayDetail.data, retroHidden, mealHiddenIds]);
+  }, [isToday, dayDetail.data, retroHidden, mealTaskId]);
 
   // Every completion the day's XP hero counts must also appear here, so the
   // drawer and the hero never disagree. When the live task is gone from the
@@ -686,8 +693,12 @@ export default function HomeScreen() {
     return dayDetail.data.skipped.map((task) => ({ task }));
   }, [isToday, dayDetail.data]);
 
-  // What the render consumes, resolved by which day is selected.
+  // What the render consumes, resolved by which day is selected. `dayOpen`
+  // is the cards; `dayOpenAll` adds Comer bem's practice while its meals are
+  // still open, and is what says whether the day is still open: the seal,
+  // the celebration, the day's box, the tab's count and the M1 net.
   const dayOpen = isToday ? lists.today : pastOpen;
+  const dayOpenAll = isToday ? lists.open : pastOpenAll;
 
   // Prática medida: on those cards the button adds a step, and the server
   // completes the practice when the day's sum reaches the target.
@@ -872,6 +883,7 @@ export default function HomeScreen() {
   const handleClearDay = async () => {
     // dayOpen === lists.today when isToday, so this is unchanged on today
     // and correctly closes the SELECTED day when the user is browsing back.
+    // Comer bem's practice is left alone: its meals close it.
     const ids = dayOpen.map((task) => task.id);
     if (ids.length === 0 || skipTasksBulk.isPending) return;
     const ok = await confirmAction(
@@ -992,7 +1004,7 @@ export default function HomeScreen() {
       if (!dayDetail.isSuccess || dayDetail.data?.dateKey !== selectedKey) return;
     }
 
-    if (dayOpen.length > 0) {
+    if (dayOpenAll.length > 0) {
       sawOpenDaysRef.current.add(selectedKey);
       return;
     }
@@ -1097,7 +1109,7 @@ export default function HomeScreen() {
     dayDetail.isSuccess,
     dayDetail.isFetching,
     dayDetail.data,
-    dayOpen.length,
+    dayOpenAll.length,
     retroHidden.size,
     ringDone,
     activeTourStep,
@@ -1127,7 +1139,7 @@ export default function HomeScreen() {
     if (!isM1Current || !isToday || !isFocused) return;
     if (!buckets.isSuccess || buckets.isFetching) return;
     if (completeTask.isPending || skipTask.isPending || skipTasksBulk.isPending) return;
-    if (dayOpen.length > 0) return;
+    if (dayOpenAll.length > 0) return;
     void setTourStatus('M1', doneToday ? 'completed' : 'skipped');
     setTourStepIndex('M1', 0);
   }, [
@@ -1140,7 +1152,7 @@ export default function HomeScreen() {
     completeTask.isPending,
     skipTask.isPending,
     skipTasksBulk.isPending,
-    dayOpen.length,
+    dayOpenAll.length,
     setTourStatus,
     setTourStepIndex,
   ]);
@@ -1198,6 +1210,25 @@ export default function HomeScreen() {
     !isLoading &&
     !hasError &&
     dayOpen.length > 0;
+
+  // "Todas": the practices the lists show (Comer bem's has its own card).
+  const allListedCount = allActiveTasks.data
+    ? allActiveTasks.data.filter((x) => x.id !== mealTaskId).length
+    : null;
+
+  // Comer bem's card: on today among the cards on top, on a past day above
+  // the list (the card itself shows nothing on days it can't note).
+  const mealsCard = (
+    <MealsTodayCard
+      enabled={!activeTourStep}
+      dateKey={selectedKey}
+      doneOnDay={doneOnDay}
+      busy={meal.busy}
+      onQuick={meal.quick}
+      onOpenMeal={meal.openMeal}
+      onCloseDay={meal.closeDay}
+    />
+  );
 
   // First rendered card (the first Hoje item) carries the M1 tour anchor.
   const renderTaskCard = (task: TaskWithSubs, isTourAnchor: boolean) => {
@@ -1320,8 +1351,8 @@ export default function HomeScreen() {
           <View>
             <BucketTabsV2<HomeView>
               tabs={[
-                { value: 'today', label: t('home.views.today'), count: isToday ? dayOpen.length : pastOpen.length },
-                { value: 'all', label: t('home.views.all'), count: allActiveTasks.data?.length ?? 0 },
+                { value: 'today', label: t('home.views.today'), count: dayOpenAll.length },
+                { value: 'all', label: t('home.views.all'), count: allListedCount ?? 0 },
               ]}
               value={view}
               onChange={setView}
@@ -1348,6 +1379,14 @@ export default function HomeScreen() {
             {/* Today-only context: quests + the notification opt-in. On a
                 past day the screen is purely "see + retro-log what you
                 forgot", so these stay hidden. */}
+            {/* Comer bem on a past day: the same card, so a day with meals
+                still open can be noted from here (on today it sits among
+                the cards above the list). */}
+            {!isToday && (
+              <DaySwipeZone onPrev={swipePrev} onNext={swipeNext} canNext={swipeCanNext}>
+                <View>{mealsCard}</View>
+              </DaySwipeZone>
+            )}
             {isToday && (
               <>
                 {/* A newer native build in the store (Play or App Store) —
@@ -1366,15 +1405,7 @@ export default function HomeScreen() {
                         renders only while its window is open and the person
                         has not written (lib/letter.ts). Out of the way while
                         a tour step owns the screen. */}
-                    <MealsTodayCard
-                      enabled={!activeTourStep}
-                      dateKey={selectedKey}
-                      doneOnDay={doneOnDay}
-                      busy={meal.busy}
-                      onQuick={meal.quick}
-                      onOpenMeal={meal.openMeal}
-                      onCloseDay={meal.closeDay}
-                    />
+                    {mealsCard}
                     <LetterHomeCard enabled={!activeTourStep && tourFinished} />
                     <AutoFillBanner enabled={!activeTourStep} />
                     <MealBackfillCard
@@ -1391,7 +1422,7 @@ export default function HomeScreen() {
             )}
 
             <View style={styles.taskList}>
-              {dayOpen.length === 0 ? (
+              {dayOpenAll.length === 0 ? (
                 // key={selectedKey} is load-bearing and is the ONLY allowed
                 // key: it replays the entrance once per day as the user
                 // arrows across cleared days, while keeping the panel mounted
@@ -1418,11 +1449,12 @@ export default function HomeScreen() {
                   }
                 />
               ) : (
+                // Only Comer bem open: no card here, its own card on top.
                 dayOpen.map((task, idx) => renderTaskCard(task, idx === 0))
               )}
 
               {/* A caixa do dia: abre com o dia fechado (Perceva Dev). */}
-              {isToday && dayOpen.length === 0 && presence && boxWaiting(presence) ? (
+              {isToday && dayOpenAll.length === 0 && presence && boxWaiting(presence) ? (
                 <DayBoxDoor onPress={() => setBoxSheet({ ready: true })} />
               ) : null}
 
@@ -1469,9 +1501,9 @@ export default function HomeScreen() {
                 >
                   <Ionicons name="albums-outline" size={16} color={tokens.brand.violet2} />
                   <Text style={styles.allRowTitle}>{t('home.allPracticesRow.title')}</Text>
-                  {allActiveTasks.data ? (
+                  {allListedCount != null ? (
                     <View style={styles.allRowCount}>
-                      <Text style={styles.allRowCountText}>{allActiveTasks.data.length}</Text>
+                      <Text style={styles.allRowCountText}>{allListedCount}</Text>
                     </View>
                   ) : null}
                   <View style={{ flex: 1 }} />

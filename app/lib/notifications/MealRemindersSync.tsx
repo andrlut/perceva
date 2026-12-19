@@ -9,7 +9,7 @@ import { useAuthUser } from '@/lib/auth/user-id';
 import { soNoPercevaDev } from '@/lib/devGate';
 import { useT } from '@/lib/i18n';
 import { MEALS_ENABLED, mealsLiberado } from '@/lib/meals/flags';
-import { useAdoptMealsModule } from '@/lib/meals/module';
+import { useAdoptMealsModule, useMealsModule } from '@/lib/meals/module';
 import type { MealReminderSource, MealSlotKey } from '@/lib/meals/rules';
 import { dayKeyOf, useMeals } from '@/lib/meals/store';
 import { useModuleEnabled } from '@/lib/modules';
@@ -58,6 +58,9 @@ function MealRemindersSyncInner() {
   const meals = useMeals();
   const profileReady = useCharacter().data != null;
   const moduleOn = useModuleEnabled('refeicoes');
+  // Only the module's practice rings (an older practice with a config is a
+  // plain one now).
+  const mod = useMealsModule();
 
   const [dayKey, setDayKey] = useState(() => dateKeyFromLocal(new Date()));
   useEffect(() => {
@@ -91,10 +94,11 @@ function MealRemindersSyncInner() {
     if (!moduleOn) return none;
     if (!meals.ready) return UNKNOWN;
     if (!hasMeals) return none;
-    if (!tasks || !openToday) return UNKNOWN;
+    if (!mod.known || !tasks || !openToday) return UNKNOWN;
     const open = new Set(openToday.map((t) => t.id));
     const sources: MealReminderSource[] = [];
     for (const task of tasks) {
+      if (task.id !== mod.taskId) continue;
       const config = meals.state.configs[task.id];
       if (!config) continue;
       const entries = meals.state.diary[dayKeyOf(task.id, dayKey)] ?? {};
@@ -117,6 +121,8 @@ function MealRemindersSyncInner() {
     meals.ready,
     meals.state,
     hasMeals,
+    mod.known,
+    mod.taskId,
     tasks,
     openToday,
     dayKey,

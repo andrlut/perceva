@@ -36,8 +36,7 @@ import { requestAutoFill } from '@/lib/autofill/AutoFillSync';
 import { autoFillLiberado } from '@/lib/autofill/flags';
 import { setRule, useAutoFill } from '@/lib/autofill/store';
 import { mealsLiberado } from '@/lib/meals/flags';
-import { useMeals } from '@/lib/meals/store';
-import { useModuleEnabled } from '@/lib/modules';
+import { useMealsModule } from '@/lib/meals/module';
 import { useT } from '@/lib/i18n';
 import { clockToSql, parseClock } from '@/lib/api/aboutMe';
 import {
@@ -85,15 +84,14 @@ const REMINDER_DEFAULT_HOUR = 8;
  *
  *   - `type=meals`, the Missões "Comer bem" invite (it waits for the new
  *     practice to appear, which the module's screen makes);
- *   - editing a Refeições practice while the module is on.
+ *   - editing the module's practice while the module is on.
  */
 export default function TaskFormScreen() {
   const params = useLocalSearchParams<{ id?: string; type?: string }>();
-  const meals = useMeals();
-  const mealsModuleOn = useModuleEnabled('refeicoes');
+  const mealsModule = useMealsModule();
   if (mealsLiberado()) {
     if (params.type === 'meals') return <Redirect href={'/refeicoes?ligar=1' as Href} />;
-    if (params.id && mealsModuleOn && meals.state.configs[params.id]) {
+    if (params.id && mealsModule.on && mealsModule.taskId === params.id) {
       return <Redirect href={'/refeicoes' as Href} />;
     }
   }
@@ -174,12 +172,11 @@ function TaskFormContent() {
     setAutoDraft(autoDraftFrom(savedRule, (n) => formatAmount(n, locale)));
     if (savedRule) setAutoOn(true);
   }, [autoAvailable, autoFill.ready, autoDraft, savedRule, locale]);
-  // A Refeições practice (Comer bem) opened here with its module off: the
-  // name, area and stars can change; how it is marked and reminded can't
-  // (its meals are set up on /refeicoes, and kept on this phone).
-  const meals = useMeals();
-  const isMealPractice =
-    mealsLiberado() && !!params.id && meals.state.configs[params.id] != null;
+  // The Comer bem module's practice opened here with the module off (from
+  // the archive): the name, area and stars can change; how it is marked and
+  // reminded can't (its meals are set up on /refeicoes, kept on this phone).
+  const mealsModule = useMealsModule();
+  const isMealPractice = mealsLiberado() && !!params.id && mealsModule.taskId === params.id;
   // null = not asked in this visit. Asked when a reminder is switched on.
   const [osPermission, setOsPermission] = useState<boolean | null>(null);
   const settings = useLoadedSettings();

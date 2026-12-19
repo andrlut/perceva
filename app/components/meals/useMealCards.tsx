@@ -8,6 +8,7 @@ import type { TaskWithSubs } from '@/lib/db/types';
 import { useT } from '@/lib/i18n';
 import { mealsLiberado } from '@/lib/meals/flags';
 import { useMealFocus } from '@/lib/meals/focus';
+import { useMealsListHiddenId } from '@/lib/meals/module';
 import {
   dayStatus,
   type MealSlotKey,
@@ -74,6 +75,9 @@ export function useMealCards({ dateKey, onAutoComplete, focusActive = false }: O
 } {
   const { t } = useT();
   const available = mealsLiberado();
+  // Only the Comer bem module's practice is Refeições (lib/meals/module.ts):
+  // an older practice with a config is a plain card.
+  const moduleTaskId = useMealsListHiddenId();
   const meals = useMeals();
   const mealDay = useMealDay();
   const [busy, setBusy] = useState(false);
@@ -120,20 +124,24 @@ export function useMealCards({ dateKey, onAutoComplete, focusActive = false }: O
     }
   };
 
-  useMealFocus(available && focusActive && meals.ready && active.data != null, (f) => {
-    const task = active.data?.find((x) => x.id === f.taskId);
-    const config = meals.state.configs[f.taskId];
-    if (!task || !config || !config.slots.some((s) => s.key === f.slot)) return;
-    if (f.rating) {
-      const rating = f.rating;
-      // A meal already noted keeps its dish and numbers.
-      void write({ taskId: task.id, dateKey: f.dateKey }, () =>
-        mealDay.rate(task, f.dateKey, f.slot, rating),
-      );
-      return;
-    }
-    setOpen({ task, dateKey: f.dateKey, slot: f.slot });
-  });
+  useMealFocus(
+    available && focusActive && moduleTaskId != null && meals.ready && active.data != null,
+    (f) => {
+      if (f.taskId !== moduleTaskId) return;
+      const task = active.data?.find((x) => x.id === f.taskId);
+      const config = meals.state.configs[f.taskId];
+      if (!task || !config || !config.slots.some((s) => s.key === f.slot)) return;
+      if (f.rating) {
+        const rating = f.rating;
+        // A meal already noted keeps its dish and numbers.
+        void write({ taskId: task.id, dateKey: f.dateKey }, () =>
+          mealDay.rate(task, f.dateKey, f.slot, rating),
+        );
+        return;
+      }
+      setOpen({ task, dateKey: f.dateKey, slot: f.slot });
+    },
+  );
 
   const quick = (task: TaskWithSubs, day: string, slot: MealSlotKey, status: MealStatus) => {
     if (status === 'skipped') {
@@ -158,7 +166,7 @@ export function useMealCards({ dateKey, onAutoComplete, focusActive = false }: O
   };
 
   const cardMeal = (task: TaskWithSubs): CardMeal | undefined => {
-    if (!available) return undefined;
+    if (!available || task.id !== moduleTaskId) return undefined;
     const config = meals.state.configs[task.id];
     if (!config) return undefined;
     // Days the diary can't hold (or before the practice became Refeições)

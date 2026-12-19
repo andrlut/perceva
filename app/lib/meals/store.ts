@@ -1,11 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useEffect, useMemo } from 'react';
+import { useEffect } from 'react';
 import { create } from 'zustand';
 
 import { parseClock } from '@/lib/api/aboutMe';
 import { useCharacter } from '@/lib/api/character';
 import { addDays, todayKey } from '@/lib/connect/dates';
-import { useModuleEnabled } from '@/lib/modules';
 
 import {
   DISH_NAME_MAX,
@@ -38,16 +37,19 @@ import {
  * brings it back). The texts say exactly that; moving it out of the backup
  * needs a native build.
  *
- *   configs    which practice is "Refeições" and its meals, reminders and
- *              macro goal. A fact about this phone: a second phone shows the
- *              practice as a plain one.
+ *   configs    the meals, reminders and macro goal of a practice. A fact
+ *              about this phone: a second phone shows the practice as a
+ *              plain one.
+ *   module     the practice the Comer bem module runs on (lib/meals/module.ts),
+ *              pinned when it is set up. Only that one is Refeições: a second
+ *              practice with a config from before the module is plain.
  *   diary      `taskId|YYYY-MM-DD` → the notes of that day, per meal.
  *   dishes     "pratos de sempre", with their macros.
  *   dismissed  the days the person answered "Agora não" to "marcar por cima".
  *
  * The identifier other features use (the Missões "Comer bem" mission):
- * `useMealPractices().taskIds`. A complete day is one ordinary
- * `task_completion` of that task.
+ * `useMealPractices().taskIds` (lib/meals/module.ts). A complete day is one
+ * ordinary `task_completion` of that task.
  */
 
 export interface MealsState {
@@ -55,9 +57,10 @@ export interface MealsState {
   diary: Record<string, DayEntries>;
   dishes: Dish[];
   dismissed: Record<string, string>;
+  module: string | null;
 }
 
-const EMPTY: MealsState = { configs: {}, diary: {}, dishes: [], dismissed: {} };
+const EMPTY: MealsState = { configs: {}, diary: {}, dishes: [], dismissed: {}, module: null };
 
 /** The diary keeps this many days; older notes are dropped. A day older
  *  than this can't be noted at all (its card stays a plain check). */
@@ -66,7 +69,7 @@ export const DIARY_KEEP_DAYS = 120;
 const DISMISS_KEEP_DAYS = 14;
 
 // Other features never read this key: they go through `useMealPractices()`
-// (the Missões "Comer bem" mission does).
+// in lib/meals/module.ts (the Missões "Comer bem" mission does).
 const KEY_PREFIX = 'perceva.meals.v1.';
 const storageKey = (owner: string) => `${KEY_PREFIX}${owner}`;
 
@@ -176,7 +179,8 @@ function sanitize(raw: unknown): MealsState {
       if (typeof d === 'string' && d >= oldestDismiss) dismissed[k] = d;
     }
   }
-  return { configs, diary, dishes, dismissed };
+  const module = typeof o.module === 'string' && o.module !== '' ? o.module : null;
+  return { configs, diary, dishes, dismissed, module };
 }
 
 interface Store {
@@ -262,24 +266,6 @@ export function isMealTask(state: MealsState, taskId: string): boolean {
   return state.configs[taskId] != null;
 }
 
-/** The practices that are "Refeições" on this phone, for other features
- *  (the Missões "Comer bem" mission). With the Comer bem module off there
- *  are none: the module is invisible, so a mission must not count on a
- *  practice nobody can note (its invite opens /refeicoes, which adopts the
- *  practice and switches the module on). While `ready` is false nothing is
- *  known yet (the meals, or the profile that says whether the module is
- *  on) — never read that as "none". */
-export function useMealPractices(): { ready: boolean; taskIds: string[] } {
-  const meals = useMeals();
-  const profileReady = useCharacter().data != null;
-  const moduleOn = useModuleEnabled('refeicoes');
-  const ready = meals.ready && profileReady;
-  const state = meals.state;
-  const sig = ready && moduleOn ? Object.keys(state.configs).sort().join(',') : '';
-  const taskIds = useMemo(() => (sig ? sig.split(',') : []), [sig]);
-  return { ready, taskIds };
-}
-
 // ─── Writes ───────────────────────────────────────────────────────────────
 
 export function setMealConfig(
@@ -293,6 +279,11 @@ export function setMealConfig(
     else delete configs[taskId];
     return { ...s, configs };
   });
+}
+
+/** Pins the practice the Comer bem module runs on (lib/meals/module.ts). */
+export function setMealModuleTask(update: MealsUpdate, taskId: string | null): Promise<void> {
+  return update((s) => (s.module === taskId ? s : { ...s, module: taskId }));
 }
 
 export function noteMeal(

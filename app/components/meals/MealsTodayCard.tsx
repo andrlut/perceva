@@ -13,6 +13,7 @@ import {
   type MealSlotKey,
   type MealStatus,
   mealsByTime,
+  mealTimeOn,
   nextMeal,
 } from '@/lib/meals/rules';
 import { DIARY_KEEP_DAYS, dayKeyOf, useMeals } from '@/lib/meals/store';
@@ -41,7 +42,9 @@ const QUICK: readonly MealStatus[] = [...MEAL_RATINGS, 'skipped'];
  * door to the meals, since the practice under it is not in the lists:
  *
  *   - the meal that is due, with the quick note: bem / mais ou menos / mal /
- *     pulei (one tap; the last one of the day completes the practice);
+ *     pulei (one tap; the last one of the day completes the practice).
+ *     Before its time it only says which meal is next (a meal that has not
+ *     happened is not asked about; its pill still takes an early note);
  *   - one pill per meal, colored by its note: a tap opens that meal's sheet
  *     (dish, numbers, or a change of note);
  *   - every meal noted but the practice still open (its completion failed,
@@ -95,8 +98,10 @@ export function MealsTodayCard({
 
   const entries = meals.state.diary[dayKeyOf(task.id, dateKey)];
   const status = dayStatus(config, entries);
-  const due = nextMeal(config, entries, dateKey, new Date());
+  const now = new Date();
+  const due = nextMeal(config, entries, dateKey, now);
   const dueSlot = due ? config.slots.find((s) => s.key === due) : undefined;
+  const upcoming = dueSlot != null && mealTimeOn(dateKey, dueSlot.time).getTime() > now.getTime();
   const name = (key: MealSlotKey) =>
     config.slots.find((s) => s.key === key)?.name?.trim() || t(`meals.slot.${key}`);
   const clock = (time: string) => {
@@ -126,7 +131,13 @@ export function MealsTodayCard({
         </Pressable>
       </View>
 
-      {dueSlot && (
+      {dueSlot && upcoming && (
+        <Text style={styles.title}>
+          {t('meals.module.next', { meal: name(dueSlot.key), time: clock(dueSlot.time) })}
+        </Text>
+      )}
+
+      {dueSlot && !upcoming && (
         <>
           <Text style={styles.title}>
             {t('meals.module.ask', { meal: name(dueSlot.key), time: clock(dueSlot.time) })}
@@ -209,7 +220,9 @@ export function MealsTodayCard({
         })}
       </View>
       <Text style={styles.hint}>
-        {status.complete && done !== false ? t('meals.module.doneHint') : t('meals.module.hint')}
+        {status.complete && done !== false
+          ? t('meals.module.doneHint', { title: task.title })
+          : t('meals.module.hint')}
       </Text>
     </View>
   );
@@ -217,7 +230,9 @@ export function MealsTodayCard({
 
 const styles = StyleSheet.create({
   card: {
-    marginBottom: tokens.space[3],
+    // The same frame as the other cards on top of Hoje (LetterHomeCard).
+    marginHorizontal: tokens.space[4],
+    marginTop: tokens.space[3],
     padding: tokens.space[3],
     borderRadius: tokens.radius.lg,
     backgroundColor: 'rgba(123, 92, 255, 0.14)',
