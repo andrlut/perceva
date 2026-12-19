@@ -32,6 +32,7 @@ import { InstrumentTeaserHost } from '@/components/premium/InstrumentTeaserHost'
 import { LimitReachedHost } from '@/components/premium/LimitReachedHost';
 import { useRecoveryStore, useRegisterRecoveryListener, useSession } from '@/lib/auth';
 import { useNotificationsSetup } from '@/lib/notifications/useNotificationsSetup';
+import { ONB_SEGMENT, enterOnboarding, useOnboardingGate } from '@/lib/onboarding/gate';
 import { usePurchasesSetup } from '@/lib/purchases';
 import { ROUTE_MODULE_PATH } from '@/lib/tour/constants';
 import { useNextRouteModule, useTourReady } from '@/lib/tour/store';
@@ -55,6 +56,18 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   // nothing below reads it until it holds THIS user's data.
   const tourReady = useTourReady(user?.id ?? null);
   const nextRouteModule = useNextRouteModule();
+  // The new first-run flow (/comeco). With its flag off this answers
+  // { ready: true, target: 'none', holdOldTour: false } on the first render
+  // and nothing below changes.
+  const onb = useOnboardingGate({
+    isLoading,
+    isAuthenticated,
+    userId: user?.id ?? null,
+    userCreatedAt: user?.created_at ?? null,
+    userLastSignInAt: user?.last_sign_in_at ?? null,
+    tourReady,
+    segments,
+  });
   useRegisterRecoveryListener();
 
   useEffect(() => {
@@ -64,6 +77,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     const onForgot = top === 'forgot-password';
     const onReset = top === 'reset-password';
     const onTour = top === 'tour';
+    const onOnb = top === ONB_SEGMENT;
 
     // Password recovery overrides everything else: the user has a session
     // (set by the email link) but they need to choose a new password before
@@ -73,7 +87,18 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       return;
     }
 
+    // Device record and draft of the new flow not read yet: decide nothing.
+    // With the flag off `ready` is true on the first render.
+    if (!onb.ready) return;
+
     if (isAuthenticated) {
+      // A draft waits to be saved, or the flow's last screens are pending.
+      if (onb.target === 'flow') {
+        if (!onOnb) enterOnboarding(router);
+        return;
+      }
+      // Saved by the new flow, tour modules not stamped yet: never the old intro.
+      if (onb.holdOldTour) return;
       // Post-login onboarding. The first unanswered full-screen module
       // (intro → pack) is re-opened on EVERY boot until it is answered, so
       // killing the app mid-onboarding resumes it instead of stranding the
@@ -83,7 +108,20 @@ function AuthGate({ children }: { children: React.ReactNode }) {
         router.replace(ROUTE_MODULE_PATH[nextRouteModule]);
         return;
       }
-      if (onLogin || onForgot || onReset) router.replace('/');
+      if (onLogin || onForgot || onReset || onOnb) {
+        // "Já tenho conta" pushed login on top of the flow: drop the flow's
+        // screens before going home, so nothing of it stays under the app.
+        if (router.canDismiss()) router.dismissAll();
+        router.replace('/');
+      }
+      return;
+    }
+
+    // Signed out, first install on the new flow.
+    if (onb.target === 'flow') {
+      // Login and forgot-password stay reachable from inside the flow
+      // ("Já tenho conta", "Continuar com e-mail"); back returns to it.
+      if (!onOnb && !onLogin && !onForgot) enterOnboarding(router);
       return;
     }
 
@@ -98,6 +136,9 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     router,
     tourReady,
     nextRouteModule,
+    onb.ready,
+    onb.target,
+    onb.holdOldTour,
   ]);
 
   return <>{children}</>;
@@ -201,6 +242,7 @@ export default function RootLayout() {
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen name="tour/intro" options={{ headerShown: false, gestureEnabled: false }} />
             <Stack.Screen name="tour/pack" options={{ headerShown: false, gestureEnabled: false }} />
+            <Stack.Screen name="comeco" options={{ headerShown: false, gestureEnabled: false }} />
             <Stack.Screen name="tour-replay" options={{ headerShown: false }} />
             <Stack.Screen
               name="task-form"
