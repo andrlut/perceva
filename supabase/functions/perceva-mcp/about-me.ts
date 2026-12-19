@@ -168,6 +168,18 @@ export function cleanText(s: string, singleLine: boolean): string {
   return out.trim();
 }
 
+/**
+ * A one-line title the model wrote (a practice name, a challenge): cleaned
+ * like cleanText, with control characters turned into spaces, and refused
+ * (null) when nothing visible is left or it is longer than `max` code points
+ * — the same bar the SQL applies, so a preview shows exactly what gets saved.
+ */
+export function cleanTitle(raw: string, max: number): string | null {
+  const title = cleanText(raw.replace(/\p{Cc}/gu, ' '), true);
+  const visible = title.replace(/[\p{Cf}\p{Z}\u2800\u3164]/gu, '');
+  return visible.length && [...title].length <= max ? title : null;
+}
+
 /** Accepts the slug or the pt/en label. */
 function matchOption(opts: Options, raw: string): string | null {
   const k = fold(raw);
