@@ -1,5 +1,5 @@
 -- Checagens manuais de marcar e desfazer prática pelo conector
--- (mcp_complete_task / mcp_undo_completion, migration 20261217000001).
+-- (mcp_complete_task / mcp_undo_completion, migration 20261218000005).
 -- NÃO é migration e NÃO é pgTAP.
 --
 -- Rodar contra o banco LOCAL com as migrations aplicadas (nunca na cloud),

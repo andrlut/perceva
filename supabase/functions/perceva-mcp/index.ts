@@ -58,7 +58,7 @@
 //     The reward math lives in practices.ts, mirroring complete_task.
 //   - The FIRST write that touches the economy since 0.8.0: `complete_practice`
 //     (+ `undo_practice`). It still never calls complete_task: it goes through
-//     mcp_complete_task (20261217000001), which pays only the practice's
+//     mcp_complete_task (20261218000005), which pays only the practice's
 //     defaults, locks the practice row, accepts one completion per local day,
 //     today and two days back, caps the connector at 20 completions in 24h
 //     and stamps task_completion.source = 'mcp' — the only rows
@@ -2288,7 +2288,7 @@ function buildServer(token: string, userId: string): McpServer {
 
   // ─── Marking practices (0.8.0) ─────────────────────────────────────────────
   // The fourth write, and the first that touches the economy — so it never
-  // calls complete_task: mcp_complete_task (20261217000001) pays only the
+  // calls complete_task: mcp_complete_task (20261218000005) pays only the
   // practice's defaults, locks the practice, accepts one completion per local
   // day, today and the two days before, and stamps source = 'mcp'. On top of
   // that, two steps like update_about_me: nothing is written without a code

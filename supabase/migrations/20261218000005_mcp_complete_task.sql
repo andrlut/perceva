@@ -1,4 +1,4 @@
--- migration: 20261217000001_mcp_complete_task.sql
+-- migration: 20261218000005_mcp_complete_task.sql
 -- purpose: marcar e desfazer prática pelo conector (perceva-mcp 0.8.0), etapa 2
 --          do plano "práticas pelo conector e desafio semanal".
 -- affected tables: task_completion (+source), mcp_write_log (nova)
