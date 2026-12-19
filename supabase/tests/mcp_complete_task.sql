@@ -1,5 +1,6 @@
 -- Checagens manuais de marcar e desfazer prática pelo conector
--- (mcp_complete_task / mcp_undo_completion, migration 20261218000005).
+-- (mcp_complete_task / mcp_undo_completion, migrations 20261218000005 e
+-- 20261218000007, a guarda do saldo já gasto).
 -- NÃO é migration e NÃO é pgTAP.
 --
 -- Rodar contra o banco LOCAL com as migrations aplicadas (nunca na cloud),
@@ -113,6 +114,37 @@ select pg_temp.check_('estorna XP e moedas',
      from public.character c, bal0 b where c.id = '00000000-0000-4000-8000-00000000c001'));
 select pg_temp.check_('desfazer de novo não acha nada',
   public.mcp_undo_completion((select (v ->> 'completion_id')::uuid from r where k = 'hoje')) ->> 'status' = 'not_found');
+
+-- Moedas já gastas (20261218000007): uma conclusão do chat cujas moedas o
+-- saldo já não cobre não se desfaz, e nada muda. A conclusão nasce pelo
+-- complete_task e vira 'mcp' aqui, pra não gastar o teto do registro.
+insert into r values ('gasta', public.complete_task('00000000-0000-4000-8000-0000000c0a04', now(), pg_temp.today()));
+update public.task_completion set source = 'mcp'
+  where id = (select (v ->> 'completion_id')::uuid from r where k = 'gasta');
+create temp table bal1 as
+  select coins, total_xp from public.character where id = '00000000-0000-4000-8000-00000000c001';
+update public.character
+  set coins = (select coins_granted - 1 from public.task_completion
+                where id = (select (v ->> 'completion_id')::uuid from r where k = 'gasta'))
+  where id = '00000000-0000-4000-8000-00000000c001';
+select pg_temp.check_('moedas já gastas: o chat não desfaz',
+  public.mcp_undo_completion((select (v ->> 'completion_id')::uuid from r where k = 'gasta')) ->> 'status' = 'spent');
+select pg_temp.check_('a conclusão fica e o saldo não muda',
+  (select count(*) = 1 from public.task_completion
+    where id = (select (v ->> 'completion_id')::uuid from r where k = 'gasta'))
+  and (select c.coins = t.coins_granted - 1
+         from public.character c, public.task_completion t
+        where c.id = '00000000-0000-4000-8000-00000000c001'
+          and t.id = (select (v ->> 'completion_id')::uuid from r where k = 'gasta')));
+update public.character c set coins = b.coins
+  from bal1 b where c.id = '00000000-0000-4000-8000-00000000c001';
+insert into r values ('gasta_undo',
+  public.mcp_undo_completion((select (v ->> 'completion_id')::uuid from r where k = 'gasta')));
+select pg_temp.check_('com o saldo de volta, desfaz e devolve o que a conclusão pagou',
+  (select v ->> 'status' = 'undone' and (v ->> 'coins_returned')::int = 10 and (v ->> 'xp_returned')::int = 10
+     from r where k = 'gasta_undo')
+  and (select c.coins = b.coins - 10 and c.total_xp = b.total_xp - 10
+         from public.character c, bal1 b where c.id = '00000000-0000-4000-8000-00000000c001'));
 
 insert into r values ('app', public.complete_task('00000000-0000-4000-8000-0000000c0a01', now(), pg_temp.today()));
 select pg_temp.check_('conclusão do app fica com source = app',
