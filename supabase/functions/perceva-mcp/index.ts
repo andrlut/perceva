@@ -60,7 +60,9 @@
 //     defaults, locks the practice row, accepts one completion per local day,
 //     today and two days back, caps the connector at 20 completions in 24h
 //     and stamps task_completion.source = 'mcp' — the only rows
-//     mcp_undo_completion may undo (and only within 24h). Two steps, like
+//     mcp_undo_completion may undo (and only within 24h, and since 0.9.1 /
+//     20261218000007 only while the balance still covers what it paid —
+//     otherwise 'spent', nothing changes). Two steps, like
 //     update_about_me: the write needs the preview's code (practices.ts
 //     markCode), bound to the exact (practice, day) pairs and their state.
 //     Deploy 0.8.0 only AFTER that migration is in the cloud.
@@ -426,7 +428,7 @@ const TRAIN_NOTES: Record<Exclude<TrainReason, 'advanced'>, string> = {
 
 function buildServer(token: string, userId: string): McpServer {
   const server = new McpServer(
-    { name: 'perceva-mcp', version: '0.9.0' },
+    { name: 'perceva-mcp', version: '0.9.1' },
     {
       instructions: [
         'Perceva is a habit/wellness app organized in 6 dimensions',
@@ -2531,7 +2533,8 @@ function buildServer(token: string, userId: string): McpServer {
         'errado"). Confirm which one with the user first.\n' +
         'When NOT to use this: a completion made in the app or by a measured ' +
         'practice, or older than 24 hours — those are undone in the app ' +
-        '(calendar › the day). Not for skipping a practice.',
+        '(calendar › the day). Not for skipping a practice. If the coins it ' +
+        'paid were already spent, nothing is undone (status "spent").',
       inputSchema: {
         completion_id: z.string().uuid()
           .describe('From complete_practice\'s results (completion_id).'),
@@ -2544,6 +2547,14 @@ function buildServer(token: string, userId: string): McpServer {
       });
       if (error) return fail(`undo_practice: ${error.message}`);
       const r = data as Record<string, unknown>;
+      if (r.status === 'spent') {
+        return ok({
+          ...r,
+          written: false,
+          note: 'Nothing was undone: the coins this completion paid were already ' +
+            'spent, so it stays recorded. Tell the user plainly.',
+        });
+      }
       if (r.status !== 'undone') {
         return ok({
           ...r,
