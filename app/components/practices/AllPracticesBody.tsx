@@ -16,7 +16,6 @@ import {
 } from '@/components/CompletedBucket';
 import { CompleteTaskSheet } from '@/components/CompleteTaskSheet';
 import { useMeasureCards } from '@/components/practices/useMeasureCards';
-import { useMealCards } from '@/components/meals/useMealCards';
 import { ScreenTip } from '@/components/guide/ScreenTip';
 import { TaskCard } from '@/components/TaskCard';
 import { XPCoinFloat } from '@/components/XPCoinFloat';
@@ -33,6 +32,7 @@ import {
 } from '@/lib/api/tasks';
 import type { CoinMultiplier, TaskSub, TaskWithSubs } from '@/lib/db/types';
 import { useT } from '@/lib/i18n';
+import { useMealsHiddenIds } from '@/lib/meals/module';
 import { useLimitModalStore, useTaskLimit } from '@/lib/premium';
 import { isEffectivelyDaily } from '@/lib/recurrence';
 import { useLoadedSettings } from '@/lib/settings';
@@ -67,6 +67,14 @@ export function AllPracticesBody({ selectedDate }: { selectedDate: Date }) {
   const { t } = useT();
   const settings = useLoadedSettings();
   const tasks = useActiveTasks();
+  // Comer bem: every Refeições practice stays out of this list; the Hoje
+  // card is its door (lib/meals/module.ts). The drawer of the day's
+  // completions still finds it (activeById reads the whole list).
+  const mealHiddenIds = useMealsHiddenIds();
+  const listed = useMemo(
+    () => tasks.data?.filter((task) => !mealHiddenIds.has(task.id)),
+    [tasks.data, mealHiddenIds],
+  );
   const selectedKey = dateKeyFromLocal(selectedDate);
   const isToday = selectedKey === dateKeyFromLocal(new Date());
   // Selected day's detail — completions (drawer + hiding done items) and
@@ -201,12 +209,12 @@ export function AllPracticesBody({ selectedDate }: { selectedDate: Date }) {
   // the selected day can still be logged on it.
   const recurringOwned = useMemo(
     () =>
-      (tasks.data ?? []).filter(
+      (listed ?? []).filter(
         (task) =>
           !isEffectivelyDaily(task.recurrence) &&
           (task.recurrence.type === 'weekly' || task.recurrence.type === 'monthly'),
       ),
-    [tasks.data],
+    [listed],
   );
   const recurring = useMemo(
     () =>
@@ -219,8 +227,8 @@ export function AllPracticesBody({ selectedDate }: { selectedDate: Date }) {
     [recurringOwned, completedThatDayIds, skippedThatDayIds, pendingDone],
   );
   const dailiesOwned = useMemo(
-    () => (tasks.data ?? []).filter((task) => !recurringOwned.includes(task)),
-    [tasks.data, recurringOwned],
+    () => (listed ?? []).filter((task) => !recurringOwned.includes(task)),
+    [listed, recurringOwned],
   );
   const dailies = useMemo(
     () =>
@@ -257,7 +265,7 @@ export function AllPracticesBody({ selectedDate }: { selectedDate: Date }) {
   // Counts OWNED practices, not the day-filtered list: the empty state says
   // "create your first practice", a lie to someone whose catalog is simply
   // done for the day.
-  const hasAny = (tasks.data ?? []).length > 0 || completedItems.length > 0;
+  const hasAny = (listed ?? []).length > 0 || completedItems.length > 0;
 
 
   // Prática medida: on those cards the button adds a step, and the server
@@ -268,8 +276,6 @@ export function AllPracticesBody({ selectedDate }: { selectedDate: Date }) {
       { id: Date.now(), xp: done.xp_granted, coins: done.coins_granted },
     ]);
   const measure = useMeasureCards({ dateKey: selectedKey, tasks: tasks.data, onAutoComplete });
-  // Comer bem (Perceva Dev): meal pills and the meal sheet.
-  const meal = useMealCards({ dateKey: selectedKey, onAutoComplete });
 
   const renderCard = (task: TaskWithSubs) => (
     <TaskCard
@@ -280,7 +286,6 @@ export function AllPracticesBody({ selectedDate }: { selectedDate: Date }) {
       onSwipeComplete={() => setSheetTask(task)}
       onEdit={() => router.push({ pathname: '/task-form', params: { id: task.id } })}
       measure={measure.cardMeasure(task)}
-      meal={meal.cardMeal(task)}
     />
   );
 
@@ -347,7 +352,6 @@ export function AllPracticesBody({ selectedDate }: { selectedDate: Date }) {
       ))}
 
       {measure.sheet}
-      {meal.sheet}
 
       <CompleteTaskSheet
         visible={sheetTask !== null}

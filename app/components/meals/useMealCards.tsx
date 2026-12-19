@@ -46,8 +46,9 @@ interface Options {
 }
 
 /**
- * "Comer bem" on a list of TaskCards — the same behaviour on every screen
- * that lists practices (Hoje, the calendar's day, Todas as práticas):
+ * "Comer bem" on a screen: the meal sheet, the notes, and the day's
+ * completion. Hoje uses it for its Comer bem card (`quick`, `openMeal`);
+ * the calendar's day uses it on the practice's TaskCard:
  *
  *   - under the meta row, one pill per meal, colored by its note;
  *   - the card's button (or a swipe right) opens the sheet on the meal that
@@ -63,6 +64,13 @@ export function useMealCards({ dateKey, onAutoComplete, focusActive = false }: O
   /** A note (and maybe the day's completion) is being written. Hosts that
    *  celebrate a cleared day wait for it, like for their own check. */
   busy: boolean;
+  /** The quick note of the Comer bem card: one meal, one tap. A meal
+   *  already noted keeps its dish and numbers when it gets a rating. */
+  quick: (task: TaskWithSubs, dateKey: string, slot: MealSlotKey, status: MealStatus) => void;
+  /** Opens the sheet on that meal (dish, numbers, or a change of note). */
+  openMeal: (task: TaskWithSubs, dateKey: string, slot: MealSlotKey) => void;
+  /** Every meal noted but the practice still open: completes the day. */
+  closeDay: (task: TaskWithSubs, dateKey: string) => void;
 } {
   const { t } = useT();
   const available = mealsLiberado();
@@ -127,6 +135,28 @@ export function useMealCards({ dateKey, onAutoComplete, focusActive = false }: O
     setOpen({ task, dateKey: f.dateKey, slot: f.slot });
   });
 
+  const quick = (task: TaskWithSubs, day: string, slot: MealSlotKey, status: MealStatus) => {
+    if (status === 'skipped') {
+      void write({ taskId: task.id, dateKey: day }, () =>
+        mealDay.note(task, day, slot, {
+          status: 'skipped',
+          dishId: null,
+          macros: null,
+          at: Date.now(),
+          filled: false,
+        }),
+      );
+      return;
+    }
+    void write({ taskId: task.id, dateKey: day }, () => mealDay.rate(task, day, slot, status));
+  };
+
+  const closeDay = (task: TaskWithSubs, day: string) => {
+    void write({ taskId: task.id, dateKey: day, closeOnly: true }, () =>
+      mealDay.close(task, day, 'close'),
+    );
+  };
+
   const cardMeal = (task: TaskWithSubs): CardMeal | undefined => {
     if (!available) return undefined;
     const config = meals.state.configs[task.id];
@@ -148,9 +178,7 @@ export function useMealCards({ dateKey, onAutoComplete, focusActive = false }: O
         // Every meal noted but the practice still open (its completion
         // failed, or the person undid it): the button closes the day.
         if (!slot && dayStatus(config, entries).complete) {
-          void write({ taskId: task.id, dateKey, closeOnly: true }, () =>
-            mealDay.close(task, dateKey, 'close'),
-          );
+          closeDay(task, dateKey);
           return;
         }
         const target = slot ?? nextMeal(config, entries, dateKey, new Date()) ?? config.slots[0]!.key;
@@ -179,5 +207,12 @@ export function useMealCards({ dateKey, onAutoComplete, focusActive = false }: O
     />
   );
 
-  return { cardMeal, sheet, busy };
+  return {
+    cardMeal,
+    sheet,
+    busy,
+    quick,
+    openMeal: (task, day, slot) => setOpen({ task, dateKey: day, slot }),
+    closeDay,
+  };
 }

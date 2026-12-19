@@ -9,6 +9,7 @@ import { addDays } from '@/lib/connect/dates';
 import { useTodayKey } from '@/lib/connect/hooks';
 import { useT } from '@/lib/i18n';
 import { mealsLiberado } from '@/lib/meals/flags';
+import { useModuleEnabled } from '@/lib/modules';
 import { MEAL_FILL_DAYS, MEAL_RATINGS, type MealRating, missedMealDays } from '@/lib/meals/rules';
 import { dismissMealDay, notedMealDays, useMeals } from '@/lib/meals/store';
 import { MealCloseError, useMealDay } from '@/lib/meals/useMealDay';
@@ -74,7 +75,9 @@ export function MealBackfillCard({
     null,
   );
   const busy = pending != null;
-  const on = mealsLiberado() && enabled;
+  // Part of the Comer bem module: off, it is invisible like the rest.
+  const moduleOn = useModuleEnabled('refeicoes');
+  const on = mealsLiberado() && moduleOn && enabled;
 
   const tasks = on && meals.ready ? (active.data ?? []).filter((x) => meals.state.configs[x.id]) : [];
   const fromKey = addDays(today, -MEAL_FILL_DAYS);

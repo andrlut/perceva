@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { type Href, useFocusEffect, useRouter } from 'expo-router';
 import * as Updates from 'expo-updates';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -23,7 +23,8 @@ import { useCharacter } from '@/lib/api/character';
 import { useSession } from '@/lib/auth';
 import { useT } from '@/lib/i18n';
 import { NAV_V2_ENABLED, navBackHref } from '@/lib/nav';
-import { MODULE_REGISTRY, moduleTextKey, useModules, useSetModule } from '@/lib/modules';
+import { moduleTextKey, shownModules, useModules, useSetModule } from '@/lib/modules';
+import { mealsLiberado } from '@/lib/meals/flags';
 import {
   useLoadedSettings,
   useSettingsStore,
@@ -480,10 +481,11 @@ export default function SettingsScreen() {
             promises exactly that). Premium since 2026-10-13: on a free
             profile every Premium switch reads off and a flip opens the
             paywall; a free module (`premium: false`, Conectividades) flips
-            on every plan. */}
+            on every plan. Comer bem is switched on by its own screen, where
+            the meals are set up (the practice under it is made there). */}
         <SectionHeader icon="apps-outline" label={t('profile.sections.modules')} />
         <Card>
-          {MODULE_REGISTRY.map((def, i) => (
+          {shownModules().map((def, i) => (
             <Fragment key={def.key}>
               {i > 0 && <Divider />}
               <ToggleRow
@@ -491,15 +493,19 @@ export default function SettingsScreen() {
                 description={t(moduleTextKey(def.key, `profile.modules.${def.key}Desc`))}
                 value={modules[def.key]}
                 onChange={(v) =>
-                  isPremium || !def.premium
-                    ? setModule.mutate({ key: def.key, value: v })
-                    : router.push('/premium?source=modules')
+                  !isPremium && def.premium
+                    ? router.push('/premium?source=modules')
+                    : def.key === 'refeicoes' && v
+                      ? router.push('/refeicoes?ligar=1' as Href)
+                      : setModule.mutate({ key: def.key, value: v })
                 }
               />
             </Fragment>
           ))}
           <NoteText>
-            {isPremium ? t('profile.modules.footnote') : t('profile.modules.premiumNote')}
+            {isPremium
+              ? t('profile.modules.footnote')
+              : t(mealsLiberado() ? 'profile.modules.premiumNoteMeals' : 'profile.modules.premiumNote')}
           </NoteText>
         </Card>
 

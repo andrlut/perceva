@@ -226,12 +226,6 @@ export function dayStatus(config: MealConfig, entries: DayEntries | undefined): 
   return { noted, total: config.slots.length, complete: noted === config.slots.length };
 }
 
-/**
- * The meal the card's button opens on: the latest one whose time already
- * came and still has no note; otherwise the first meal with no note; null
- * when the day is complete. For a past day `now` is past every meal, so it
- * is simply the last one missing.
- */
 /** The meals in the order of the day's clock (the stored order is by slot,
  *  and a renamed meal can take any time). Ties keep the slot order. */
 export function mealsByTime<T extends { time: string }>(slots: readonly T[]): T[] {
@@ -241,6 +235,12 @@ export function mealsByTime<T extends { time: string }>(slots: readonly T[]): T[
     .map(({ s }) => s);
 }
 
+/**
+ * The meal the card's button opens on: the latest one whose time already
+ * came and still has no note; otherwise the first meal with no note; null
+ * when the day is complete. For a past day `now` is past every meal, so it
+ * is simply the last one missing.
+ */
 export function nextMeal(
   config: MealConfig,
   entries: DayEntries | undefined,

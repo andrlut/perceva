@@ -43,8 +43,8 @@ import { useT } from '@/lib/i18n';
 import { LETTER_ENABLED, LETTER_YEAR, letterDoors } from '@/lib/letter';
 import {
   MODULE_NEEDS_PREMIUM,
-  MODULE_REGISTRY,
   moduleTextKey,
+  shownModules,
   useModules,
   useSetModule,
   type ModuleKey,
@@ -310,6 +310,14 @@ function ModulesScreenContent() {
   };
 
   const turnOn = (key: ModuleKey) => {
+    // Comer bem is switched on by its own screen, on saving the meals: the
+    // practice under it is made (or adopted) there.
+    if (key === 'refeicoes') {
+      tap();
+      trackNav(key, 'hub');
+      router.push('/refeicoes?ligar=1' as Href);
+      return;
+    }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     setToast({ kind: 'on', key });
     // mutateAsync, not mutate + onError: a per-call onError only survives for
@@ -498,7 +506,7 @@ function ModulesScreenContent() {
             </HubSection>
 
             <HubSection title={t('hub.sections.modules')} badge={<PremiumBadge size="sm" />}>
-              <HubGrid>{MODULE_REGISTRY.map((def) => moduleCard(def.key))}</HubGrid>
+              <HubGrid>{shownModules().map((def) => moduleCard(def.key))}</HubGrid>
             </HubSection>
           </View>
         </ScrollView>
