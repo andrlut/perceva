@@ -13,11 +13,14 @@ import {
 
 import { Ionicons } from '@expo/vector-icons';
 
+import { AppleSignInButton } from '@/components/auth/AppleSignInButton';
 import { PercevaGlyph } from '@/components/PercevaGlyph';
 import {
+  type AppleSignInSuccessInfo,
   AUTH_REDIRECT_URL,
   CODE_MAX_LENGTH,
   CODE_MIN_LENGTH,
+  isAppleSignInAvailable,
   isGoogleSignInAvailable,
   isUnconfirmedEmail,
   localizeAuthError,
@@ -41,6 +44,9 @@ export default function LoginScreen() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isGoogleSubmitting, setIsGoogleSubmitting] = useState(false);
+  const [isAppleSubmitting, setIsAppleSubmitting] = useState(false);
+  // Either provider button running blocks the rest of the form.
+  const isSocialSubmitting = isGoogleSubmitting || isAppleSubmitting;
   const scrollRef = useRef<ScrollView>(null);
   const keyboardHeight = useKeyboardOverlap();
 
@@ -203,6 +209,14 @@ export default function LoginScreen() {
       }
     } finally {
       setIsGoogleSubmitting(false);
+    }
+  };
+
+  // "Já tenho conta" + Apple with the e-mail hidden lands in a NEW account:
+  // the relay address matches no existing one. Say it once, with the way back.
+  const handleAppleSuccess = ({ newAccount, hiddenEmail }: AppleSignInSuccessInfo) => {
+    if (mode === 'login' && newAccount && hiddenEmail) {
+      Alert.alert(t('auth.apple.newAccountTitle'), t('auth.apple.newAccountBody'));
     }
   };
 
@@ -414,7 +428,7 @@ export default function LoginScreen() {
               (pressed || isSubmitting) && styles.primaryButtonPressed,
             ]}
             onPress={handleSubmit}
-            disabled={isSubmitting || isGoogleSubmitting}
+            disabled={isSubmitting || isSocialSubmitting}
           >
             {isSubmitting ? (
               <ActivityIndicator color={tokens.text.hi} />
@@ -428,7 +442,7 @@ export default function LoginScreen() {
           {mode === 'login' && (
             <Pressable
               onPress={() => router.push('/forgot-password')}
-              disabled={isSubmitting || isGoogleSubmitting}
+              disabled={isSubmitting || isSocialSubmitting}
               style={styles.forgotLink}
               hitSlop={8}
             >
@@ -436,32 +450,44 @@ export default function LoginScreen() {
             </Pressable>
           )}
 
-          {isGoogleSignInAvailable && (
-            <>
-              <View style={styles.dividerRow}>
-                <View style={styles.dividerLine} />
-                <Text style={styles.dividerText}>{t('auth.divider')}</Text>
-                <View style={styles.dividerLine} />
-              </View>
+          {(isGoogleSignInAvailable || isAppleSignInAvailable) && (
+            <View style={styles.dividerRow}>
+              <View style={styles.dividerLine} />
+              <Text style={styles.dividerText}>{t('auth.divider')}</Text>
+              <View style={styles.dividerLine} />
+            </View>
+          )}
 
-              <Pressable
-                style={({ pressed }) => [
-                  styles.googleButton,
-                  (pressed || isGoogleSubmitting) && styles.primaryButtonPressed,
-                ]}
-                onPress={handleGoogleSignIn}
-                disabled={isSubmitting || isGoogleSubmitting}
-              >
-                {isGoogleSubmitting ? (
-                  <ActivityIndicator color={tokens.text.hi} />
-                ) : (
-                  <>
-                    <Ionicons name="logo-google" size={18} color={tokens.text.hi} />
-                    <Text style={styles.googleButtonText}>{t('auth.google.continue')}</Text>
-                  </>
-                )}
-              </Pressable>
-            </>
+          {/* iPhone only, and only with the kill-switch on (lib/auth/apple.ts):
+              everywhere else this renders nothing. Apple's own button. */}
+          <AppleSignInButton
+            style={styles.appleButton}
+            disabled={isSubmitting || isGoogleSubmitting}
+            onBusyChange={setIsAppleSubmitting}
+            onSuccess={handleAppleSuccess}
+          />
+          {isAppleSignInAvailable && mode === 'login' && (
+            <Text style={styles.appleHint}>{t('auth.apple.relayHint')}</Text>
+          )}
+
+          {isGoogleSignInAvailable && (
+            <Pressable
+              style={({ pressed }) => [
+                styles.googleButton,
+                (pressed || isGoogleSubmitting) && styles.primaryButtonPressed,
+              ]}
+              onPress={handleGoogleSignIn}
+              disabled={isSubmitting || isSocialSubmitting}
+            >
+              {isGoogleSubmitting ? (
+                <ActivityIndicator color={tokens.text.hi} />
+              ) : (
+                <>
+                  <Ionicons name="logo-google" size={18} color={tokens.text.hi} />
+                  <Text style={styles.googleButtonText}>{t('auth.google.continue')}</Text>
+                </>
+              )}
+            </Pressable>
           )}
 
           <Pressable
@@ -470,7 +496,7 @@ export default function LoginScreen() {
               // The confirmation only exists in signup — never carry it across.
               setConfirmPassword('');
             }}
-            disabled={isSubmitting || isGoogleSubmitting}
+            disabled={isSubmitting || isSocialSubmitting}
             style={styles.toggle}
           >
             <Text style={styles.toggleText}>
@@ -624,6 +650,15 @@ const styles = StyleSheet.create({
   googleButtonText: {
     ...tokens.type.h3,
     color: tokens.text.hi,
+  },
+  appleButton: {
+    marginTop: tokens.space[6],
+  },
+  appleHint: {
+    ...tokens.type.caption,
+    color: tokens.text.mid,
+    textAlign: 'center',
+    marginTop: tokens.space[2],
   },
   forgotLink: {
     marginTop: tokens.space[4],

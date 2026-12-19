@@ -231,6 +231,23 @@ const en = {
       developerError:
         "This build's signature isn't registered for Google Sign-In (SHA-1 mismatch in the Google Cloud Android client). The app itself is fine — it's a console configuration gap.",
     },
+    apple: {
+      continue: 'Continue with Apple',
+      failed: 'Apple sign-in failed',
+      failedBody: "Couldn't sign in with Apple. Try again.",
+      unavailable: "Sign in with Apple isn't available on this device.",
+      relayHint:
+        'Was your account created with email and password? Sign in with those. Signing in with Apple while hiding your email creates a new account.',
+      notReady: "Sign in with Apple isn't available yet. For now, use your email.",
+      defaultName: 'Practitioner',
+      newAccountTitle: 'This is a new account',
+      newAccountBody:
+        'You signed in with Apple and hid your email, so Perceva created a new account, separate from any account you already had.\n\nTo reach your old account, sign out and use its email and password. To use Apple with your old account, delete this new account in Settings and sign in with Apple again, choosing "Share My Email".',
+      signOutBody: 'To come back, tap "Continue with Apple" on the sign-in screen.',
+      unlinkTitle: 'Account deleted',
+      unlinkBody:
+        'Your account and your data were deleted. One step is left, and it is done on the iPhone: Settings › your name › Sign in with Apple › Perceva › Delete.',
+    },
     divider: 'or',
     signup: {
       title: 'Create your account',

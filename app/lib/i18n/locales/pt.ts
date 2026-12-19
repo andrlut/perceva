@@ -222,6 +222,23 @@ const pt: Translations = {
       developerError:
         'A assinatura deste build não está registrada pro login Google (SHA-1 errado no client Android do Google Cloud). O app está ok — é ajuste de console.',
     },
+    apple: {
+      continue: 'Continuar com Apple',
+      failed: 'Falha ao entrar com Apple',
+      failedBody: 'Não foi possível entrar com a Apple. Tente de novo.',
+      unavailable: 'Entrar com Apple não está disponível neste aparelho.',
+      relayHint:
+        'Sua conta foi criada com e-mail e senha? Entre com eles. Entrar com a Apple ocultando o e-mail cria uma conta nova.',
+      notReady: 'Entrar com Apple ainda não está disponível. Por enquanto, use o seu e-mail.',
+      defaultName: 'Praticante',
+      newAccountTitle: 'Esta é uma conta nova',
+      newAccountBody:
+        'Você entrou com a Apple ocultando o e-mail, então o Perceva criou uma conta nova, separada de qualquer conta que você já tinha.\n\nPara entrar na conta antiga, saia e use o e-mail e a senha dela. Para usar a Apple na conta antiga, exclua esta conta nova em Ajustes e entre de novo com a Apple escolhendo "Compartilhar Meu E-mail".',
+      signOutBody: 'Para voltar, toque em "Continuar com a Apple" na tela de entrada.',
+      unlinkTitle: 'Conta excluída',
+      unlinkBody:
+        'Sua conta e seus dados foram excluídos. Falta um passo, que é feito no iPhone: Ajustes › seu nome › Iniciar sessão com a Apple › Perceva › Apagar.',
+    },
     divider: 'ou',
     signup: {
       title: 'Crie sua conta',

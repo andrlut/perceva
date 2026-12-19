@@ -136,9 +136,12 @@ export default function SettingsScreen() {
     settings.briefHour * 60 + settings.briefMinute < nowMinutes;
 
   const handleSignOut = async () => {
+    // An account created with Apple has no password, and with the e-mail
+    // hidden no address the person knows: "the same email" would mislead.
+    const createdWithApple = session.user?.app_metadata?.provider === 'apple';
     const ok = await confirmAction(
       t('profile.actions.confirmSignOut'),
-      t('profile.actions.confirmSignOutBody'),
+      t(createdWithApple ? 'auth.apple.signOutBody' : 'profile.actions.confirmSignOutBody'),
       {
         okText: t('profile.actions.signOut'),
         cancelText: t('common.cancel'),
@@ -164,13 +167,22 @@ export default function SettingsScreen() {
       // Permanently deletes the auth user + cascades all personal data,
       // server-side (supabase/functions/delete-account). Then sign out so the
       // AuthGate drops the user back to login.
-      const { error } = await supabase.functions.invoke('delete-account', {
-        method: 'POST',
-      });
+      const { data, error } = await supabase.functions.invoke<{ ok?: boolean; apple?: string }>(
+        'delete-account',
+        { method: 'POST' },
+      );
       if (error) throw error;
       // The account is gone; the session is already invalid server-side, so
       // local signOut is best-effort (the AuthGate redirects to login either way).
       await supabase.auth.signOut().catch(() => {});
+      // Sign in with Apple: the server revokes Apple's authorization before
+      // deleting. When it could not (no stored token, Apple unreachable), the
+      // account is deleted all the same and the person gets Apple's manual
+      // path. The dialog host lives at the root, so it survives the redirect.
+      const apple = data?.apple;
+      if (apple === 'no_token' || apple === 'failed' || apple === 'not_configured') {
+        void showInfo(t('auth.apple.unlinkTitle'), t('auth.apple.unlinkBody'));
+      }
     } catch (e) {
       const msg = e instanceof Error ? e.message : t('common.unknownError');
       showInfo(t('profile.actions.deleteFailTitle'), msg);
