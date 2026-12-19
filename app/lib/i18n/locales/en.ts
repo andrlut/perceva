@@ -5280,6 +5280,7 @@ const en = {
       saveFailed: 'Couldn’t save',
       offFailedTitle: 'Couldn’t turn it off',
       offFailedBody: 'Nothing changed. Try again in a moment.',
+      loadFailed: 'Couldn’t load your Eat well practice. Check your connection and try again.',
       offPartialBody: 'The module is still on, but the practice went to the archive. Tap the Eat well card in Today to bring it back.',
     },
   },

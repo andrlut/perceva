@@ -1018,6 +1018,10 @@ export function useTaskLookup(id: string | null) {
     enabled: !!id,
     staleTime: 0,
     refetchOnMount: 'always',
+    // One fresh read per visit is the point; a refetch on focus or reconnect
+    // only churns the screen that waits on it.
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     queryFn: async (): Promise<TaskWithSubs | null> => {
       if (!id) return null;
       const { data, error } = await supabase

@@ -30,7 +30,7 @@ import {
   useTaskLookup,
 } from '@/lib/api/tasks';
 import { todayKey } from '@/lib/connect/dates';
-import type { TaskSub } from '@/lib/db/types';
+import type { TaskSub, TaskWithSubs } from '@/lib/db/types';
 import { useT } from '@/lib/i18n';
 import { useMealsModule } from '@/lib/meals/module';
 import { MACRO_MAX } from '@/lib/meals/rules';
@@ -81,9 +81,23 @@ export default function RefeicoesScreen() {
   // with its history. Read fresh by id, never from a cached list that may
   // predate the archiving (or a second practice would be made); a practice
   // that no longer exists (deleted) gets a new one.
-  const lookup = useTaskLookup(mod.taskId && !mod.task ? mod.taskId : null);
-  const lookupFresh = lookup.isFetchedAfterMount && !lookup.isFetching && !lookup.isError;
-  const parked = mod.task ? null : lookupFresh ? lookup.data ?? null : null;
+  const lookupId = mod.taskId && !mod.task ? mod.taskId : null;
+  const lookup = useTaskLookup(lookupId);
+  // The first fresh answer is kept for the whole visit: a later read (the
+  // restore's invalidate while saving) must not swap the form for the
+  // spinner and lose an open time picker.
+  const [pinned, setPinned] = useState<{ id: string; task: TaskWithSubs | null } | null>(null);
+  const lookupSettled = lookup.isFetchedAfterMount && !lookup.isFetching && !lookup.isError;
+  useEffect(() => {
+    if (lookupId && lookupSettled && pinned?.id !== lookupId) {
+      setPinned({ id: lookupId, task: lookup.data ?? null });
+    }
+  }, [lookupId, lookupSettled, lookup.data, pinned?.id]);
+  const lookupFresh = lookupId != null && pinned?.id === lookupId;
+  // The read failed (no connection): say so, with a retry, rather than an
+  // endless spinner.
+  const lookupFailed = lookupId != null && !lookupFresh && lookup.isError && !lookup.isFetching;
+  const parked = mod.task ? null : lookupFresh ? pinned?.task ?? null : null;
   const ownKnown = !mod.taskId || mod.task != null || lookupFresh;
   const own = mod.task ?? parked;
   const setModule = useSetModule();
@@ -231,7 +245,19 @@ export default function RefeicoesScreen() {
           <View style={styles.iconBtn} />
         </View>
 
-        {!ready ? (
+        {lookupFailed ? (
+          <View style={styles.failed}>
+            <Text style={styles.failedText}>{t('meals.module.loadFailed')}</Text>
+            <Pressable
+              onPress={() => void lookup.refetch()}
+              style={({ pressed }) => [styles.retry, pressed && { opacity: 0.7 }]}
+              accessibilityRole="button"
+            >
+              <Ionicons name="refresh" size={16} color={tokens.brand.violet2} />
+              <Text style={styles.retryText}>{t('common.retry')}</Text>
+            </Pressable>
+          </View>
+        ) : !ready ? (
           <ActivityIndicator color={tokens.brand.violet2} style={styles.loading} />
         ) : (
           <ScrollView
@@ -322,6 +348,24 @@ const styles = StyleSheet.create({
   },
   headerTitle: { ...tokens.type.h3, color: tokens.text.hi },
   loading: { marginTop: tokens.space[8] },
+  failed: {
+    marginTop: tokens.space[8],
+    paddingHorizontal: tokens.space[6],
+    alignItems: 'center',
+    gap: tokens.space[3],
+  },
+  failedText: { ...tokens.type.body, color: tokens.text.mid, textAlign: 'center' },
+  retry: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: tokens.space[4],
+    paddingVertical: tokens.space[2],
+    borderRadius: tokens.radius.pill,
+    borderWidth: 1,
+    borderColor: tokens.brand.violet2,
+  },
+  retryText: { fontFamily: 'Manrope_700Bold', fontSize: 14, color: tokens.brand.violet2 },
   content: { paddingHorizontal: tokens.space[4], paddingTop: tokens.space[2], gap: tokens.space[3] },
   lead: { ...tokens.type.body, color: tokens.text.mid },
   reward: {

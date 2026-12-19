@@ -5314,6 +5314,7 @@ const pt: Translations = {
       saveFailed: 'Não deu para salvar',
       offFailedTitle: 'Não deu para desligar',
       offFailedBody: 'Nada mudou. Tente de novo daqui a pouco.',
+      loadFailed: 'Não deu para carregar a sua prática Comer bem. Confira a internet e tente de novo.',
       offPartialBody: 'O módulo continua ligado, mas a prática foi para as arquivadas. Toque no cartão Comer bem, em Hoje, para trazê-la de volta.',
     },
   },
