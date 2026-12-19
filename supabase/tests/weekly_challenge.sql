@@ -85,6 +85,7 @@ select pg_temp.check_('aceita um desafio livre',
 select pg_temp.check_('título limpo, janela de 7 dias, bônus do servidor, origem app',
   (select c.title = 'Dar um passo no projeto' and c.week_start = (select ws from d)
           and c.week_end = (select ws + 6 from d) and c.reward_coins = 50
+          and c.counts_from = (select today from d)
           and c.source = 'app' and c.kind = 'free' and c.template_id = 'career.1'
           and c.sub_id = 'career' and c.completed_at is null
      from public.weekly_challenge c
@@ -116,12 +117,17 @@ insert into r values ('prac', public.set_weekly_challenge(
   p_task_id => '00000000-0000-4000-8000-0000000ea001', p_target_days => 3::smallint));
 select pg_temp.check_('troca pra desafio de prática: título e área vêm da prática',
   (select v ->> 'status' = 'set' and v -> 'challenge' ->> 'title' = 'Meditar'
-          and v -> 'challenge' ->> 'task_title' = 'Meditar'
           and v -> 'challenge' ->> 'sub_id' = 'contemplate'
           and (v -> 'challenge' ->> 'target_days')::int = 3
           and not (v -> 'challenge' ->> 'met')::boolean
      from r where k = 'prac'));
 insert into ids select 'ch', (v -> 'challenge' ->> 'id')::uuid from r where k = 'prac';
+
+update public.task set title = 'Meditar 10 min' where id = '00000000-0000-4000-8000-0000000ea001';
+select pg_temp.check_('prática renomeada: o desafio mostra o nome atual',
+  (select g -> 'challenge' ->> 'title' = 'Meditar 10 min'
+     from (select public.get_weekly_challenge((select today from d)) g) x));
+update public.task set title = 'Meditar' where id = '00000000-0000-4000-8000-0000000ea001';
 
 -- ─── cumprir ─────────────────────────────────────────────────────────────────
 create temp table coins0 as
@@ -137,6 +143,13 @@ insert into public.task_completion (task_id, character_id, xp_granted, coins_gra
 select '00000000-0000-4000-8000-0000000ea001', '00000000-0000-4000-8000-00000000e001', 0, 0, day
 from (values ((select ws from d)), ((select ws from d)), ((select ws + 1 from d)),
              ((select today + 2 from d)), ((select ws - 1 from d))) v(day);
+select pg_temp.check_('aceito hoje: os dias feitos antes do aceite não contam',
+  (select g -> 'challenge' -> 'done_days' = '[]'::jsonb
+          and g -> 'challenge' ->> 'counts_from' = (select today::text from d)
+     from (select public.get_weekly_challenge((select today from d)) g) x));
+-- Daqui em diante o desafio passa a ter sido aceito no primeiro dia da semana.
+update public.weekly_challenge set counts_from = (select ws from d)
+  where id = (select id from ids where k = 'ch');
 select pg_temp.check_('conta dias distintos da janela; repetição, dia futuro e dia de fora não contam',
   (select g -> 'challenge' -> 'done_days'
             = to_jsonb(array[(select ws from d), (select ws + 1 from d)])
@@ -151,6 +164,8 @@ insert into r values ('done', public.complete_weekly_challenge((select id from i
 select pg_temp.check_('3 de 3 (o do chat conta): cumpre e paga 50',
   (select v ->> 'status' = 'completed' and (v ->> 'reward_coins')::int = 50
           and (v ->> 'coins')::int = (select coins + 50 from coins0)
+          and v -> 'challenge' ->> 'completed_at' is not null
+          and (v -> 'challenge' ->> 'id')::uuid = (select id from ids where k = 'ch')
      from r where k = 'done')
   and (select c.coins = (select coins + 50 from coins0) from public.character c
         where c.id = '00000000-0000-4000-8000-00000000e001')
@@ -168,33 +183,62 @@ select pg_temp.check_('cumprido fecha a semana: não troca nem abre outro',
   and (select count(*) = 1 from public.weekly_challenge
         where character_id = '00000000-0000-4000-8000-00000000e001'));
 
+-- ─── prática apagada depois de cumprir ───────────────────────────────────────
+delete from public.task where id = '00000000-0000-4000-8000-0000000ea001';
+select pg_temp.check_('apagar a prática de um desafio cumprido não reabre a semana',
+  (select count(*) = 1 and bool_and(task_id is null and completed_at is not null)
+     from public.weekly_challenge where character_id = '00000000-0000-4000-8000-00000000e001')
+  and (select g -> 'challenge' ->> 'title' = 'Meditar'
+              and g -> 'challenge' ->> 'completed_at' is not null
+         from (select public.get_weekly_challenge((select today from d)) g) x)
+  and (select x ->> 'status' = 'already_completed'
+         from (select public.set_weekly_challenge(
+           p_week_start => (select today from d), p_today => (select today from d),
+           p_kind => 'free', p_title => 'De novo') x) y));
+
 -- ─── semanas não se sobrepõem ───────────────────────────────────────────────
 -- A semana cumprida passa a ter acabado anteontem (hoje-8 a hoje-2).
 update public.weekly_challenge
-  set week_start = (select today - 8 from d), week_end = (select today - 2 from d)
+  set week_start = (select today - 8 from d), counts_from = (select today - 8 from d)
   where id = (select id from ids where k = 'ch');
-select pg_temp.check_('semana nova que pisa nos dias da anterior é recusada, com a data livre',
-  (select x ->> 'status' = 'week_overlap' and (x ->> 'next_start')::date = (select today - 1 from d)
-     from (select public.set_weekly_challenge(
-       p_week_start => (select today - 3 from d), p_today => (select today from d),
-       p_kind => 'free', p_title => 'Sobreposto') x) y));
+-- O aparelho mudou o início da semana: a semana pedida (hoje-3) pisa no fim
+-- da anterior. A nova começa no dia seguinte ao fim dela.
+insert into r values ('next', public.set_weekly_challenge(
+  p_week_start => (select today - 3 from d), p_today => (select today from d),
+  p_kind => 'free', p_title => 'Semana seguinte'));
+select pg_temp.check_('semana que pisa no fim da anterior começa no dia seguinte ao fim dela',
+  (select v ->> 'status' = 'set'
+          and (v -> 'challenge' ->> 'week_start')::date = (select today - 1 from d)
+          and (v -> 'challenge' ->> 'week_end')::date = (select today + 5 from d)
+     from r where k = 'next'));
+insert into ids select 'next', (v -> 'challenge' ->> 'id')::uuid from r where k = 'next';
 
--- O bônus em vigor muda; o que já foi aceito guarda o valor de quando aceitou.
+-- O bônus em vigor muda; o que já foi cumprido guarda o valor de quando aceitou.
 update public.app_config set value = '{"enabled": true, "bonus_coins": 80}'::jsonb
   where key = 'weekly_challenge';
-insert into r values ('next', public.set_weekly_challenge(
-  p_week_start => (select today - 1 from d), p_today => (select today from d),
-  p_kind => 'free', p_title => 'Semana seguinte'));
-select pg_temp.check_('semana seguinte, sem sobreposição, entra com o bônus novo',
-  (select v ->> 'status' = 'set' and (v -> 'challenge' ->> 'reward_coins')::int = 80
-     from r where k = 'next')
+select pg_temp.check_('trocar regrava o bônus em vigor; o cumprido guarda o dele',
+  (select x ->> 'status' = 'set' and (x -> 'challenge' ->> 'reward_coins')::int = 80
+          and (x -> 'challenge' ->> 'id')::uuid = (select id from ids where k = 'next')
+     from (select public.set_weekly_challenge(
+       p_week_start => (select today from d), p_today => (select today from d),
+       p_kind => 'free', p_title => 'Outro da semana seguinte') x) y)
   and (select reward_coins = 50 from public.weekly_challenge
         where id = (select id from ids where k = 'ch')));
-insert into ids select 'next', (v -> 'challenge' ->> 'id')::uuid from r where k = 'next';
+
+-- Um desafio adiante (o relógio do aparelho voltou): não abre outro por cima.
+update public.weekly_challenge
+  set week_start = (select today + 2 from d), counts_from = (select today + 2 from d)
+  where id = (select id from ids where k = 'next');
+select pg_temp.check_('semana que pisa num desafio adiante é recusada, com a data livre',
+  (select x ->> 'status' = 'week_overlap' and (x ->> 'next_start')::date = (select today + 9 from d)
+     from (select public.set_weekly_challenge(
+       p_week_start => (select today - 1 from d), p_today => (select today from d),
+       p_kind => 'free', p_title => 'Sobreposto') x) y)
+  and (select count(*) = 2 from public.weekly_challenge where character_id = '00000000-0000-4000-8000-00000000e001'));
 
 -- ─── semana que passou ───────────────────────────────────────────────────────
 update public.weekly_challenge
-  set week_start = (select today - 20 from d), week_end = (select today - 14 from d)
+  set week_start = (select today - 20 from d), counts_from = (select today - 20 from d)
   where id = (select id from ids where k = 'next');
 select pg_temp.check_('desafio de semana que passou não paga',
   public.complete_weekly_challenge((select id from ids where k = 'next')) ->> 'status' = 'expired'
@@ -249,7 +293,7 @@ select pg_temp.check_('livre com prática',
   pg_temp.raises($$select public.set_weekly_challenge(
     p_week_start => (select today from d), p_today => (select today from d),
     p_kind => 'free', p_title => 'x',
-    p_task_id => '00000000-0000-4000-8000-0000000ea001')$$, 'takes no practice'));
+    p_task_id => '00000000-0000-4000-8000-0000000ea002')$$, 'takes no practice'));
 select pg_temp.check_('chave de catálogo inválida',
   pg_temp.raises($$select public.set_weekly_challenge(
     p_week_start => (select today from d), p_today => (select today from d),
@@ -303,7 +347,7 @@ insert into r values ('b', public.set_weekly_challenge(
 select pg_temp.check_('B tem o próprio desafio na mesma semana',
   (select v ->> 'status' = 'set' from r where k = 'b'));
 delete from public.task where id = '00000000-0000-4000-8000-0000000eb001';
-select pg_temp.check_('apagar a prática leva o desafio junto',
+select pg_temp.check_('apagar a prática leva o desafio em aberto junto',
   (select count(*) = 0 from public.weekly_challenge
     where character_id = '00000000-0000-4000-8000-00000000e002'));
 
@@ -323,7 +367,10 @@ select pg_temp.check_('anon não executa nada; authenticated executa as três e 
   and has_function_privilege('authenticated', 'public.get_weekly_challenge(date)', 'execute')
   and has_function_privilege('authenticated', 'public.set_weekly_challenge(date, date, text, text, text, text, uuid, smallint)', 'execute')
   and has_function_privilege('authenticated', 'public.complete_weekly_challenge(uuid)', 'execute')
-  and not has_function_privilege('authenticated', 'public.weekly_challenge_view(public.weekly_challenge)', 'execute'));
+  and not has_function_privilege('authenticated', 'public.weekly_challenge_view(public.weekly_challenge)', 'execute')
+  and not has_function_privilege('authenticated', 'public.weekly_challenge_config()', 'execute')
+  and not has_function_privilege('authenticated', 'public.weekly_challenge_current(uuid, date)', 'execute')
+  and not has_function_privilege('authenticated', 'public.weekly_challenge_on_task_delete()', 'execute'));
 select pg_temp.check_('a tabela só deixa o app LER (RLS ligada, sem escrita)',
   (select relrowsecurity from pg_class where oid = 'public.weekly_challenge'::regclass)
   and has_table_privilege('authenticated', 'public.weekly_challenge', 'select')

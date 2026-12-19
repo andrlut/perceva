@@ -7,16 +7,17 @@ import { CoinIcon } from '@/components/CoinIcon';
 import { XPCoinFloat } from '@/components/XPCoinFloat';
 import { track } from '@/lib/analytics';
 import { dateKeyFromLocal } from '@/lib/api/history';
-import { useActiveTasks } from '@/lib/api/tasks';
 import { addDaysToKey, weekStartKey } from '@/lib/api/week';
 import {
   useCompleteWeeklyChallenge,
   useSetWeeklyChallenge,
   useWeeklyChallenge,
+  type PracticeChallenge,
   type SetWeeklyChallengeInput,
   type WeeklyChallenge,
 } from '@/lib/api/weeklyChallenge';
 import { useAuthUserId } from '@/lib/auth/user-id';
+import type { TaskWithSubs } from '@/lib/db/types';
 import { useT } from '@/lib/i18n';
 import { useSetModule } from '@/lib/modules';
 import { useLoadedSettings } from '@/lib/settings';
@@ -39,9 +40,17 @@ import { tokens } from '@/theme';
  *              marcados e o botão que só acende quando os dias fecham
  *   cumprido   fica até a semana virar
  *
- * `enabled` false tira o cartão enquanto um tour é dono da tela.
+ * `enabled` false tira o cartão enquanto um tour é dono da tela. `tasks`
+ * são as práticas ativas que Hoje já carregou (undefined enquanto carrega):
+ * a proposta sai delas, sem buscar de novo.
  */
-export function WeeklyChallengeCard({ enabled = true }: { enabled?: boolean }) {
+export function WeeklyChallengeCard({
+  enabled = true,
+  tasks,
+}: {
+  enabled?: boolean;
+  tasks: readonly TaskWithSubs[] | undefined;
+}) {
   const { t, locale } = useT();
   const on = useWeeklyChallengeOn();
   const active = enabled && on === true;
@@ -59,8 +68,9 @@ export function WeeklyChallengeCard({ enabled = true }: { enabled?: boolean }) {
   if (!active || !state.data?.enabled) return null;
 
   const { challenge, bonus_coins: bonus } = state.data;
-  const proposing = challenge == null || (swapping && challenge.completed_at == null);
   const done = challenge?.completed_at != null;
+  // Sem desafio na semana, o valor é o que um aceito agora leva.
+  const coins = challenge?.reward_coins ?? bonus;
 
   const claim = async (c: WeeklyChallenge) => {
     setNotice(null);
@@ -92,8 +102,6 @@ export function WeeklyChallengeCard({ enabled = true }: { enabled?: boolean }) {
     setModule.mutate({ key: WEEKLY_CHALLENGE_FLAG, value: false });
   };
 
-  const coinsLabel = t('weeklyChallenge.coins', { count: challenge?.reward_coins ?? bonus });
-
   return (
     <View style={styles.card}>
       <View style={styles.head}>
@@ -103,10 +111,10 @@ export function WeeklyChallengeCard({ enabled = true }: { enabled?: boolean }) {
         <View
           style={styles.coins}
           accessible
-          accessibilityLabel={coinsLabel}
+          accessibilityLabel={t('weeklyChallenge.coins', { count: coins })}
         >
           <CoinIcon size={13} />
-          <Text style={styles.coinsText}>+{challenge?.reward_coins ?? bonus}</Text>
+          <Text style={styles.coinsText}>+{coins}</Text>
         </View>
         <Pressable
           onPress={() => setMenuOpen((v) => !v)}
@@ -136,8 +144,9 @@ export function WeeklyChallengeCard({ enabled = true }: { enabled?: boolean }) {
         </View>
       ) : null}
 
-      {proposing ? (
+      {!challenge || (swapping && !done) ? (
         <ProposalBody
+          tasks={tasks}
           todayKey={todayKey}
           current={challenge}
           onAccepted={() => {
@@ -147,7 +156,7 @@ export function WeeklyChallengeCard({ enabled = true }: { enabled?: boolean }) {
           onCancel={challenge ? () => setSwapping(false) : undefined}
           onNotice={setNotice}
         />
-      ) : challenge && done ? (
+      ) : done ? (
         <View style={styles.doneRow}>
           <Ionicons name="checkmark-circle" size={22} color={tokens.semantic.xp} />
           <View style={styles.col}>
@@ -155,7 +164,7 @@ export function WeeklyChallengeCard({ enabled = true }: { enabled?: boolean }) {
             <Text style={styles.line}>{t('weeklyChallenge.done.line')}</Text>
           </View>
         </View>
-      ) : challenge ? (
+      ) : (
         <View>
           <Text style={styles.title}>{challengeTitle(t, challenge)}</Text>
           {challenge.kind === 'practice' ? (
@@ -182,7 +191,7 @@ export function WeeklyChallengeCard({ enabled = true }: { enabled?: boolean }) {
             />
           </View>
         </View>
-      ) : null}
+      )}
 
       {notice ? (
         <Text style={styles.notice} accessibilityLiveRegion="polite">
@@ -195,18 +204,16 @@ export function WeeklyChallengeCard({ enabled = true }: { enabled?: boolean }) {
   );
 }
 
-/**
- * A proposta da semana (ou a troca de um desafio já aceito). Busca as
- * práticas da pessoa só enquanto está na tela: é o único estado que precisa
- * delas.
- */
+/** A proposta da semana (ou a troca de um desafio já aceito). */
 function ProposalBody({
+  tasks,
   todayKey,
   current,
   onAccepted,
   onCancel,
   onNotice,
 }: {
+  tasks: readonly TaskWithSubs[] | undefined;
   todayKey: string;
   /** O desafio aceito, quando é uma troca (a janela dele é a que vale). */
   current: WeeklyChallenge | null;
@@ -217,19 +224,19 @@ function ProposalBody({
   const { t, locale } = useT();
   const settings = useLoadedSettings();
   const userId = useAuthUserId();
-  const tasks = useActiveTasks();
   const setChallenge = useSetWeeklyChallenge();
   const [index, setIndex] = useState(0);
 
-  const weekStart = current?.week_start ?? weekStartKey(new Date(), settings.weekStart);
+  // A semana sai do mesmo "hoje" que vai pro servidor: na virada da meia-noite
+  // os dois não podem discordar.
+  const weekStart =
+    current?.week_start ?? weekStartKey(noonOfDateKey(todayKey), settings.weekStart);
   const weekEnd = current?.week_end ?? addDaysToKey(weekStart, 6);
-  const ready = !tasks.isLoading;
-  const taskList = tasks.data;
 
   const proposals = useMemo(() => {
-    if (!ready) return [];
+    if (!tasks) return [];
     const all = buildProposals({
-      tasks: taskList ?? [],
+      tasks,
       todayKey,
       weekEndKey: weekEnd,
       seed: `${userId ?? ''}:${weekStart}`,
@@ -241,15 +248,14 @@ function ProposalBody({
         ? !(current.kind === 'practice' && current.task_id === p.taskId)
         : current.template_id !== p.templateId,
     );
-  }, [ready, taskList, todayKey, weekEnd, weekStart, userId, current]);
+  }, [tasks, todayKey, weekEnd, weekStart, userId, current]);
 
-  if (!ready || proposals.length === 0) {
+  if (proposals.length === 0) {
     return <View style={styles.placeholder} />;
   }
 
   const proposal: ChallengeProposal = proposals[index % proposals.length];
   const title = proposalTitle(t, proposal);
-  const area = proposal.subId ? t(`subs.${proposal.subId}.label`) : null;
 
   const another = () => {
     Haptics.selectionAsync().catch(() => {});
@@ -296,9 +302,9 @@ function ProposalBody({
       <Text style={styles.line}>
         {proposal.kind === 'practice'
           ? t('weeklyChallenge.proposal.practiceLine')
-          : area
-            ? t('weeklyChallenge.proposal.freeLine', { area })
-            : t('weeklyChallenge.proposal.freeLineNoArea')}
+          : t('weeklyChallenge.proposal.freeLine', {
+              area: t(`subs.${proposal.subId}.label`),
+            })}
       </Text>
       <View style={styles.actions}>
         <PrimaryButton
@@ -323,12 +329,15 @@ function ProposalBody({
   );
 }
 
-/** Os 7 dias da semana do desafio: feito, hoje, e o "2 de 4". */
-function WeekDots({ challenge, todayKey }: { challenge: WeeklyChallenge; todayKey: string }) {
+/** Os dias que contam (do aceite ao fim da semana): feito, hoje, e o "2 de 4". */
+function WeekDots({ challenge, todayKey }: { challenge: PracticeChallenge; todayKey: string }) {
   const { t, locale } = useT();
   const doneSet = new Set(challenge.done_days);
-  const days = Array.from({ length: 7 }, (_, i) => addDaysToKey(challenge.week_start, i));
-  const doneCount = Math.min(challenge.done_days.length, challenge.target_days ?? 0);
+  const days: string[] = [];
+  for (let key = challenge.counts_from; key <= challenge.week_end; key = addDaysToKey(key, 1)) {
+    days.push(key);
+  }
+  const doneCount = Math.min(challenge.done_days.length, challenge.target_days);
 
   return (
     <View
@@ -336,7 +345,7 @@ function WeekDots({ challenge, todayKey }: { challenge: WeeklyChallenge; todayKe
       accessible
       accessibilityLabel={t('weeklyChallenge.progressA11y', {
         done: challenge.done_days.length,
-        target: challenge.target_days ?? 0,
+        target: challenge.target_days,
       })}
     >
       {days.map((key) => {
@@ -354,7 +363,7 @@ function WeekDots({ challenge, todayKey }: { challenge: WeeklyChallenge; todayKe
         );
       })}
       <Text style={styles.count}>
-        {t('weeklyChallenge.progress', { done: doneCount, target: challenge.target_days ?? 0 })}
+        {t('weeklyChallenge.progress', { done: doneCount, target: challenge.target_days })}
       </Text>
     </View>
   );

@@ -471,6 +471,11 @@ const pt: Translations = {
           body: 'Os créditos de IA do mês, ou o convite pra conectar o Claude, que é grátis.',
           ai: 'Os créditos são do Premium: renovam no dia 1º, não acumulam e pagam o Conte seu dia. O conector do Claude é grátis pra todo mundo e lê os dados do app. O toque abre a tela Sua IA.',
         },
+        challenge: {
+          title: 'Desafio da semana',
+          body: 'Um desafio por semana que vale moedas. O toque liga, e ele aparece no topo de Hoje.',
+          ai: 'É grátis e vem desligado: o cartão tracejado com "ligar" liga na hora e leva pra Hoje. Lá o app propõe um desafio, e a pessoa aceita ou pede outro. São dois tipos: uma ação da semana, que ela mesma marca quando fez, ou uma prática dela em alguns dias da semana, que o app conta sozinho. Cumprido, paga um valor fixo em moedas, uma vez. Só um por semana, e dá pra trocar enquanto não foi cumprido. Ligado, a linha do cartão mostra o andamento e o toque leva pra Hoje. Desliga pelos três pontinhos do cartão em Hoje.',
+        },
         letter: {
           title: 'Carta pra 2027',
           body: 'A campanha de fim de ano: três desejos pra 2027 e o primeiro passo de cada um.',
@@ -4193,7 +4198,6 @@ const pt: Translations = {
       accept: 'Aceitar',
       another: 'Outro',
       freeLine: '{{area}} · você marca quando fizer',
-      freeLineNoArea: 'Você marca quando fizer',
       practiceLine: 'Conta sozinho quando você marca a prática',
     },
     menu: { a11y: 'Opções do desafio', swap: 'Trocar desafio', off: 'Desligar' },
@@ -4211,7 +4215,6 @@ const pt: Translations = {
       running: 'Em andamento',
       days: '{{done}} de {{target}} dias',
       done: 'Cumprido esta semana',
-      failed: 'Não deu pra ligar agora. Tente de novo.',
     },
     /** O catálogo de desafios livres (lib/weeklyChallenge/catalog.ts): três
      *  por sub-área. Uma ação concreta, verbo no infinitivo, sem cobrança. */

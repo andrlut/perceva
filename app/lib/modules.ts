@@ -8,6 +8,7 @@ import {
   type CharacterWithProfile,
 } from '@/lib/api/character';
 import { supabase } from '@/lib/supabase';
+import type { WEEKLY_CHALLENGE_FLAG } from '@/lib/weeklyChallenge/rules';
 
 /**
  * Per-user opt-in modules — the foundation of the "simple by default,
@@ -33,7 +34,7 @@ export type ModuleKey = 'semana' | 'missoes' | 'metas' | 'skills' | 'vida';
  * mesmo gravador (useSetModule), pra uma escrita não atropelar a outra.
  *   desafio  Desafio da semana (lib/weeklyChallenge)
  */
-export type ProfileFlagKey = 'desafio';
+export type ProfileFlagKey = typeof WEEKLY_CHALLENGE_FLAG;
 
 export interface ModuleDef {
   key: ModuleKey;

@@ -1,5 +1,6 @@
 import type { SubId, TaskWithSubs } from '@/lib/db/types';
-import { isScheduledOn } from '@/lib/recurrence';
+import { isEffectivelyDaily, isScheduledOn } from '@/lib/recurrence';
+import { noonOfDateKey } from '@/lib/time';
 
 import { CHALLENGE_CATALOG } from './catalog';
 import { CHALLENGE_MAX_DAYS, CHALLENGE_MIN_DAYS } from './rules';
@@ -19,29 +20,15 @@ import { CHALLENGE_MAX_DAYS, CHALLENGE_MIN_DAYS } from './rules';
  * proposta que a pessoa estava lendo.
  */
 export type ChallengeProposal =
-  | { kind: 'free'; key: string; templateId: string; subId: SubId }
-  | {
-      kind: 'practice';
-      key: string;
-      taskId: string;
-      taskTitle: string;
-      /** null numa prática só-moedas (sem área). */
-      subId: SubId | null;
-      targetDays: number;
-    };
+  | { kind: 'free'; templateId: string; subId: SubId }
+  | { kind: 'practice'; taskId: string; taskTitle: string; targetDays: number };
 
 /** Quantos desafios de prática entram na lista. */
 const MAX_PRACTICE_PROPOSALS = 3;
-/** Uma prática diária pede 5 dias, não 7: sobra folga pra semana real. */
+/** Uma prática de todo dia pede 5 de cada 7 dias: sobra folga pra semana real. */
 const DAILY_TARGET = 5;
 /** Posições (a partir de 0) em que um desafio de prática entra na fila. */
 const PRACTICE_SLOTS = [1, 4, 7];
-
-/** Local YYYY-MM-DD → Date ao meio-dia (longe das bordas de horário de verão). */
-function noon(dateKey: string): Date {
-  const [y, m, d] = dateKey.split('-').map(Number);
-  return new Date(y, (m ?? 1) - 1, d ?? 1, 12);
-}
 
 function hash(text: string): number {
   // FNV-1a, 32 bits.
@@ -74,10 +61,14 @@ function shuffled<T>(items: readonly T[], next: () => number): T[] {
 }
 
 /**
- * O alvo de dias que ainda cabe: os dias agendados de hoje ao fim da semana,
- * com teto no jeito da prática (diária pede 5; semanal pede os dias dela).
- * `null` quando não dá um desafio (menos de 3 dias possíveis, ou prática
- * mensal ou semanal sem dia marcado).
+ * O alvo de dias que ainda cabe. O desafio conta do dia do aceite em diante
+ * (o servidor ignora o que já estava feito), então o alvo sai dos dias
+ * agendados de hoje ao fim da semana:
+ *   - prática de todo dia: 5 de cada 7 dos que faltam (segunda pede 5,
+ *     quarta pede 4), pra a folga não sumir em quem aceita no meio da semana;
+ *   - prática de dias marcados: os dias dela que faltam.
+ * `null` quando não dá um desafio (menos de 3 dias, ou prática mensal ou
+ * semanal sem dia marcado).
  */
 export function practiceTargetDays(
   task: Pick<TaskWithSubs, 'recurrence'>,
@@ -89,14 +80,16 @@ export function practiceTargetDays(
   if (rec.type === 'weekly' && !(Array.isArray(rec.days) && rec.days.length > 0)) return null;
 
   let left = 0;
-  const day = noon(todayKey);
-  const end = noon(weekEndKey);
+  const day = noonOfDateKey(todayKey);
+  const end = noonOfDateKey(weekEndKey);
   while (day.getTime() <= end.getTime()) {
     if (isScheduledOn(rec, day)) left++;
     day.setDate(day.getDate() + 1);
   }
-  const ceiling = rec.type === 'daily' ? DAILY_TARGET : CHALLENGE_MAX_DAYS;
-  const target = Math.min(left, ceiling);
+  const target = Math.min(
+    isEffectivelyDaily(rec) ? Math.round((left * DAILY_TARGET) / 7) : left,
+    CHALLENGE_MAX_DAYS,
+  );
   return target >= CHALLENGE_MIN_DAYS ? target : null;
 }
 
@@ -116,21 +109,14 @@ export function buildProposals(input: {
   const free: ChallengeProposal[] = [
     ...order.filter((c) => ownSubs.has(c.subId)),
     ...order.filter((c) => !ownSubs.has(c.subId)),
-  ].map((c) => ({ kind: 'free', key: `free:${c.id}`, templateId: c.id, subId: c.subId }));
+  ].map((c) => ({ kind: 'free', templateId: c.id, subId: c.subId }));
 
   const practice: ChallengeProposal[] = [];
   for (const task of shuffled(input.tasks, next)) {
     if (practice.length >= MAX_PRACTICE_PROPOSALS) break;
     const targetDays = practiceTargetDays(task, input.todayKey, input.weekEndKey);
     if (targetDays == null) continue;
-    practice.push({
-      kind: 'practice',
-      key: `practice:${task.id}`,
-      taskId: task.id,
-      taskTitle: task.title,
-      subId: task.subs.length > 0 ? task.primary_sub_id : null,
-      targetDays,
-    });
+    practice.push({ kind: 'practice', taskId: task.id, taskTitle: task.title, targetDays });
   }
 
   // Um desafio de prática entra em cada posição reservada; o resto é livre.

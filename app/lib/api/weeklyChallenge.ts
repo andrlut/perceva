@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { characterKeys, type CharacterWithProfile } from '@/lib/api/character';
 import type { SubId } from '@/lib/db/types';
 import { supabase } from '@/lib/supabase';
-import { WEEKLY_CHALLENGE_FLAG } from '@/lib/weeklyChallenge';
 
 /**
  * Desafio da semana — camada de dados. Tudo passa por três funções do banco
@@ -15,24 +14,22 @@ import { WEEKLY_CHALLENGE_FLAG } from '@/lib/weeklyChallenge';
  * manda `week_start` ao aceitar; a leitura pede só "hoje" e recebe o desafio
  * cuja janela contém o dia, então mudar o início da semana nos Ajustes não
  * esconde um desafio já aceito.
+ *
+ * Frescor: a leitura vale por alguns minutos (não relê a cada volta pra
+ * Hoje). O que muda o desafio avisa: aceitar e cumprir gravam a resposta do
+ * servidor no cache; concluir, desfazer ou apagar uma prática invalida
+ * (lib/api/tasks.ts), porque é o que anda os dias de um desafio de prática.
  */
-export type WeeklyChallengeKind = 'free' | 'practice';
-
-export interface WeeklyChallenge {
+interface WeeklyChallengeBase {
   id: string;
   week_start: string;
   week_end: string;
-  kind: WeeklyChallengeKind;
-  /** O texto gravado ao aceitar (no tipo practice, o título da prática). */
+  /** Livre: o texto gravado ao aceitar. Prática: o nome ATUAL da prática. */
   title: string;
-  /** Chave do catálogo do app, quando veio dele. */
-  template_id: string | null;
   sub_id: SubId | null;
-  task_id: string | null;
-  /** O título ATUAL da prática (null se ela não existe mais). */
-  task_title: string | null;
-  target_days: number | null;
-  /** Dias locais (YYYY-MM-DD) com a prática concluída, dentro da semana. */
+  /** O dia do aceite (ou da troca): um desafio de prática conta daqui. */
+  counts_from: string;
+  /** Dias locais (YYYY-MM-DD) com a prática concluída, do aceite ao fim. */
   done_days: string[];
   /** Pode pegar o bônus? Livre: sempre. Prática: bateu os dias. */
   met: boolean;
@@ -40,6 +37,26 @@ export interface WeeklyChallenge {
   source: 'app' | 'mcp';
   completed_at: string | null;
 }
+
+/** Uma ação da semana em texto; a pessoa marca quando fez. */
+export type FreeChallenge = WeeklyChallengeBase & {
+  kind: 'free';
+  /** Chave do catálogo do app, quando veio dele. */
+  template_id: string | null;
+  task_id: null;
+  target_days: null;
+};
+
+/** Uma prática dela em N dias da semana; o servidor conta os dias. */
+export type PracticeChallenge = WeeklyChallengeBase & {
+  kind: 'practice';
+  template_id: null;
+  /** null só num desafio já cumprido cuja prática foi apagada depois. */
+  task_id: string | null;
+  target_days: number;
+};
+
+export type WeeklyChallenge = FreeChallenge | PracticeChallenge;
 
 export interface WeeklyChallengeState {
   /** O interruptor do servidor (app_config). Desligado, nada aparece. */
@@ -54,9 +71,18 @@ export const weeklyChallengeKeys = {
   day: (todayKey: string) => [...weeklyChallengeKeys.all, todayKey] as const,
 };
 
+const STALE_MS = 5 * 60 * 1000;
+
+/** Pra quem puxa a tela pra atualizar: relê o desafio que estiver à vista. */
+export function useRefreshWeeklyChallenge() {
+  const queryClient = useQueryClient();
+  return () => queryClient.invalidateQueries({ queryKey: weeklyChallengeKeys.all });
+}
+
 export function useWeeklyChallenge(todayKey: string, enabled = true) {
   return useQuery({
     enabled,
+    staleTime: STALE_MS,
     queryKey: weeklyChallengeKeys.day(todayKey),
     queryFn: async (): Promise<WeeklyChallengeState> => {
       const { data, error } = await supabase.rpc('get_weekly_challenge', {
@@ -104,31 +130,22 @@ export function useSetWeeklyChallenge() {
       return data as SetWeeklyChallengeResult;
     },
     onSuccess: (result, input) => {
-      if (result.status !== 'week_overlap') {
-        queryClient.setQueryData<WeeklyChallengeState>(
-          weeklyChallengeKeys.day(input.todayKey),
-          (prev) => (prev ? { ...prev, challenge: result.challenge } : prev),
-        );
-      }
-      // Aceitar liga o desafio no perfil (o servidor grava; aqui só espelha).
-      queryClient.setQueryData<CharacterWithProfile>(characterKeys.me(), (prev) =>
-        prev && result.status === 'set'
-          ? {
-              ...prev,
-              profile: {
-                ...prev.profile,
-                modules: { ...prev.profile.modules, [WEEKLY_CHALLENGE_FLAG]: true },
-              },
-            }
-          : prev,
+      // `week_overlap` não mudou nada. Nos outros dois a resposta já é o
+      // desafio da semana como o servidor o vê: vai direto pro cache.
+      if (result.status === 'week_overlap') return;
+      queryClient.setQueryData<WeeklyChallengeState>(
+        weeklyChallengeKeys.day(input.todayKey),
+        (prev) => (prev ? { ...prev, challenge: result.challenge } : prev),
       );
-      queryClient.invalidateQueries({ queryKey: weeklyChallengeKeys.all });
     },
+    // Recusou (a prática saiu, o servidor desligou): o cartão estava atrás.
+    onError: () => queryClient.invalidateQueries({ queryKey: weeklyChallengeKeys.all }),
   });
 }
 
 export type CompleteWeeklyChallengeResult =
-  | { status: 'completed'; reward_coins: number; coins: number }
+  /** `coins` é o saldo novo; `challenge` é o desafio já cumprido. */
+  | { status: 'completed'; reward_coins: number; coins: number; challenge: WeeklyChallenge }
   | { status: 'already_completed' }
   /** A semana do desafio já passou: não paga. */
   | { status: 'expired' }
@@ -147,15 +164,24 @@ export function useCompleteWeeklyChallenge() {
       return data as CompleteWeeklyChallengeResult;
     },
     onSuccess: (result) => {
-      if (result.status === 'completed') {
-        // O saldo que o servidor devolveu, na hora (o refetch confirma).
-        queryClient.setQueryData<CharacterWithProfile>(characterKeys.me(), (prev) =>
-          prev ? { ...prev, character: { ...prev.character, coins: result.coins } } : prev,
-        );
-        queryClient.invalidateQueries({ queryKey: characterKeys.me() });
+      if (result.status !== 'completed') {
+        // O cartão estava atrás do servidor (cumprido em outro aparelho,
+        // semana virou, dia desfeito): relê.
+        queryClient.invalidateQueries({ queryKey: weeklyChallengeKeys.all });
+        return;
       }
-      // Qualquer resposta muda o que o cartão deve mostrar.
-      queryClient.invalidateQueries({ queryKey: weeklyChallengeKeys.all });
+      // A resposta traz tudo o que mudou: o saldo e o desafio cumprido.
+      queryClient.setQueryData<CharacterWithProfile>(characterKeys.me(), (prev) =>
+        prev ? { ...prev, character: { ...prev.character, coins: result.coins } } : prev,
+      );
+      queryClient.setQueriesData<WeeklyChallengeState>(
+        { queryKey: weeklyChallengeKeys.all },
+        (prev) =>
+          prev?.challenge?.id === result.challenge.id
+            ? { ...prev, challenge: result.challenge }
+            : prev,
+      );
     },
+    onError: () => queryClient.invalidateQueries({ queryKey: weeklyChallengeKeys.all }),
   });
 }

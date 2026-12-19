@@ -1,4 +1,5 @@
 import type { SubId } from '@/lib/db/types';
+import { DIMENSION_ORDER, SUBS_BY_DIM } from '@/theme/dimensions';
 
 /**
  * O catálogo de desafios LIVRES do app: três por sub-área. Cada um é uma
@@ -21,20 +22,8 @@ export interface CatalogChallenge {
 
 const PER_SUB = 3;
 
-const SUBS: readonly SubId[] = [
-  'sleep',
-  'nutrition',
-  'strength',
-  'dexterity',
-  'learn',
-  'contemplate',
-  'money',
-  'career',
-  'circle',
-  'romance',
-  'play',
-  'build',
-];
+/** As 12 sub-áreas, na ordem de exibição do app. */
+const SUBS: readonly SubId[] = DIMENSION_ORDER.flatMap((dim) => SUBS_BY_DIM[dim]);
 
 export const CHALLENGE_CATALOG: readonly CatalogChallenge[] = SUBS.flatMap((subId) =>
   Array.from({ length: PER_SUB }, (_, i) => ({ id: `${subId}_${i + 1}`, subId })),

@@ -480,6 +480,11 @@ const en = {
           body: "The month's AI credits, or the invite to connect Claude, which is free.",
           ai: "Credits come with Premium: they renew on the 1st, do not roll over and pay for Tell your day. The Claude connector is free for everyone and reads the app's data. A tap opens the Your AI screen.",
         },
+        challenge: {
+          title: 'Weekly challenge',
+          body: 'One challenge a week, worth coins. A tap turns it on, and it shows at the top of Today.',
+          ai: 'It is free and starts off: the dashed card tagged "turn on" turns it on right away and leads to Today. There the app proposes a challenge, and the person accepts it or asks for another. There are two kinds: an action for the week, which they mark themselves when it is done, or one of their practices on a number of days of the week, which the app counts by itself. Once met, it pays a fixed amount of coins, one time. Only one per week, and it can be swapped while it has not been met. When on, the card line shows the progress and a tap leads to Today. It turns off from the three dots on the card in Today.',
+        },
         letter: {
           title: 'Letter to 2027',
           body: 'The year-end campaign: three wishes for 2027 and the first step of each.',
@@ -4160,7 +4165,6 @@ const en = {
       accept: 'Accept',
       another: 'Another',
       freeLine: '{{area}} · you mark it when it\'s done',
-      freeLineNoArea: 'You mark it when it\'s done',
       practiceLine: 'Counts by itself when you mark the practice',
     },
     menu: { a11y: 'Challenge options', swap: 'Swap challenge', off: 'Turn off' },
@@ -4178,7 +4182,6 @@ const en = {
       running: 'In progress',
       days: '{{done}} of {{target}} days',
       done: 'Done this week',
-      failed: 'Couldn\'t turn it on just now. Try again.',
     },
     /** The catalog of free challenges (lib/weeklyChallenge/catalog.ts): three
      *  per sub-area. One concrete action, no pressure. */

@@ -25,11 +25,7 @@ export function proposalTitle(t: T, proposal: ChallengeProposal): string {
  */
 export function challengeTitle(t: T, challenge: WeeklyChallenge): string {
   if (challenge.kind === 'practice') {
-    return practiceTitle(
-      t,
-      challenge.task_title ?? challenge.title,
-      challenge.target_days ?? 0,
-    );
+    return practiceTitle(t, challenge.title, challenge.target_days);
   }
   const known = catalogChallenge(challenge.template_id);
   return known ? t(catalogTextKey(known.id)) : challenge.title;

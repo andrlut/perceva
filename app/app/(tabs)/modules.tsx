@@ -66,10 +66,8 @@ const TOAST_MS = 5000;
 /** …and with a screen reader on, long enough to reach its button. */
 const TOAST_READER_MS = 20000;
 
-type Toast =
-  | { kind: 'on' | 'failed' | 'undoFailed'; key: ModuleKey }
-  /** O desafio da semana não ligou (não é módulo: sem nome nem Desfazer). */
-  | { kind: 'challengeFailed' };
+/** Só o "ligado" diz o nome do módulo e traz o Desfazer. */
+type Toast = { kind: 'on'; key: ModuleKey } | { kind: 'failed' | 'undoFailed' };
 
 /**
  * Módulos — menu v2's fourth tab (lib/nav.ts): everything that is not one
@@ -149,7 +147,9 @@ function ModulesScreenContent() {
   // Opt-in grátis: null enquanto o perfil carrega. O estado da semana só é
   // buscado com ele ligado.
   const challengeOn = useWeeklyChallengeOn();
-  const challenge = useWeeklyChallenge(dateKeyFromLocal(new Date()), challengeOn === true);
+  // Lê mesmo com o desafio desligado: é a leitura que diz se o servidor está
+  // oferecendo o desafio (sem isso o cartão ligaria uma coisa que não aparece).
+  const challenge = useWeeklyChallenge(dateKeyFromLocal(new Date()), WEEKLY_CHALLENGE_ENABLED);
   // The invitation would lead "em cartaz" once the answer arrives: hold the
   // card's place until then, so its content does not swap under the thumb.
   const letterPending = letter.isLoading && letterDoors(false).invite;
@@ -311,7 +311,7 @@ function ModulesScreenContent() {
     track('weekly_challenge_on', { source: 'hub' });
     setModule.mutateAsync({ key: WEEKLY_CHALLENGE_FLAG, value: true }).then(
       () => router.navigate('/(tabs)'),
-      () => setToast({ kind: 'challengeFailed' }),
+      () => setToast({ kind: 'failed' }),
     );
   };
 
@@ -320,59 +320,45 @@ function ModulesScreenContent() {
     router.navigate('/(tabs)');
   };
 
+  /** A linha do cartão ligado; undefined enquanto a leitura não chega. */
+  const challengeLine = (): string | undefined => {
+    if (!challenge.data) return undefined;
+    const current = challenge.data.challenge;
+    if (!current) return t('weeklyChallenge.hub.pick');
+    if (current.completed_at) return t('weeklyChallenge.hub.done');
+    if (current.kind === 'free') return t('weeklyChallenge.hub.running');
+    return t('weeklyChallenge.hub.days', {
+      done: current.done_days.length,
+      target: current.target_days,
+    });
+  };
+
   const challengeCard = () => {
-    if (!WEEKLY_CHALLENGE_ENABLED) return null;
-    const name = t('weeklyChallenge.hub.name');
+    // Fora: desligado por OTA, desligado no servidor, ou a leitura falhou sem
+    // nada guardado (não dá pra saber se está valendo).
+    const unknown = challenge.isError && !challenge.data;
+    if (!WEEKLY_CHALLENGE_ENABLED || unknown || challenge.data?.enabled === false) return null;
     const what = t('weeklyChallenge.hub.off');
-    if (challengeOn == null) {
-      return (
-        <HubCard
-          icon="trophy-outline"
-          tone="neutral"
-          name={name}
-          line={profileFailed ? what : undefined}
-        />
-      );
-    }
-    if (!challengeOn) {
-      return (
-        <HubCard
-          icon="trophy-outline"
-          tone="gold"
-          name={name}
-          line={what}
-          dashed
-          tag={{ label: t('hub.modules.state.turnOn'), tone: 'gold' }}
-          onPress={turnOnChallenge}
-          a11yHint={t('hub.a11y.turnOn')}
-        />
-      );
-    }
-    const current = challenge.data?.challenge;
-    const line = !challenge.data
-      ? challenge.isError
-        ? what
-        : undefined
-      : !current
-        ? t('weeklyChallenge.hub.pick')
-        : current.completed_at
-          ? t('weeklyChallenge.hub.done')
-          : current.kind === 'practice'
-            ? t('weeklyChallenge.hub.days', {
-                done: current.done_days.length,
-                target: current.target_days ?? 0,
-              })
-            : t('weeklyChallenge.hub.running');
-    return (
-      <HubCard
-        icon="trophy-outline"
-        tone="gold"
-        name={name}
-        line={line}
-        tag={{ label: t('hub.modules.state.on'), tone: 'on' }}
-        onPress={openChallenge}
-      />
-    );
+    // Três estados: o perfil ainda carregando, desligado, ligado.
+    const state =
+      challengeOn == null
+        ? ({ tone: 'neutral', line: profileFailed ? what : undefined } as const)
+        : !challengeOn
+          ? ({
+              tone: 'gold',
+              line: what,
+              dashed: true,
+              tag: { label: t('hub.modules.state.turnOn'), tone: 'gold' },
+              onPress: turnOnChallenge,
+              a11yHint: t('hub.a11y.turnOn'),
+            } as const)
+          : ({
+              tone: 'gold',
+              line: challengeLine(),
+              tag: { label: t('hub.modules.state.on'), tone: 'on' },
+              onPress: openChallenge,
+            } as const);
+    return <HubCard icon="trophy-outline" name={t('weeklyChallenge.hub.name')} {...state} />;
   };
 
   const openAi = () => {
@@ -397,7 +383,7 @@ function ModulesScreenContent() {
     // switch already rolled back: say so, with no Desfazer.
     setModule
       .mutateAsync({ key, value: true })
-      .catch(() => setToast({ kind: 'failed', key }));
+      .catch(() => setToast({ kind: 'failed' }));
   };
 
   const undoTurnOn = () => {
@@ -407,7 +393,7 @@ function ModulesScreenContent() {
     setToast(null);
     setModule
       .mutateAsync({ key, value: false })
-      .catch(() => setToast({ kind: 'undoFailed', key }));
+      .catch(() => setToast({ kind: 'undoFailed' }));
   };
 
   const openPreview = (key: ModuleKey) => {
@@ -488,7 +474,7 @@ function ModulesScreenContent() {
       aiAccess.refetch(),
       // refetch() ignores `enabled`: guarded by the campaign's switch
       LETTER_ENABLED ? letter.refetch() : null,
-      challengeOn === true ? challenge.refetch() : null,
+      WEEKLY_CHALLENGE_ENABLED ? challenge.refetch() : null,
       rewardsLocked ? stats.refetch() : null,
       // invalidate (not refetch): respects the partner queries' `enabled`
       queryClient.invalidateQueries({ queryKey: partnerKeys.all }),
@@ -594,9 +580,7 @@ function ModulesScreenContent() {
               ? t('hub.toast.on', { name: t(`profile.modules.${toast.key}`) })
               : toast.kind === 'undoFailed'
                 ? t('hub.toast.undoFailed')
-                : toast.kind === 'challengeFailed'
-                  ? t('weeklyChallenge.hub.failed')
-                  : t('hub.toast.failed')
+                : t('hub.toast.failed')
           }
           actionLabel={toast.kind === 'on' ? t('hub.toast.undo') : undefined}
           onAction={toast.kind === 'on' ? undoTurnOn : undefined}
