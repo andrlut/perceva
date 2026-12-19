@@ -9,6 +9,7 @@ import Animated, {
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
+  withDelay,
   withSequence,
   withSpring,
   withTiming,
@@ -75,8 +76,14 @@ const SWIPE_MAX = 160;
  * Tap on the body opens the host's menu (`onLongPress` — custom complete,
  * skip, edit); holding the body goes straight to edit (owner, 2026-10-03:
  * the menu is the thing people reach for, edit is the rarer, deliberate
- * one). A host without a menu keeps tap = edit. Tap on the violet check
- * button (or swipe right) completes; holding the check opens the menu too.
+ * one). A host without a menu keeps tap = edit. Tap on the check box (or
+ * swipe right) completes; holding the box opens the menu too.
+ *
+ * The check box is EMPTY while the practice is open (first-user feedback
+ * 2026-12: the filled violet check read as "already done", and a new user
+ * thought the whole list was complete). It fills with the violet gradient
+ * and the check only under the finger, on the way out of the list. Same
+ * language as the intro tour (PracticeVisual: empty box → filled check).
  *
  * Legibility (first-user feedback 2026-09, "tiny and confusing"): the meta
  * line — the green reward number the tour points at, the coin-multiplier badge and the
@@ -102,9 +109,12 @@ export function TaskCard({
   const reward = rewardForTaskSubs(task.subs, task.coin_multiplier, task.coin_stars);
 
   const completeScale = useSharedValue(1);
+  // 0 = empty box (the practice is open), 1 = filled with the check.
+  const checkFill = useSharedValue(0);
   const tx = useSharedValue(0);
 
   useEffect(() => {
+    checkFill.value = withTiming(isCompleting ? 1 : 0, { duration: 120 });
     if (isCompleting) {
       completeScale.value = withSequence(
         withTiming(0.92, { duration: 80 }),
@@ -112,7 +122,7 @@ export function TaskCard({
         withSpring(1, tokens.motion.springSnappy),
       );
     }
-  }, [isCompleting, completeScale]);
+  }, [isCompleting, completeScale, checkFill]);
 
   const showRecurrenceNote =
     task.recurrence.type !== 'daily' || task.target_count > 1;
@@ -120,12 +130,18 @@ export function TaskCard({
   const buttonAnimStyle = useAnimatedStyle(() => ({
     transform: [{ scale: completeScale.value }],
   }));
+  const checkFillStyle = useAnimatedStyle(() => ({ opacity: checkFill.value }));
 
   const handlePressIn = () => {
     completeScale.value = withSpring(0.9, tokens.motion.springSnappy);
+    checkFill.value = withTiming(1, { duration: 100 });
   };
+  // The box empties again a beat after the finger lifts. A tap that
+  // completed has taken the card out of the list by then; one that slid
+  // off, or stopped at a confirm the person cancelled, goes back to empty.
   const handlePressOut = () => {
     completeScale.value = withSpring(1, tokens.motion.springBouncy);
+    if (!isCompleting) checkFill.value = withDelay(220, withTiming(0, { duration: 160 }));
   };
 
 
@@ -324,7 +340,7 @@ export function TaskCard({
             </View>
           </Pressable>
 
-          <Animated.View style={[styles.completeShadow, buttonAnimStyle]}>
+          <Animated.View style={buttonAnimStyle}>
             <Pressable
               onPress={onComplete}
               onLongPress={onLongPress}
@@ -341,14 +357,16 @@ export function TaskCard({
               accessibilityLabel={t('tasks.card.completeA11y', { title: task.title })}
               accessibilityHint={onLongPress ? t('tasks.card.holdHintA11y') : undefined}
             >
-              <LinearGradient
-                colors={tokens.gradient.taskCheckBtn}
-                locations={tokens.gradient.taskCheckBtnLocations}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 0, y: 1 }}
-                style={StyleSheet.absoluteFill}
-              />
-              <Ionicons name="checkmark" size={20} color="#fff" />
+              <Animated.View style={[styles.completeFill, checkFillStyle]}>
+                <LinearGradient
+                  colors={tokens.gradient.taskCheckBtn}
+                  locations={tokens.gradient.taskCheckBtnLocations}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 0, y: 1 }}
+                  style={StyleSheet.absoluteFill}
+                />
+                <Ionicons name="checkmark" size={20} color="#fff" />
+              </Animated.View>
             </Pressable>
           </Animated.View>
         </Animated.View>
@@ -498,23 +516,21 @@ const styles = StyleSheet.create({
     color: tokens.text.mid,
     flexShrink: 1,
   },
-  completeShadow: {
-    borderRadius: 11,
-    shadowColor: tokens.brand.violet,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.45,
-    shadowRadius: 12,
-    elevation: 6,
-  },
+  // An empty box: a violet rim and a faint wash, no glyph and no glow. A
+  // filled, glowing check is what "done" looks like.
   completeButton: {
     width: 36,
     height: 36,
     borderRadius: 11,
+    overflow: 'hidden',
+    borderWidth: 2,
+    borderColor: tokens.brand.violet2,
+    backgroundColor: 'rgba(123, 92, 255, 0.10)',
+  },
+  completeFill: {
+    ...StyleSheet.absoluteFillObject,
     alignItems: 'center',
     justifyContent: 'center',
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: 'rgba(155,130,255,0.55)',
   },
   completeButtonPressed: {
     opacity: 0.85,

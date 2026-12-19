@@ -923,7 +923,7 @@ const en = {
     m1: {
       complete: {
         title: 'Mark it done',
-        body: 'Tap the check when you\'ve done the practice. You earn Dedication and coins.',
+        body: 'Tap the box when you\'ve done the practice. You earn Dedication and coins.',
       },
     },
     settings: {
@@ -2100,9 +2100,9 @@ const en = {
       demoEdit: 'This would open the practice editor.',
       items: {
         check: {
-          title: 'Tap the check',
+          title: 'Tap the box',
           body: 'Completes it right away, with the usual stars.',
-          ai: "Each star is worth 10 XP, and coins follow the practice's coin setting. The practice leaves the list and goes to \"Done today\". On a past day, the completion is filed at noon of that day. Only the check completes on a tap; tapping the rest of the card opens the menu.",
+          ai: "Each star is worth 10 XP, and coins follow the practice's coin setting. The practice leaves the list and goes to \"Done today\". On a past day, the completion is filed at noon of that day. Only the box completes on a tap; tapping the rest of the card opens the menu.",
         },
         swipeRight: {
           title: 'Swipe right',
@@ -2117,7 +2117,7 @@ const en = {
         tap: {
           title: 'Tap the practice',
           body: 'Opens the menu: complete with adjustments, skip or edit.',
-          ai: 'Adjust stars opens the same adjustment as swiping right; Skip does the same as swiping left; Edit practice opens the title, sub-areas and frequency. Holding the check opens this menu too.',
+          ai: 'Adjust stars opens the same adjustment as swiping right; Skip does the same as swiping left; Edit practice opens the title, sub-areas and frequency. Holding the box opens this menu too.',
         },
         hold: {
           title: 'Hold the practice',
