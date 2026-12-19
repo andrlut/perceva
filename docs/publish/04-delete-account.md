@@ -39,6 +39,7 @@ Backbone (all cascade): `auth.users.id` → `profile.id` (ON DELETE CASCADE) →
 | `questionnaire_answer` (legacy) | `session_id → questionnaire_session` CASCADE | YES | none |
 | `learning_view` | `character_id → character` CASCADE (also `material_id → learning_material` CASCADE) | YES | none |
 | `learning_material_feedback` | `character_id → character` CASCADE (also `material_id` CASCADE) | YES | none |
+| `apple_credential` (Sign in with Apple refresh token, one row per account) | `apple_credential.user_id → auth.users(id)` CASCADE | YES | none for the row itself; the function uses the token to revoke at Apple BEFORE deleting (see "Sign in with Apple" below) |
 
 Catalog / system tables (no user PII, must NOT be touched): `dimension`, `dimension_sub`, `skill`(catalog rows, `character_id=null`), `skill_tier`(catalog), `task_template`, `task_template_sub`, `reward_template`, `quest_template`, `psych_instrument`, `psych_facet`, `psych_item`, `learning_material`, `learning_material_sub`, `learning_material_revision`, `material_type_template`, `material_topic_seed`.
 
@@ -192,6 +193,26 @@ Notes:
 - `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` are the three env vars available inside a deployed Supabase Edge Function. The first two are injected automatically by the platform; only `SUPABASE_SERVICE_ROLE_KEY` must be set as a secret (see DEPLOY_STEPS). Nothing is hardcoded.
 - `verify_jwt` is left at its default (on). The function still re-verifies via `getUser()` to obtain the uid — the gateway JWT check and the in-function check are complementary. No config change needed.
 - No schema migration. This is function-only; it satisfies the "ZERO migration for the publish track" constraint and does not collide with the parallel V3 chat (which owns `supabase/functions/` for the Learn pipeline — this adds a *new sibling* directory `delete-account/`, no shared files touched).
+
+## Sign in with Apple — revogar antes de excluir
+Added after the listing above was written; the file in `supabase/functions/delete-account/index.ts` is the source of truth.
+
+- **What it does.** App Store Review Guideline 5.1.1(v) asks apps that offer Sign in with Apple to revoke the person's tokens when the account is deleted (Apple TN3194). At sign-in the `apple-credential` function stores a refresh token in `public.apple_credential` (migration `apple_credential`; RLS on, no policy, no client privileges). `delete-account` reads that row and calls `https://appleid.apple.com/auth/revoke` BEFORE `deleteUser`, because the row goes away with the cascade. The shared code is `supabase/functions/_shared/apple.ts`.
+- **Secrets (names only; the owner creates them in the dashboard, Edge Functions → Secrets).** `APPLE_SIGNIN_TEAM_ID`, `APPLE_SIGNIN_KEY_ID`, `APPLE_SIGNIN_PRIVATE_KEY` (the content of the `.p8`). No value goes in the repository, a chat, an e-mail or a log.
+- **The answer gains one field.** `200 { "ok": true, "apple": <value> }`:
+
+| `apple` | Meaning |
+|---|---|
+| `none` | the account has no Apple identity and no stored token (every e-mail and Google account) |
+| `revoked` | Apple confirmed the revocation |
+| `no_token` | Apple account, but no token was ever stored |
+| `failed` | Apple refused or could not be reached (2 tries when unreachable) |
+| `not_configured` | the `APPLE_SIGNIN_*` secrets are missing |
+
+For the last three the app shows Apple's manual path (iPhone Settings › name › Sign in with Apple › Perceva). App versions that do not know the field ignore it.
+
+- **Deletion never depends on Apple.** The revocation step cannot throw and cannot end the request: Apple down, a missing table, a missing token or missing secrets are logged (`apple revoke: …`, never the token) and the account is deleted all the same. With the table in place, the `none` path logs nothing.
+- **Deploy.** `delete-account` keeps the gateway mode it has today (see the note above: `verify_jwt` on); `apple-credential` is deployed with `--no-verify-jwt` and checks the JWT itself.
 
 ## Client wiring — APLICAR no dia (depois do deploy)
 Three surgical edits to files owned here for the diff (`profile.tsx`, `pt.ts`, `en.ts`). All self-contained; no new imports needed (`supabase`, `confirmAction`, `showInfo`, `useRouter`, `t` are already imported in `profile.tsx`).

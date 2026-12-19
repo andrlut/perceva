@@ -49,3 +49,11 @@ inspector_port = 8083
 [functions.perceva-mcp]
 enabled = true
 verify_jwt = false
+
+# Keeps the Sign in with Apple refresh token used at account deletion.
+# verify_jwt=false, the same way perceva-ai is deployed: the gateway check is
+# tied to the legacy signing secret; the function verifies the JWT itself
+# (Bearer → auth.getUser) before anything else.
+[functions.apple-credential]
+enabled = true
+verify_jwt = false
