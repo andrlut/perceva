@@ -183,13 +183,18 @@ select pg_temp.check_('retry: no second pay, no duplicate practice, no new histo
   and (select count(*) = 3 from public.task where character_id = pg_temp.u(1))
   and (select count(*) = 16 from public.assessment_log where character_id = pg_temp.u(1))
   and (select count(*) = 1 from public.mood_log where character_id = pg_temp.u(1)));
+-- The call goes in one statement and the reads in a later one: a statement does not
+-- see the rows written by a function it calls itself.
+insert into r values ('a3', public.apply_onboarding(pg_temp.base_() || '{"mode":"update"}'::jsonb));
+insert into r values ('a4', public.apply_onboarding(pg_temp.base_()
+  || jsonb_build_object('local_date', pg_temp.day_(now() + interval '1 day'))));
 select pg_temp.check_('same draft resent as update, or after midnight: still already_applied',
-  public.apply_onboarding(pg_temp.base_() || '{"mode":"update"}'::jsonb) ->> 'status' = 'already_applied'
-  and public.apply_onboarding(pg_temp.base_()
-        || jsonb_build_object('local_date', pg_temp.day_(now() + interval '1 day'))) ->> 'status' = 'already_applied'
+  (select v ->> 'status' = 'already_applied' from r where k = 'a3')
+  and (select v ->> 'status' = 'already_applied' from r where k = 'a4')
   and (select count(*) = 1 from public.task_completion where character_id = pg_temp.u(1)));
+insert into r values ('a5', public.apply_onboarding(pg_temp.base_() || '{"best_time":"evening"}'::jsonb));
 select pg_temp.check_('a different draft in mode new on the same account: existing_account, nothing changes',
-  public.apply_onboarding(pg_temp.base_() || '{"best_time":"evening"}'::jsonb) ->> 'status' = 'existing_account'
+  (select v ->> 'status' = 'existing_account' from r where k = 'a5')
   and (select best_time = 'morning' from public.profile_context where character_id = pg_temp.u(1))
   and (select count(*) = 16 from public.assessment_log where character_id = pg_temp.u(1)));
 
@@ -218,8 +223,9 @@ select pg_temp.check_('existing_account writes nothing at all',
 select pg_temp.as_(3);
 insert into public.dimension_note (character_id, dimension_id, matters, want)
   values (pg_temp.u(3), 'health', true, 'Dormir bem');
+insert into r values ('n1', public.apply_onboarding(pg_temp.base_()));
 select pg_temp.check_('account with only a Norte note: existing_account',
-  public.apply_onboarding(pg_temp.base_()) ->> 'status' = 'existing_account'
+  (select v ->> 'status' = 'existing_account' from r where k = 'n1')
   and not exists (select 1 from public.task where character_id = pg_temp.u(3)));
 
 -- ─── 4. update mode ────────────────────────────────────────────────────────
