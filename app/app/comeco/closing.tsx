@@ -109,8 +109,10 @@ export default function ClosingScreen() {
       }
     >
       <View style={styles.intro}>
-        {/* "Tomorrow" is only said when a saved practice is open tomorrow. */}
-        {post.opensTomorrow ? <Text style={styles.tomorrow}>{t('onboarding.closing.tomorrow')}</Text> : null}
+        {/* "Tomorrow, tick again": only when a saved practice is open tomorrow and the first one was really marked. */}
+        {post.opensTomorrow && post.voted ? (
+          <Text style={styles.tomorrow}>{t('onboarding.closing.tomorrow')}</Text>
+        ) : null}
         <Text style={styles.body}>{t('onboarding.closing.body')}</Text>
       </View>
       {post.voteDropped ? (
