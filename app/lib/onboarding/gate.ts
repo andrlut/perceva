@@ -6,7 +6,7 @@ import { isTerminal } from '@/lib/tour/constants';
 import { useTourStore } from '@/lib/tour/store';
 
 import { isSaveable } from './core/draft';
-import { decideOnbGate, type OnbGateInput } from './core/gate';
+import { decideOnbGate, passesNow, type OnbGateInput } from './core/gate';
 import { countOnb } from './counter';
 import { devOverrides } from './devOverrides';
 import { useOnbDevice } from './device';
@@ -23,10 +23,12 @@ import { isDeferredStale, retryDeferredSave, useOnbSaveSession } from './save';
  *
  * With ONBOARDING_V2_ENABLED off the hook answers
  * `{ ready: true, target: 'none', holdOldTour: false }` on the first render
- * and `AuthGate` behaves as before this work. Two things still run in the
+ * and `AuthGate` behaves as before this work. Three things still run in the
  * background then: a device that signs in is remembered as "had an account"
- * (so it is never offered the flow later), and an account the flow already
- * saved gets its tour stamp.
+ * (so the flow is never offered signed out there again), every account that
+ * reaches the normal app is remembered in `device.passed` (so it is never
+ * pulled into the flow later, however long its first session lasts), and an
+ * account the flow already saved gets its tour stamp.
  */
 
 /**
@@ -80,7 +82,13 @@ export function isFreshAccount(createdAt: string | null, lastSignInAt: string | 
  * flow, nothing saved. Only ever used with the flag off (with it on, `ready`
  * waits for the record).
  */
-const UNREAD_DEVICE: OnbGateInput['device'] = { variant: null, hadSession: true, saved: null, post: null };
+const UNREAD_DEVICE: OnbGateInput['device'] = {
+  variant: null,
+  hadSession: true,
+  passed: [],
+  saved: null,
+  post: null,
+};
 
 /** The silent retry of a deferred save waits this long after the session is known. */
 const DEFERRED_RETRY_DELAY_MS = 4000;
@@ -152,7 +160,7 @@ export function useOnboardingGate(input: UseOnbGateInput): OnbGate {
   }, [firstSession]);
 
   const deferredStale = !deferredThisLaunch && isDeferredStale(draft, launchMs);
-  const decision = decideOnbGate({
+  const gateInput: OnbGateInput = {
     flagOn: ONBOARDING_V2_ENABLED,
     device: device ?? UNREAD_DEVICE,
     draft,
@@ -162,7 +170,19 @@ export function useOnboardingGate(input: UseOnbGateInput): OnbGate {
     draftSaveable: !!draft && isSaveable(draft),
     deferredStale,
     devForce,
-  });
+  };
+  const decision = decideOnbGate(gateInput);
+
+  // Every account the gate lets through to the normal app is remembered on
+  // the device, and the decision never adopts it afterwards: an account that
+  // did the old intro and pack while the flag was off, or beside another
+  // account's draft, stays out of the flow when the flag comes back or that
+  // draft expires. Runs with the flag off too, hence `storesReady` and not
+  // `ready` (which is true then before the record is read).
+  const passedNow = storesReady && !isLoading && !!device && passesNow(gateInput, decision);
+  useEffect(() => {
+    if (passedNow && userId) void useOnbDevice.getState().markPassed(userId);
+  }, [passedNow, userId]);
 
   // Older account, answers too incomplete to save: the login screen said so.
   const discardDraft = ready && decision.discardDraft;

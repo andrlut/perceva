@@ -31,6 +31,8 @@ interface OnbDeviceState {
   /** Draws the flow of this install, once. A device that ever had a session is never assigned. */
   assignVariant: () => Promise<void>;
   markHadSession: () => Promise<void>;
+  /** Remembers an account the gate let through to the normal app: it is never adopted into the flow later. */
+  markPassed: (uid: string) => Promise<void>;
   /** Remembers a funnel dedupe key. */
   markSeen: (key: string) => Promise<void>;
   setReferrer: (referrer: OnbDevice['referrer']) => Promise<void>;
@@ -63,6 +65,7 @@ function blank(hadSession: boolean): OnbDevice {
     variant: null,
     assignedAt: null,
     hadSession,
+    passed: [],
     seen: [],
     referrer: null,
     saved: null,
@@ -161,6 +164,8 @@ export const useOnbDevice = create<OnbDeviceState>((set, get) => {
       ),
 
     markHadSession: () => update((d) => (d.hadSession ? d : { ...d, hadSession: true })),
+
+    markPassed: (uid) => update((d) => (d.passed.includes(uid) ? d : { ...d, passed: [...d.passed, uid] })),
 
     markSeen: (key) => update((d) => (d.seen.includes(key) ? d : { ...d, seen: [...d.seen, key] })),
 

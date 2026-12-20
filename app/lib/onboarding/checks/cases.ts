@@ -358,10 +358,12 @@ export interface GateCase {
 const U = 'user-a';
 const OTHER = 'user-b';
 
-const NEW_INSTALL: OnbGateInput['device'] = { variant: 'new', hadSession: false, saved: null, post: null };
+const NEW_INSTALL: OnbGateInput['device'] = { variant: 'new', hadSession: false, passed: [], saved: null, post: null };
 /** A new-flow device after its first session. */
-const SEEN: OnbGateInput['device'] = { variant: 'new', hadSession: true, saved: null, post: null };
-const RETURNING: OnbGateInput['device'] = { variant: null, hadSession: true, saved: null, post: null };
+const SEEN: OnbGateInput['device'] = { variant: 'new', hadSession: true, passed: [], saved: null, post: null };
+const RETURNING: OnbGateInput['device'] = { variant: null, hadSession: true, passed: [], saved: null, post: null };
+/** A new-flow device where the gate already let account U through to the normal app. */
+const PASSED: OnbGateInput['device'] = { ...SEEN, passed: [U] };
 
 function savedAs(outcome: 'applied' | 'updated' | 'kept' | 'deferred', tourStamped: boolean, uid: string = U): NonNullable<OnbGateInput['device']['saved']> {
   return { uid, outcome, voted: outcome === 'applied', tourStamped, at: '2026-12-23T12:00:00.000Z' };
@@ -425,6 +427,101 @@ export const GATE_CASES: GateCase[] = [
   { name: 'a hold never applies to another account', input: signedIn({ userId: OTHER, device: { ...SEEN, saved: savedAs('applied', false) } }), decision: decision('none') },
   { name: 'signed out never holds', input: signedOut({ device: { ...NEW_INSTALL, saved: savedAs('applied', false) } }), decision: decision('flow') },
   { name: 'dev panel forces the flow with the flag off', input: signedOut({ flagOn: false, device: RETURNING, devForce: true }), decision: decision('flow') },
+  // GATE-1: an account the gate already let through to the normal app is never adopted, however long its first session lasts.
+  { name: 'passed: first session still open, no draft, new-flow device: not adopted (row 5d does not apply)', input: signedIn({ freshAccount: true, device: PASSED }), decision: decision('none') },
+  { name: 'passed: first session still open, a draft nobody owns: not adopted, not discarded (row 5b does not apply)', input: signedIn({ freshAccount: true, draft: draftAt({}), device: PASSED }), decision: decision('none') },
+  { name: 'passed: older session, complete draft nobody owns: no save step, not discarded (row 5e does not apply)', input: signedIn({ draft: draftAt({}), draftSaveable: true, device: PASSED }), decision: decision('none') },
+  { name: 'passed: older session, incomplete draft nobody owns: left to expire (row 5c without the discard)', input: signedIn({ draft: draftAt({}), device: PASSED }), decision: decision('none') },
+  { name: "passed is per account: another account's entry does not stop row 5d", input: signedIn({ freshAccount: true, device: { ...SEEN, passed: [OTHER] } }), decision: decision('flow', { adoptDraft: true }) },
+  { name: "passed is per account: another account's entry does not stop row 5b", input: signedIn({ freshAccount: true, draft: draftAt({}), device: { ...SEEN, passed: [OTHER] } }), decision: decision('flow', { adoptDraft: true }) },
+  // The rows above the rule are untouched by it.
+  { name: 'passed does not hide a draft at the account step: save step (row 5)', input: signedIn({ draft: draftAt({ reached: true }), draftSaveable: true, device: PASSED }), decision: decision('flow') },
+  { name: "passed does not hide the account's own draft (row 5b later)", input: signedIn({ draft: draftAt({ uid: U }), device: PASSED }), decision: decision('flow') },
+  { name: 'passed does not hide the last screens (row 6)', input: signedIn({ device: { ...PASSED, saved: savedAs('applied', false), post: { uid: U, screen: 'closing', motive: null, voted: false, kept: null, area: 'mind', opensTomorrow: false, voteDropped: false } } }), decision: decision('flow', { holdOldTour: true }) },
+  { name: 'passed (as every deferred account is): row 15 unchanged', input: signedIn({ draft: draftAt({ reached: true, uid: U, deferred: true }), draftSaveable: true, device: { ...PASSED, saved: savedAs('deferred', true) } }), decision: decision('none') },
+  { name: 'passed (as every deferred account is): row 15b still opens the save step', input: signedIn({ draft: draftAt({ uid: U, deferred: true }), draftSaveable: true, deferredStale: true, device: { ...PASSED, saved: savedAs('deferred', true) } }), decision: decision('flow') },
+  { name: 'passed changes nothing signed out (row 2 by hadSession)', input: signedOut({ device: PASSED }), decision: decision('none') },
+];
+
+/**
+ * Whether a decision lets the account through to the normal app for the first
+ * time on this device (the hook then records it in `device.passed`).
+ */
+export const PASSES_CASES: { name: string; input: OnbGateInput; passes: boolean }[] = [
+  { name: 'flag off, signed in: recorded', input: signedIn({ flagOn: false, freshAccount: true }), passes: true },
+  { name: 'flag off, signed out: nobody to record', input: signedOut({ flagOn: false }), passes: false },
+  { name: 'row 8: older account, no draft: recorded', input: signedIn({ device: RETURNING }), passes: true },
+  { name: "row 16: beside another account's draft: recorded", input: signedIn({ userId: OTHER, freshAccount: true, draft: draftAt({ uid: U }) }), passes: true },
+  { name: 'row 7: flow finished: recorded', input: signedIn({ device: { ...SEEN, saved: savedAs('applied', false) } }), passes: true },
+  { name: 'row 15: deferred: recorded', input: signedIn({ draft: draftAt({ reached: true, uid: U, deferred: true }), draftSaveable: true, device: { ...SEEN, saved: savedAs('deferred', false) } }), passes: true },
+  { name: 'row 5c: the render that discards the draft records nothing', input: signedIn({ draft: draftAt({}) }), passes: false },
+  { name: 'row 5c: the next render, without the draft, records', input: signedIn({}), passes: true },
+  { name: 'row 5d: adopted into the flow: not recorded', input: signedIn({ freshAccount: true }), passes: false },
+  { name: 'row 5b: adopted into the flow: not recorded', input: signedIn({ freshAccount: true, draft: draftAt({}) }), passes: false },
+  { name: 'row 5e: sent to the save step: not recorded', input: signedIn({ draft: draftAt({}), draftSaveable: true }), passes: false },
+  { name: 'row 5: at the save step: not recorded', input: signedIn({ draft: draftAt({ reached: true }), draftSaveable: true }), passes: false },
+  { name: 'row 6: last screens pending: not recorded', input: signedIn({ device: { ...SEEN, saved: savedAs('applied', false), post: { uid: U, screen: 'mood', motive: null, voted: false, kept: null, area: 'mind', opensTomorrow: false, voteDropped: false } } }), passes: false },
+  { name: 'already recorded: nothing to write', input: signedIn({ device: PASSED }), passes: false },
+  { name: 'dev panel forcing the flow: not recorded', input: signedIn({ flagOn: false, devForce: true }), passes: false },
+];
+
+/**
+ * One launch (or one change of state) as the gate sees it. The runner carries
+ * `device.passed` from step to step, so the value written here is not used.
+ */
+export interface GateStep {
+  note: string;
+  input: OnbGateInput;
+  target: 'flow' | 'none';
+  adoptDraft?: boolean;
+}
+
+function step(note: string, input: OnbGateInput, target: 'flow' | 'none', adoptDraft?: boolean): GateStep {
+  return { note, input, target, adoptDraft };
+}
+
+/**
+ * The two paths of GATE-1, launch by launch. Each one ended with an account
+ * that had done the old intro and pack being adopted into the flow.
+ */
+export const GATE_SEQUENCES: { name: string; steps: GateStep[] }[] = [
+  {
+    name: 'GATE-1 path 1: flag on, off (sign-up and old tour), on again',
+    steps: [
+      step('flag on, first install: welcome, the person leaves', signedOut({}), 'flow'),
+      step('flag off: login screen', signedOut({ flagOn: false }), 'none'),
+      step('flag off: signs up, old intro and pack', signedIn({ flagOn: false, freshAccount: true }), 'none'),
+      step('flag on again, same first session: stays in the app', signedIn({ freshAccount: true }), 'none'),
+      step('and on every later launch', signedIn({ freshAccount: true }), 'none'),
+    ],
+  },
+  {
+    name: 'GATE-1 path 1 with the draft started before the flag went off',
+    steps: [
+      step('flag on: the person answers two screens and leaves', signedOut({ draft: draftAt({}) }), 'flow'),
+      step('flag off: signs up, old intro and pack', signedIn({ flagOn: false, freshAccount: true, draft: draftAt({}) }), 'none'),
+      step('flag on again: the leftover draft does not pull the account in', signedIn({ freshAccount: true, draft: draftAt({}) }), 'none'),
+      step('the draft expired: still nothing', signedIn({ freshAccount: true }), 'none'),
+    ],
+  },
+  {
+    name: "GATE-1 path 2: B signs up beside A's bound draft, which then expires",
+    steps: [
+      step('A, made by accident under "Já tenho conta" before "Começar": adopted (row 5d)', signedIn({ freshAccount: true }), 'flow', true),
+      step('A in the flow, draft bound', signedIn({ freshAccount: true, draft: draftAt({ uid: U }) }), 'flow'),
+      step('"Usar outra conta": signed out, login screen (row 17)', signedOut({ device: SEEN, draft: draftAt({ uid: U }) }), 'none'),
+      step('B signs up on the login screen: normal app, old tour (row 16)', signedIn({ userId: OTHER, freshAccount: true, draft: draftAt({ uid: U }) }), 'none'),
+      step("14 days later A's draft is gone, B never signed in again: stays in the app", signedIn({ userId: OTHER, freshAccount: true }), 'none'),
+      step('A comes back to this phone in a new session: older account, normal app', signedIn({}), 'none'),
+    ],
+  },
+  {
+    name: 'row 5d still works for a brand-new account on the same device afterwards',
+    steps: [
+      step('B was let through (flag off)', signedIn({ userId: OTHER, flagOn: false, freshAccount: true }), 'none'),
+      step('a third account, brand-new, flag on: adopted', signedIn({ userId: 'user-c', freshAccount: true }), 'flow', true),
+    ],
+  },
 ];
 
 /* ------------------------------------------------------------------ payload */

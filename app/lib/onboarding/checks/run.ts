@@ -25,7 +25,7 @@ import {
   ratingsComplete,
   reviveDraft,
 } from '../core/draft';
-import { decideOnbGate } from '../core/gate';
+import { decideOnbGate, passesNow } from '../core/gate';
 import { accountButtons, nextScreen, prevScreen, progress, resumeScreen } from '../core/machine';
 import { mirrorLines } from '../core/mirror';
 import { buildPayload, isSaveable as isSaveableFromPayload, rhythmToBestTime, rhythmToReminder } from '../core/payload';
@@ -39,6 +39,7 @@ import {
   EXPIRE_CASES,
   FRESHEN_CASES,
   GATE_CASES,
+  GATE_SEQUENCES,
   INCOMPLETE_CASES,
   MACHINE_CASES,
   MIRROR_CASES,
@@ -47,6 +48,7 @@ import {
   PAYLOAD_CASES,
   PAYLOAD_FULL,
   PAYLOAD_KEYS,
+  PASSES_CASES,
   PROGRESS_CASES,
   REASON_CASES,
   REFERRER_CASES,
@@ -202,6 +204,18 @@ group('referrer', () => {
 
 group('gate', () => {
   for (const c of GATE_CASES) check(`gate ${c.name}`, decideOnbGate(c.input), c.decision);
+  for (const c of PASSES_CASES) check(`passesNow ${c.name}`, passesNow(c.input, decideOnbGate(c.input)), c.passes);
+  // Launch by launch, doing what the hook does: an account the decision lets
+  // through is written into `device.passed` before the next step.
+  for (const seq of GATE_SEQUENCES) {
+    let passedAccounts: string[] = [];
+    seq.steps.forEach((s, n) => {
+      const input = { ...s.input, device: { ...s.input.device, passed: passedAccounts } };
+      const got = decideOnbGate(input);
+      check(`gate sequence ${seq.name}, step ${n + 1} (${s.note})`, [got.target, got.adoptDraft], [s.target, s.adoptDraft ?? false]);
+      if (passesNow(input, got) && input.userId !== null) passedAccounts = [...passedAccounts, input.userId];
+    });
+  }
 });
 
 group('payload', () => {

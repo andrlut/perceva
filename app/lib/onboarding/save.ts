@@ -136,12 +136,16 @@ export async function bindDraftTo(userId: string): Promise<boolean> {
  * "Usar outra conta" on the existing-account choice: the one place a draft is
  * unbound, and only by the person's own tap. Nothing was written to that
  * account; the answers stay on the phone and the next sign-in comes back to
- * the save step.
+ * the save step. `reached` is what guarantees that for every account: a
+ * draft that got here without the account screen (signed in early) would
+ * otherwise be invisible to an account this device already let through.
  */
 export async function leaveForAnotherAccount(): Promise<void> {
-  await useOnbDraft
-    .getState()
-    .patch((d) => ({ ...d, account: { ...d.account, uid: null }, save: { ...d.save, existing: false } }));
+  await useOnbDraft.getState().patch((d) => ({
+    ...d,
+    account: { ...d.account, uid: null, reached: true },
+    save: { ...d.save, existing: false },
+  }));
   try {
     await supabase.auth.signOut();
   } catch {

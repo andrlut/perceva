@@ -146,6 +146,11 @@ export interface OnbDevice {
   assignedAt: string | null;
   /** True once any account was ever seen on this device. Never goes back to false. */
   hadSession: boolean;
+  /**
+   * Accounts the gate already let through to the normal app on this device,
+   * flag on or off. None of them is ever adopted into the flow afterwards.
+   */
+  passed: string[];
   /** Dedupe keys of funnel steps already counted or queued. */
   seen: string[];
   /** Install-referrer check, done at most once. */
