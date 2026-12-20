@@ -147,10 +147,19 @@ Deno.serve(async (req) => {
     // app calling again: try twice here.
     let storeError: string | null = null;
     for (let attempt = 1; attempt <= 2; attempt++) {
-      const { error } = await admin.from('apple_credential').upsert(row, { onConflict: 'user_id' });
+      const { error, status } = await admin
+        .from('apple_credential')
+        .upsert(row, { onConflict: 'user_id' });
+      // Decided on the error object and the HTTP status, never on the error
+      // text: a gateway error can come with an empty body or no `message`.
+      if (!error && status >= 200 && status < 300) {
+        storeError = null;
+        break;
+      }
       // message only: `error.details` prints the failing row, token included
-      storeError = error ? error.message : null;
-      if (!storeError) break;
+      const message: unknown = error?.message;
+      storeError =
+        typeof message === 'string' && message ? message.slice(0, 300) : `http_${status}`;
     }
     if (storeError) {
       log(user.id, 'store_failed', { detail: storeError });
