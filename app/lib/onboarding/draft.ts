@@ -194,6 +194,21 @@ export const useOnbDraft = create<OnbDraftState>((set, get) => {
   };
 });
 
+/**
+ * Account deletion: the draft bound to that account (a save the person
+ * deferred, or one that never got an answer) goes with it, so its answers,
+ * sentences and e-mail address do not outlive the account on the phone.
+ * A draft of another account, or of nobody, is left alone. Never throws.
+ */
+export async function forgetDraftOfAccount(userId: string): Promise<void> {
+  try {
+    await useOnbDraft.getState().load();
+    if (useOnbDraft.getState().draft?.account.uid === userId) await useOnbDraft.getState().reset();
+  } catch {
+    // best effort: the account is deleted either way
+  }
+}
+
 if (__DEV__) {
   // The bundled tables must mirror the app's own. A mismatch is a bug in the bundle, not in the person's data.
   const sameAreas = AREA_ORDER.join() === DIMENSION_ORDER.join();

@@ -213,7 +213,9 @@ export function useOnboardingGate(input: UseOnbGateInput): OnbGate {
     void (async () => {
       const store = useOnbDraft.getState();
       await store.start();
-      await store.patch((d) => (d.account.uid === null ? { ...d, account: { ...d.account, uid: userId } } : d));
+      await store.patch((d) =>
+        d.account.uid === null ? { ...d, account: { ...d.account, uid: userId, pendingEmail: null } } : d,
+      );
     })();
   }, [adoptDraft, userId]);
 

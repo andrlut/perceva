@@ -164,7 +164,8 @@ export async function bindDraftTo(userId: string): Promise<boolean> {
   if (!draft) return false;
   if (draft.account.uid === userId) return true;
   if (draft.account.uid !== null) return false;
-  await store.patch((d) => ({ ...d, account: { ...d.account, uid: userId } }));
+  // The address of a sign-up that waited for its code is of no use once the account exists.
+  await store.patch((d) => ({ ...d, account: { ...d.account, uid: userId, pendingEmail: null } }));
   return useOnbDraft.getState().draft?.account.uid === userId;
 }
 
