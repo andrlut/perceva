@@ -7,6 +7,9 @@
 /** Master switch of the new onboarding. false = the app behaves exactly as before this work. */
 export const ONBOARDING_V2_ENABLED: boolean = false;
 
+/** The site has the same six-ratings question. Turn on when the site page is published. */
+export const SITE_QUIZ_LIVE: boolean = false;
+
 /** Share of eligible first installs that get the new flow, 0..1. Each install is assigned once. */
 export const ONBOARDING_V2_SHARE: number = 1;
 

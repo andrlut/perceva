@@ -12,6 +12,7 @@ import { useT } from '@/lib/i18n';
 import { AREA_ORDER, type AreaId } from '@/lib/onboarding/core/types';
 import { useOnbDraft } from '@/lib/onboarding/draft';
 import { onbStep } from '@/lib/onboarding/events';
+import { SITE_QUIZ_LIVE } from '@/lib/onboarding/flags';
 import { areaLabel, fmtScore } from '@/lib/onboarding/format';
 import { ONB_RESOLVER_HREF, useOnbNav } from '@/lib/onboarding/nav';
 import { tokens } from '@/theme';
@@ -35,6 +36,7 @@ export default function OnbRatingsScreen() {
   const nav = useOnbNav('ratings');
   const hasDraft = useOnbDraft((s) => s.draft !== null);
   const ratings = useOnbDraft((s) => s.draft?.ratings) ?? NO_RATINGS;
+  const fromSite = useOnbDraft((s) => s.draft?.fromSite ?? false);
   const windowWidth = useWindowDimensions().width;
   const [listWidth, setListWidth] = useState<number | null>(null);
 
@@ -114,7 +116,8 @@ export default function OnbRatingsScreen() {
 
       <View style={styles.notes}>
         <Text style={styles.note}>{t('onboarding.ratings.note')}</Text>
-        <Text style={styles.note}>{t('onboarding.ratings.site')}</Text>
+        {/* Speaks of the site's questionnaire: only once it exists, or to someone whose ratings came from it. */}
+        {SITE_QUIZ_LIVE || fromSite ? <Text style={styles.note}>{t('onboarding.ratings.site')}</Text> : null}
       </View>
     </OnbScreen>
   );
