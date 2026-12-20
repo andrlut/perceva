@@ -60,8 +60,9 @@ export default function OnbAreasScreen() {
   const chosen = draft.norte.areas;
   const targets = draft.norte.targets;
   const full = chosen.length >= MAX_AREAS;
-  // The hint describes the stepper, so it goes under the first chosen area that has one (not one already at 5).
-  const hintAt = AREA_ORDER.find((a) => chosen.includes(a) && (ratings[a] ?? 0) < MAX_RATING) ?? null;
+  // The hint says the Norte starts one point above today's rating, so it goes under the first chosen
+  // area where that is true (rated 4 or less: at 4.5 it starts half a point above, at 5 there is no stepper).
+  const hintAt = AREA_ORDER.find((a) => chosen.includes(a) && (ratings[a] ?? 0) <= MAX_RATING - 1) ?? null;
   // A suggestion only while it singles something out: three or more tied areas say nothing.
   const lowest = lowestAreas(ratings);
   const tagged = lowest.length <= MAX_AREAS ? lowest : [];
