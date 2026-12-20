@@ -148,6 +148,13 @@ export interface AppleSignInOptions {
    * translated neutral word. Without it the profile keeps the prefix.
    */
   fallbackName?: string;
+  /**
+   * Called when the profile name was settled AFTER `signInWithApple` had
+   * already answered: the awaited write gave up (4 s) and the detached
+   * second try reached the server. Refetch `characterKeys.me()`. Never
+   * called when the answer carried `nameUpdated: true`.
+   */
+  onNameApplied?: () => void;
 }
 
 // ── The name Apple gives once ────────────────────────────────────────────────
@@ -195,16 +202,66 @@ async function readPendingName(): Promise<PendingName | null> {
   }
 }
 
+/** The conditional UPDATE: it only matches a row that still holds one of the
+ *  `replaceable` (server-given) names, so sending it twice is harmless. */
+function writeName(userId: string, name: string, replaceable: string[]) {
+  return supabase
+    .from('profile')
+    .update({ display_name: name })
+    .eq('id', userId)
+    .in('display_name', replaceable)
+    .select('id');
+}
+
+/**
+ * Second and last try of the name write, after the awaited one failed or was
+ * cut at 4 s. Detached: no time limit, never awaited by the sign-in, never
+ * throws. Without it nothing would try again while the person stays signed
+ * in, and a hidden-e-mail account would keep the relay prefix as its name.
+ * `onSettled` runs when the server answered without an error, whether or not
+ * a row changed here: the request that was cut may have landed, and then
+ * the name is already there but the app has not read it.
+ */
+async function retryNameWrite(
+  userId: string,
+  name: string,
+  replaceable: string[],
+  pendingSub: string | null,
+  waitFirst: boolean,
+  onSettled: (() => void) | undefined,
+): Promise<void> {
+  try {
+    // The first try failed at once (no connection, most likely): give it a moment.
+    if (waitFirst) await new Promise((resolve) => setTimeout(resolve, 3000));
+    const { error } = await writeName(userId, name, replaceable);
+    // On an error the note stays: the next Apple sign-in on this phone tries again.
+    if (error) return;
+    if (pendingSub) {
+      // Only the note of this sign-in: another Apple Account may have left one since.
+      const note = await readPendingName();
+      if (note && note.sub === pendingSub) {
+        await AsyncStorage.removeItem(PENDING_NAME_KEY).catch(() => {});
+      }
+    }
+    onSettled?.();
+  } catch {
+    // Same as an error: the note stays.
+  }
+}
+
 /**
  * Write the name to profile.display_name, but ONLY over a value the server
  * put there (the e-mail prefix or 'Adventurer'). One conditional UPDATE, so
  * a name the person already chose is never touched, even in a race.
- * Returns true when a row changed.
+ * Returns true when a row changed within the awaited try. When that try
+ * fails, one detached try follows (retryNameWrite) and reports through
+ * `onLateWrite`.
  */
 async function applyAppleName(
   user: User,
   appleSub: string,
   fallbackName: string | undefined,
+  onLateWrite?: () => void,
 ): Promise<boolean> {
   const email = user.email ?? '';
   const prefix = email.split('@')[0] ?? '';
@@ -227,22 +284,26 @@ async function applyAppleName(
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), 4000);
   try {
-    const { data, error } = await supabase
-      .from('profile')
-      .update({ display_name: name })
-      .eq('id', user.id)
-      .in('display_name', replaceable)
-      .select('id')
-      .abortSignal(abort.signal);
-    // On an error the note stays: the next Apple sign-in on this phone tries again.
-    if (error) return false;
-    if (fromApple) await AsyncStorage.removeItem(PENDING_NAME_KEY).catch(() => {});
-    return (data?.length ?? 0) > 0;
+    const { data, error } = await writeName(user.id, name, replaceable).abortSignal(abort.signal);
+    if (!error) {
+      if (fromApple) await AsyncStorage.removeItem(PENDING_NAME_KEY).catch(() => {});
+      return (data?.length ?? 0) > 0;
+    }
   } catch {
-    return false;
+    // handled below, like an error
   } finally {
     clearTimeout(timer);
   }
+  // The sign-in does not wait any longer; the note stays until a write lands.
+  void retryNameWrite(
+    user.id,
+    name,
+    replaceable,
+    fromApple ? appleSub : null,
+    !abort.signal.aborted,
+    onLateWrite,
+  );
+  return false;
 }
 
 // ── The authorization code, for revocation at account deletion ───────────────
@@ -359,7 +420,12 @@ export async function signInWithApple(options: AppleSignInOptions = {}): Promise
 
     // From here the session exists and AuthGate may already be routing.
     if (credential.authorizationCode) void storeAppleCredential(credential.authorizationCode);
-    const nameUpdated = await applyAppleName(data.user, credential.user, options.fallbackName);
+    const nameUpdated = await applyAppleName(
+      data.user,
+      credential.user,
+      options.fallbackName,
+      options.onNameApplied,
+    );
     return {
       type: 'success',
       nameUpdated,

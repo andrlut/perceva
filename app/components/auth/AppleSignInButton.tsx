@@ -128,7 +128,11 @@ export function AppleSignInButton({
     if (busy || disabled) return;
     setBusyBoth(true);
     try {
-      const result = await signInWithApple({ fallbackName: t('auth.apple.defaultName') });
+      const result = await signInWithApple({
+        fallbackName: t('auth.apple.defaultName'),
+        // The name write gave up and landed later: refresh the header then.
+        onNameApplied: () => void queryClient.invalidateQueries({ queryKey: characterKeys.me() }),
+      });
       switch (result.type) {
         case 'success':
           // The name landed after the first profile read: refresh the header.
