@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import type { Href } from 'expo-router';
 import { useEffect, useState } from 'react';
+import { AppState } from 'react-native';
 
 import { isTerminal } from '@/lib/tour/constants';
 import { useTourStore } from '@/lib/tour/store';
@@ -100,11 +101,14 @@ const UNREAD_DEVICE: OnbGateInput['device'] = {
   post: null,
 };
 
-/** The silent retry of a deferred save waits this long after the session is known. */
+/** The silent retry of a deferred save waits this long after the session is known, or after the app comes back. */
 const DEFERRED_RETRY_DELAY_MS = 4000;
+/** At most one silent retry in this long, and never two at a time. */
+const DEFERRED_RETRY_MIN_GAP_MS = 60_000;
+let deferredRetryLastAt = 0;
+let deferredRetryBusy = false;
 
-/** Once per launch each. */
-let deferredRetryStarted = false;
+/** Once per launch. */
 let launchFlushStarted = false;
 
 export function useOnboardingGate(input: UseOnbGateInput): OnbGate {
@@ -251,8 +255,10 @@ export function useOnboardingGate(input: UseOnbGateInput): OnbGate {
     if (dropPost) void useOnbDevice.getState().finish();
   }, [dropPost]);
 
-  // A save the person deferred ("later"): one silent retry per launch, only
-  // for the account the draft is bound to. Past the maximum age the gate
+  // A save the person deferred ("later"): a silent retry after the launch and
+  // after each return to the foreground (the note under "later" says "the next
+  // time you open the app", and a phone keeps the app in memory for days),
+  // only for the account the draft is bound to. Past the maximum age the gate
   // shows the save step instead (`deferredStale`), so nothing is retried here.
   const retryDeferred =
     ONBOARDING_V2_ENABLED &&
@@ -264,12 +270,31 @@ export function useOnboardingGate(input: UseOnbGateInput): OnbGate {
     draft.account.uid === userId &&
     !isDeferredStale(draft, launchMs);
   useEffect(() => {
-    if (!retryDeferred || deferredRetryStarted) return;
-    const timer = setTimeout(() => {
-      deferredRetryStarted = true;
-      void retryDeferredSave(queryClient);
-    }, DEFERRED_RETRY_DELAY_MS);
-    return () => clearTimeout(timer);
+    if (!retryDeferred) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const arm = () => {
+      if (timer !== null || deferredRetryBusy) return;
+      if (deferredRetryLastAt !== 0 && Date.now() - deferredRetryLastAt < DEFERRED_RETRY_MIN_GAP_MS) return;
+      timer = setTimeout(() => {
+        timer = null;
+        if (deferredRetryBusy) return;
+        deferredRetryBusy = true;
+        deferredRetryLastAt = Date.now();
+        void retryDeferredSave(queryClient)
+          .catch(() => {})
+          .finally(() => {
+            deferredRetryBusy = false;
+          });
+      }, DEFERRED_RETRY_DELAY_MS);
+    };
+    arm();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') arm();
+    });
+    return () => {
+      if (timer !== null) clearTimeout(timer);
+      sub.remove();
+    };
   }, [retryDeferred, queryClient]);
 
   // Funnel events a failed flush left on the phone: tried again once per

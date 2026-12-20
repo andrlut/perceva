@@ -104,7 +104,15 @@ export const useOnbDraft = create<OnbDraftState>((set, get) => {
 
     // A backup restored months later must not be saved as "today's answers".
     // A deferred draft is never expired in silence: the gate shows the save step again.
-    if (isExpired(stored, Date.now(), ONB_DRAFT_MAX_AGE_DAYS) && !stored.save.deferred) {
+    // The same holds once its silent retry was answered "this account already has
+    // data": `deferred` is cleared then, but the device record still says the save
+    // was deferred for this account, and the keep-or-update choice is what ends it.
+    const awaitingChoice =
+      stored.save.existing &&
+      stored.account.uid !== null &&
+      device?.saved?.outcome === 'deferred' &&
+      device.saved.uid === stored.account.uid;
+    if (isExpired(stored, Date.now(), ONB_DRAFT_MAX_AGE_DAYS) && !stored.save.deferred && !awaitingChoice) {
       await AsyncStorage.removeItem(ONB_DRAFT_KEY);
       if (device && !device.hadSession) await clearLeftovers(stored);
       return null;

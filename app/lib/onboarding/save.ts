@@ -364,12 +364,16 @@ export async function finalizeSave(input: FinalizeInput, queryClient: QueryClien
 }
 
 /**
- * The silent retry of a deferred save, run by the gate once per launch. Sent
- * as `new`, only for the account the draft is bound to. Success shows
- * nothing: the practices simply appear. If the person created something in
+ * The silent retry of a deferred save, run by the gate after each launch and
+ * each return to the foreground (at most once a minute, never two at a time).
+ * Sent as `new`, only for the account the draft is bound to. Success shows
+ * nothing: the practices simply appear. One exception: when a first vote too
+ * old to be paid was left out, the last two screens open, because the
+ * closing screen is where that is said. If the person created something in
  * the meantime the server answers `existing_account`, and the gate then
- * opens the save step on the keep-or-update choice. A failure changes
- * nothing; the next launch tries again.
+ * opens the save step on the keep-or-update choice (`deferred` stays behind
+ * in the device record, so that draft is still never expired in silence). A
+ * failure changes nothing; the next launch or return tries again.
  */
 export async function retryDeferredSave(queryClient: QueryClient): Promise<void> {
   const draft = useOnbDraft.getState().draft;
@@ -386,7 +390,8 @@ export async function retryDeferredSave(queryClient: QueryClient): Promise<void>
 
   if (outcome.kind === 'ok') {
     onbSave(outcome.result.status === 'already_applied' ? 'already_applied' : 'applied', 'new');
-    await recordApplied(now, user, outcome.result, 'new', outcome.voteDropped, false, queryClient);
+    // The vote screen promised the pay at the save: a vote that was dropped is never dropped in silence.
+    await recordApplied(now, user, outcome.result, 'new', outcome.voteDropped, outcome.voteDropped, queryClient);
   } else if (outcome.kind === 'existing') {
     onbSave('existing_account', 'new');
     await useOnbDraft
