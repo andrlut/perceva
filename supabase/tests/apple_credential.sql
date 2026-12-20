@@ -1,4 +1,4 @@
--- Checagens manuais da 20261220000003_apple_credential.sql (tabela fechada
+-- Checagens manuais da 20261219000005_apple_credential.sql (tabela fechada
 -- para os papéis de cliente, uma linha por conta, some junto com a conta).
 -- NÃO é migration e NÃO é pgTAP.
 --

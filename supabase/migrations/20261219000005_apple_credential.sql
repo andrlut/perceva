@@ -1,4 +1,4 @@
--- migration: 20261220000003_apple_credential.sql
+-- migration: 20261219000005_apple_credential.sql
 -- purpose: guardar, por conta, o refresh token do Sign in with Apple, para a
 --          função delete-account revogar a autorização na Apple antes de
 --          excluir a conta (App Store Review Guideline 5.1.1(v); Apple
