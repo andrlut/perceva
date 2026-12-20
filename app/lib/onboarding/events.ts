@@ -137,6 +137,9 @@ function emit(
     });
     return;
   }
+  // Only an install that was given the new flow reports it (every event says
+  // `variant: 'new'`). A flow address opened by link on any other device counts nothing.
+  if (device.variant !== 'new' && !__DEV__) return;
   if (device.seen.includes(key)) return;
   void store.markSeen(key);
   if (counter) countOnb(counter);

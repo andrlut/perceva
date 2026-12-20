@@ -31,6 +31,7 @@ import {
 import { useT } from '@/lib/i18n';
 import { isSaveable } from '@/lib/onboarding/core/draft';
 import { useOnbDraft } from '@/lib/onboarding/draft';
+import { ONBOARDING_V2_ENABLED } from '@/lib/onboarding/flags';
 import { supabase } from '@/lib/supabase';
 import { useKeyboardOverlap } from '@/lib/use-keyboard-height';
 import { tokens } from '@/theme';
@@ -41,9 +42,11 @@ export default function LoginScreen() {
   const router = useRouter();
   const { t } = useT();
   // Opened from the new onboarding ("Continuar com e-mail" / "Já tenho conta").
-  // Without the param nothing below changes.
+  // Without the param nothing below changes; with the flow switched off the
+  // param is ignored (only a hand-made link could carry it then).
   const { onb } = useLocalSearchParams<{ onb?: string }>();
-  const onbOrigin: 'signup' | 'login' | null = onb === 'signup' || onb === 'login' ? onb : null;
+  const onbOrigin: 'signup' | 'login' | null =
+    (ONBOARDING_V2_ENABLED || __DEV__) && (onb === 'signup' || onb === 'login') ? onb : null;
   const onbDraft = useOnbDraft((s) => s.draft);
   const [mode, setMode] = useState<Mode>(onbOrigin === 'signup' ? 'signup' : 'login');
   const [email, setEmail] = useState('');
