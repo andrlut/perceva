@@ -87,7 +87,7 @@ export function useNotificationsSetup(queryClient: QueryClient) {
       if (cancelled || !granted) return;
       await setupNotifications(osLocale, {
         dailyReminder: settings.dailyReminder,
-        moodCheckin: settings.moodCheckinPrompt,
+        moodCheckin: settings.moodCheckinPrompt && settings.moodCheckinPush,
         weeklySummary: settings.weeklySummary,
         brief: { hour: settings.briefHour, minute: settings.briefMinute },
         dayEnd: { hour: settings.dayEndHour, minute: settings.dayEndMinute },
@@ -106,6 +106,7 @@ export function useNotificationsSetup(queryClient: QueryClient) {
     settings.notificationsEnabled,
     settings.dailyReminder,
     settings.moodCheckinPrompt,
+    settings.moodCheckinPush,
     settings.weeklySummary,
     settings.briefHour,
     settings.briefMinute,

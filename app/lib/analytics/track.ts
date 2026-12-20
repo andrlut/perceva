@@ -37,6 +37,7 @@ export type AppEventName =
   | 'pack_done'
   /** Pacote inicial: pulou. */
   | 'pack_skipped'
+  | import('./onboardingEvents').OnboardingEventName
   /** Tour: um módulo terminou (module, outcome = completed | skipped, step). */
   | 'tour_module'
   /** Tour: "Sair do tour" (module, step de onde saiu). */

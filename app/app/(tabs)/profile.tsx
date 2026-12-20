@@ -24,6 +24,7 @@ import { isAppleSignInAvailable, useSession } from '@/lib/auth';
 import { useT } from '@/lib/i18n';
 import { NAV_V2_ENABLED, navBackHref } from '@/lib/nav';
 import { MODULE_REGISTRY, moduleTextKey, useModules, useSetModule } from '@/lib/modules';
+import { forgetDraftOfAccount } from '@/lib/onboarding/draft';
 import {
   useLoadedSettings,
   useSettingsStore,
@@ -136,6 +137,7 @@ export default function SettingsScreen() {
   const dayEndPassedToday =
     settings.notificationsEnabled &&
     settings.moodCheckinPrompt &&
+    settings.moodCheckinPush &&
     settings.dayEndHour * 60 + settings.dayEndMinute < nowMinutes;
   const briefPassedToday =
     settings.notificationsEnabled &&
@@ -182,6 +184,8 @@ export default function SettingsScreen() {
       return;
     }
     setIsDeleting(true);
+    // Read before the call: the session is gone once the account is.
+    const deletedUserId = session.user?.id ?? null;
     try {
       // Permanently deletes the auth user + cascades all personal data,
       // server-side (supabase/functions/delete-account). Then sign out so the
@@ -191,6 +195,9 @@ export default function SettingsScreen() {
         { method: 'POST' },
       );
       if (error) throw error;
+      // Answers of the new onboarding still waiting on this phone for this
+      // account (a save left for later) go with it. Nothing to do otherwise.
+      if (deletedUserId) await forgetDraftOfAccount(deletedUserId);
       // The account is gone; the session is already invalid server-side, so
       // local signOut is best-effort (the AuthGate redirects to login either way).
       await supabase.auth.signOut().catch(() => {});
@@ -549,6 +556,14 @@ export default function SettingsScreen() {
             onPress={() => setTimeSheet('dayEnd')}
             chevron
             disabled={!settings.moodCheckinPrompt}
+          />
+          {/* The push alone: the in-app question above keeps working without it. */}
+          <ToggleRow
+            label={t('profile.notifications.moodPush')}
+            description={t('profile.notifications.moodPushDescription')}
+            value={settings.moodCheckinPush}
+            onChange={(v) => setSetting('moodCheckinPush', v)}
+            disabled={!settings.notificationsEnabled || !settings.moodCheckinPrompt}
           />
           {dayEndPassedToday && (
             <NoteText>{t('profile.notifications.startsTomorrow')}</NoteText>
