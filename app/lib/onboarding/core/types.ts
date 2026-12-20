@@ -98,6 +98,8 @@ export interface OnbDraft {
   screen: ScreenId;
   /** Ratings arrived through the install referrer. */
   fromSite: boolean;
+  /** A rating that came from the site was changed in the app. Set by the draft's own rules, never unset; absent until then. */
+  siteEdited?: boolean;
   /** Screen 2. Never leaves the device: not in the payload, not in any event. */
   motive: MotiveId | null;
   /** Screen 3. A missing key means "not rated yet". 0..5 in steps of 0.5. */

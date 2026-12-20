@@ -135,7 +135,9 @@ function sameAreaSet(a: readonly AreaId[], b: readonly AreaId[]): boolean {
  * Only when `prev` (the draft before this write) is given: the suggested list
  * is thrown away when an answer it was built from changed (ratings, the closer
  * look, the chosen areas, the number of practices) and the same write did not
- * bring a new list. Time of day does not reset it.
+ * bring a new list. Time of day does not reset it. And a draft whose ratings
+ * came from the site is marked `siteEdited` once one of them changes, so no
+ * screen goes on saying they are the ratings given on the site.
  */
 export function normalizeDraft(d: OnbDraft, prev?: OnbDraft | null): OnbDraft {
   const ratings = cleanRatings(d.ratings);
@@ -195,7 +197,19 @@ export function normalizeDraft(d: OnbDraft, prev?: OnbDraft | null): OnbDraft {
     if (!plan || !plan.ticked.includes(id)) vote = null;
   }
 
-  return { ...d, ratings, closer, norte: { areas, targets, want }, count, plan, vote };
+  const siteEdited =
+    d.siteEdited === true || (d.fromSite && !!prev && AREA_ORDER.some((a) => prev.ratings[a] !== ratings[a]));
+
+  return {
+    ...d,
+    ratings,
+    closer,
+    norte: { areas, targets, want },
+    count,
+    plan,
+    vote,
+    ...(siteEdited ? { siteEdited: true } : null),
+  };
 }
 
 /**

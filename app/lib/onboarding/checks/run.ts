@@ -239,6 +239,8 @@ group('payload', () => {
   const b = buildPayload(full, 'update', '2026-12-25');
   check('payload retry: only mode and local_date differ', { ...b, mode: a.mode, local_date: a.local_date }, a);
   check('payload retry: first_vote keeps its own date', b.first_vote?.local_date, '2026-12-22');
+  // Where the ratings came from stays on the phone (the server fingerprints the payload).
+  check('payload: the site marks never leave the phone', buildPayload({ ...full, fromSite: true, siteEdited: true }, 'new', '2026-12-23'), a);
   // Signed in with a vote that is too old: the payload goes without it.
   const stale = freshenVote(full, '2026-12-30', true);
   check('payload after freshenVote (signed in, 8 days): no first vote', buildPayload(stale.draft, 'new', '2026-12-30').first_vote, null);

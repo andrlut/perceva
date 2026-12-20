@@ -695,6 +695,11 @@ export const NORMALIZE_CASES: NormalizeCase[] = [
   { name: 'ticked follows the order of the list and drops strangers', base: ANSWERED, change: { plan: { offered: [MEDITATE, CIRCLE, BALANCE, MEDITATE], ticked: [BALANCE, 'nope', MEDITATE] } }, expect: { plan: { offered: [MEDITATE, CIRCLE, BALANCE], ticked: [MEDITATE, BALANCE] } } },
   { name: 'a list written together with its answers is kept (dev presets, first result)', base: {}, change: VOTED, expect: { plan: PLAN_2, vote: VOTED.vote ?? null, closer: { area: 'bonds', choice: 'romance' } } },
   { name: 'the first list after the answers is kept', base: { ...ANSWERED, plan: null }, change: { plan: PLAN_2 }, expect: { plan: PLAN_2 } },
+  // S10-1: the mirror says "the ratings you gave on the site" only while they are untouched.
+  { name: 'site ratings: changing one marks the draft as edited', base: { fromSite: true, ratings: MIXED }, change: { ratings: { ...MIXED, health: 2 } }, expect: { fromSite: true, siteEdited: true } },
+  { name: 'site ratings: the mark survives later writes', base: { fromSite: true, siteEdited: true, ratings: MIXED }, change: { motive: 'plan' }, expect: { fromSite: true, siteEdited: true } },
+  { name: 'site ratings: writing the same values marks nothing', base: { fromSite: true, ratings: MIXED }, change: { ratings: { ...MIXED }, motive: 'plan' }, expect: { fromSite: true, siteEdited: undefined } },
+  { name: 'ratings given in the app are never marked', base: { ratings: MIXED }, change: { ratings: { ...MIXED, health: 2 } }, expect: { fromSite: false, siteEdited: undefined } },
 ];
 
 export interface FreshenCase {

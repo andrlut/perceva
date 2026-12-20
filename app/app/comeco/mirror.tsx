@@ -31,6 +31,8 @@ export default function OnbMirrorScreen() {
   const hasDraft = useOnbDraft((s) => s.draft !== null);
   const ratings = useOnbDraft((s) => s.draft?.ratings) ?? NO_RATINGS;
   const fromSite = useOnbDraft((s) => s.draft?.fromSite ?? false);
+  // Once a rating was changed in the app they are no longer "the ratings you gave on the site".
+  const siteEdited = useOnbDraft((s) => s.draft?.siteEdited ?? false);
   const complete = ratingsComplete({ ratings });
 
   useEffect(() => {
@@ -57,7 +59,7 @@ export default function OnbMirrorScreen() {
     <OnbScreen
       screen="mirror"
       title={t('onboarding.mirror.title')}
-      lead={fromSite ? t('onboarding.mirror.fromSite') : undefined}
+      lead={fromSite && !siteEdited ? t('onboarding.mirror.fromSite') : undefined}
       onBack={nav.canGoBack ? nav.back : null}
       footer={
         <OnbFooter
