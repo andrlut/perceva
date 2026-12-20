@@ -101,7 +101,8 @@ function isNetworkError(error: { message?: string } | null, aborted: boolean): b
  * `'update'` is only ever the person's own choice on the existing-account
  * screen (a failed update is retried as update). Safe to repeat: the server
  * recognises a payload it already applied, and the payload of one draft only
- * changes in `mode` and `local_date` between attempts.
+ * changes in `mode`, `local_date` and a first vote that grew too old (sent as
+ * null) between attempts; the server keeps all three out of its fingerprint.
  *
  * Bind the draft first (`bindDraftTo`). A first vote the server would no
  * longer pay is left out here and reported as `voteDropped`; the draft itself
@@ -138,7 +139,14 @@ export async function applyOnboarding(draft: OnbDraft, mode: 'new' | 'update'): 
     }
     const result = data as ApplyResult;
     if (result.status === 'existing_account') return { kind: 'existing' };
-    return { kind: 'ok', result, sentVote: payload.first_vote !== null, voteDropped: fresh.voteDropped };
+    // A resend of a draft already applied carries the first answer's pay: when that
+    // answer credited the vote, a vote left out of this attempt was not dropped.
+    return {
+      kind: 'ok',
+      result,
+      sentVote: payload.first_vote !== null,
+      voteDropped: fresh.voteDropped && result.completion === null,
+    };
   } catch {
     return { kind: 'offline' };
   } finally {
