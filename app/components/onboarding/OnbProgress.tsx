@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, {
   useAnimatedStyle,
@@ -9,7 +9,7 @@ import Animated, {
 
 import { useT } from '@/lib/i18n';
 import { progress, type OnbProgress as OnbProgressInfo } from '@/lib/onboarding/core/machine';
-import type { ScreenId } from '@/lib/onboarding/core/types';
+import { FLOW, type ScreenId } from '@/lib/onboarding/core/types';
 import { useOnbDraft } from '@/lib/onboarding/draft';
 import { useOnbFlowCtx } from '@/lib/onboarding/nav';
 import { tokens } from '@/theme';
@@ -20,9 +20,21 @@ const FILL_MS = 200;
 /**
  * Where the last bar on screen stood. Every move in the flow replaces the
  * screen, so each bar is a new mount: it starts from here and grows (or
- * shrinks, going back) to its own position.
+ * shrinks, going back) to its own position. `at` is the screen's place in
+ * the flow (null for a bar drawn without a screen).
  */
-let lastShown: { actNumber: number; fraction: number } | null = null;
+let lastShown: { actNumber: number; fraction: number; at: number | null } | null = null;
+
+/**
+ * The least a new bar may show. On the same screen, or a later one of the
+ * same act, a bar never shows less than the last one did; on an earlier
+ * screen (the back arrow) it may.
+ */
+function floorAtMount(actNumber: number, at: number | null, raw: number): number {
+  if (!lastShown || at === null || lastShown.at === null) return raw;
+  if (lastShown.actNumber !== actNumber || at < lastShown.at) return raw;
+  return Math.max(raw, lastShown.fraction);
+}
 
 function startFraction(actNumber: number, target: number): number {
   if (!lastShown) return target;
@@ -42,20 +54,31 @@ export function OnbProgress({ screen }: { screen: ScreenId }) {
   const ctx = useOnbFlowCtx();
   const info = progress(screen, draft, ctx);
   if (!info) return null;
-  return <OnbProgressBar {...info} />;
+  // One bar per screen: what a bar remembers having shown belongs to that screen alone.
+  return <OnbProgressBar key={screen} {...info} screen={screen} />;
 }
 
-/** The drawing alone, for a position that is already known. */
-export function OnbProgressBar({ act, actNumber, step, steps }: OnbProgressInfo) {
+/**
+ * The drawing alone, for a position that is already known. `screen` is given
+ * by the flow's own bar, so that it never moves backwards on the way forward.
+ */
+export function OnbProgressBar({ act, actNumber, step, steps, screen }: OnbProgressInfo & { screen?: ScreenId }) {
   const { t } = useT();
   const reduceMotion = useReducedMotion();
-  const target = steps > 0 ? Math.min(1, Math.max(0, step / steps)) : 0;
+  const at = screen ? FLOW.indexOf(screen) : null;
+  const raw = steps > 0 ? Math.min(1, Math.max(0, step / steps)) : 0;
+  // An answer can make the act longer while the person stands still (rating
+  // the areas differently brings the closer look in: 2 of 3 becomes 2 of 4).
+  // The bar must not walk backwards for it, so it keeps the most it has shown.
+  const [held, setHeld] = useState(() => floorAtMount(actNumber, at, raw));
+  if (raw > held) setHeld(raw);
+  const target = Math.max(raw, held);
   const fill = useSharedValue(reduceMotion ? target : startFraction(actNumber, target));
 
   useEffect(() => {
     fill.value = reduceMotion ? target : withTiming(target, { duration: FILL_MS });
-    lastShown = { actNumber, fraction: target };
-  }, [fill, reduceMotion, target, actNumber]);
+    lastShown = { actNumber, fraction: target, at };
+  }, [fill, reduceMotion, target, actNumber, at]);
 
   const fillStyle = useAnimatedStyle(() => ({ width: `${fill.value * 100}%` }));
 
