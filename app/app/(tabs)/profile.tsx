@@ -68,6 +68,10 @@ export default function SettingsScreen() {
   const [usernameOpen, setUsernameOpen] = useState(false);
   const [timeSheet, setTimeSheet] = useState<'brief' | 'dayEnd' | null>(null);
   const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
+  // Deleting can take 10 s or more (the server asks Apple to revoke first).
+  // The ref closes the gap the state leaves while the confirm dialog is open.
+  const [isDeleting, setIsDeleting] = useState(false);
+  const deletingRef = useRef(false);
   const bottomClearance = useBottomNavClearance();
 
   // ── Help module (tour) plumbing ─────────────────────────────────────
@@ -157,6 +161,10 @@ export default function SettingsScreen() {
   };
 
   const handleDeleteAccount = async () => {
+    // One deletion at a time: a second call would find the user already gone
+    // and report a failure over an account that was in fact deleted.
+    if (deletingRef.current) return;
+    deletingRef.current = true;
     const ok = await confirmAction(
       t('profile.actions.confirmDelete'),
       t('profile.actions.confirmDeleteBody'),
@@ -166,7 +174,11 @@ export default function SettingsScreen() {
         destructive: true,
       },
     );
-    if (!ok) return;
+    if (!ok) {
+      deletingRef.current = false;
+      return;
+    }
+    setIsDeleting(true);
     try {
       // Permanently deletes the auth user + cascades all personal data,
       // server-side (supabase/functions/delete-account). Then sign out so the
@@ -190,6 +202,9 @@ export default function SettingsScreen() {
     } catch (e) {
       const msg = e instanceof Error ? e.message : t('common.unknownError');
       showInfo(t('profile.actions.deleteFailTitle'), msg);
+    } finally {
+      deletingRef.current = false;
+      setIsDeleting(false);
     }
   };
 
@@ -591,10 +606,17 @@ export default function SettingsScreen() {
             stores require; the confirm dialog stays the second gate. */}
         <Pressable
           onPress={handleDeleteAccount}
+          disabled={isDeleting}
           hitSlop={8}
           accessibilityRole="button"
-          style={({ pressed }) => [styles.deleteLink, pressed && { opacity: 0.6 }]}
+          accessibilityState={{ busy: isDeleting }}
+          style={({ pressed }) => [
+            styles.deleteLink,
+            isDeleting && styles.deleteLinkBusy,
+            (pressed || isDeleting) && { opacity: 0.6 },
+          ]}
         >
+          {isDeleting ? <ActivityIndicator size="small" color={tokens.text.faint} /> : null}
           <Text style={styles.deleteLinkText}>{t('profile.actions.deleteAccount')}</Text>
         </Pressable>
       </ScrollView>
@@ -998,6 +1020,11 @@ const styles = StyleSheet.create({
     marginTop: tokens.space[6],
     paddingVertical: tokens.space[2],
     paddingHorizontal: tokens.space[3],
+  },
+  deleteLinkBusy: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.space[2],
   },
   deleteLinkText: {
     ...tokens.type.caption,
