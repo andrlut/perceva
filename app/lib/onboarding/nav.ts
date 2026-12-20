@@ -143,6 +143,8 @@ export function useOnbNav(screen: ScreenId, options?: OnbNavOptions): OnbNav {
 
   useFocusEffect(
     useCallback(() => {
+      // The hardware button exists on Android only (on web the call just logs an error).
+      if (Platform.OS !== 'android') return undefined;
       const sub = BackHandler.addEventListener('hardwareBackPress', () => {
         // Welcome: the default (leave the app). Everywhere else the press is
         // handled or swallowed (save and mood have no way back).

@@ -202,8 +202,14 @@ function Account() {
       ) : null}
       {buttons.includes('apple') ? (
         // On web the real button never draws; the look-alike is for the dev
-        // panel's forced iPhone layout only.
-        <AppleSignInButton disabled={googleBusy} onBusyChange={handleAppleBusy} previewOnWeb />
+        // panel's forced iPhone layout only. A connection that dropped during
+        // the sign-in shows the line above instead of the button's alert.
+        <AppleSignInButton
+          disabled={googleBusy}
+          onBusyChange={handleAppleBusy}
+          onNetworkError={() => setOffline(true)}
+          previewOnWeb
+        />
       ) : null}
       {buttons.includes('google') ? (
         <OnbPrimaryButton
