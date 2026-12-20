@@ -65,6 +65,9 @@ export default function SettingsScreen() {
   const profile = character.data?.profile;
   const isPremium = profile?.subscription_tier === 'premium';
   const email = session.user?.email ?? '—';
+  // Apple's relay address (Hide My Email) is that account's recovery address
+  // and nobody knows it by heart: only then the row can be copied and may wrap.
+  const emailIsAppleRelay = email.toLowerCase().endsWith('@privaterelay.appleid.com');
   const [usernameOpen, setUsernameOpen] = useState(false);
   const [timeSheet, setTimeSheet] = useState<'brief' | 'dayEnd' | null>(null);
   const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
@@ -374,7 +377,11 @@ export default function SettingsScreen() {
         {/* ───── ACCOUNT ───── */}
         <SectionHeader icon="person-outline" label={t('profile.sections.account')} />
         <Card>
-          <InfoRow label={t('profile.fields.email')} value={email} />
+          <InfoRow
+            label={t('profile.fields.email')}
+            value={email}
+            selectable={emailIsAppleRelay}
+          />
           <Divider />
           <ButtonRow
             icon="at-outline"
@@ -705,12 +712,16 @@ function InfoRow({
   value,
   muted,
   description,
+  selectable,
 }: {
   label: string;
   value: string;
   muted?: boolean;
   /** A second line under the label — same anatomy as ToggleRow's. */
   description?: string;
+  /** The value can be copied (long press) and may take a second line
+   *  instead of being cut. Off: the row is exactly as before. */
+  selectable?: boolean;
 }) {
   return (
     <View style={styles.row}>
@@ -722,7 +733,11 @@ function InfoRow({
       ) : (
         <Text style={styles.rowLabel}>{label}</Text>
       )}
-      <Text style={[styles.rowValue, muted && { color: tokens.text.dim }]} numberOfLines={1}>
+      <Text
+        style={[styles.rowValue, muted && { color: tokens.text.dim }]}
+        numberOfLines={selectable ? 2 : 1}
+        selectable={selectable}
+      >
         {value}
       </Text>
     </View>
