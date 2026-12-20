@@ -1154,8 +1154,8 @@ const en = {
     closer: {
       title: 'In {{area}}, what weighs on you more?',
       both: 'Both',
-      note: 'Your answer picks which practice to suggest first. The sub-area you mark sits half a point below the other.',
-      noteZero: 'Your answer picks which practice to suggest first. Since your {{area}} rating is zero, both sub-areas stay at zero.',
+      note: 'Your answer picks which practice from this area to suggest first. The sub-area you mark sits half a point below the other.',
+      noteZero: 'Your answer picks which practice from this area to suggest first. Since your {{area}} rating is zero, both sub-areas stay at zero.',
     },
     areas: {
       title: 'If you could work on up to two areas over the next few months, which would they be?',

@@ -1153,8 +1153,8 @@ const pt: Translations = {
     closer: {
       title: 'Em {{area}}, o que pesa mais?',
       both: 'As duas',
-      note: 'A resposta escolhe qual prática sugerir primeiro. A sub-área marcada fica meio ponto abaixo da outra.',
-      noteZero: 'A resposta escolhe qual prática sugerir primeiro. Como a nota de {{area}} é zero, as duas sub-áreas ficam em zero.',
+      note: 'A resposta escolhe qual prática desta área sugerir primeiro. A sub-área marcada fica meio ponto abaixo da outra.',
+      noteZero: 'A resposta escolhe qual prática desta área sugerir primeiro. Como a nota de {{area}} é zero, as duas sub-áreas ficam em zero.',
     },
     areas: {
       title: 'Se você pudesse mexer em até duas áreas nos próximos meses, quais seriam?',
