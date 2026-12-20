@@ -20,7 +20,7 @@ import { TourModule } from '@/components/tour/TourModule';
 import { TourTarget } from '@/components/tour/TourTarget';
 import { creditCost, monthLeft, useAiAccess, useRevokeAiConsent } from '@/lib/api/ai';
 import { useCharacter } from '@/lib/api/character';
-import { useSession } from '@/lib/auth';
+import { isAppleSignInAvailable, useSession } from '@/lib/auth';
 import { useT } from '@/lib/i18n';
 import { NAV_V2_ENABLED, navBackHref } from '@/lib/nav';
 import { MODULE_REGISTRY, moduleTextKey, useModules, useSetModule } from '@/lib/modules';
@@ -138,7 +138,11 @@ export default function SettingsScreen() {
   const handleSignOut = async () => {
     // An account created with Apple has no password, and with the e-mail
     // hidden no address the person knows: "the same email" would mislead.
-    const createdWithApple = session.user?.app_metadata?.provider === 'apple';
+    // Only where the Apple button exists on this device: on Android, on the
+    // web or with the switch off the sentence would point to a button the
+    // sign-in screen does not draw, and the way back is the e-mail.
+    const createdWithApple =
+      isAppleSignInAvailable && session.user?.app_metadata?.provider === 'apple';
     const ok = await confirmAction(
       t('profile.actions.confirmSignOut'),
       t(createdWithApple ? 'auth.apple.signOutBody' : 'profile.actions.confirmSignOutBody'),
