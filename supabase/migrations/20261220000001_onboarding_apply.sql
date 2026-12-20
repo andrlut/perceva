@@ -25,6 +25,10 @@
 
 begin;
 
+-- The FK to character needs a lock that conflicts with writes to it: fail fast
+-- and retry rather than queue the app.
+set local lock_timeout = '3s';
+
 -- ─── 1. Receipt ───────────────────────────────────────────────────────────
 create table public.onboarding_receipt (
   character_id    uuid primary key references public.character(id) on delete cascade,
