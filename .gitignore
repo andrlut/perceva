@@ -66,3 +66,4 @@ coverage/
 
 # TypeScript build info
 *.tsbuildinfo
+app/targets/*/generated.entitlements

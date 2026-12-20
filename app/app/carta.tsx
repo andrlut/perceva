@@ -42,6 +42,7 @@ import { useMetaLookup } from '@/lib/i18n/meta';
 import { LETTER_YEAR, letterWritable, stepOptions, suggestedStep } from '@/lib/letter';
 import { describeRecurrence } from '@/lib/recurrence';
 import { useLoadedSettings, useSettingsStore } from '@/lib/settings';
+import { imageShareAvailable } from '@/lib/shareImage';
 import { useDictation } from '@/lib/speech';
 import { useKeyboardHeight } from '@/lib/use-keyboard-height';
 import { confirmAction, showInfo } from '@/lib/util/confirm';
@@ -73,7 +74,9 @@ type Mode = 'wishes' | 'steps' | 'sealed';
 const HELP = 'letter.help';
 
 /** The screen's guide: ONE ordered list feeds the sheet AND the AI prompt
- *  (docs/informativo-de-tela.md). Every option of the screen is here. */
+ *  (docs/informativo-de-tela.md). Every option of the screen is here.
+ *  `card` and `cardImage` are the same card, one per binary: the second
+ *  where the card screen can share it as an image (lib/shareImage). */
 const LETTER_GUIDE_ITEMS = [
   'wishes',
   'areas',
@@ -83,6 +86,7 @@ const LETTER_GUIDE_ITEMS = [
   'returns',
   'witness',
   'card',
+  'cardImage',
   'read',
   'rewrite',
   'delete',
@@ -98,6 +102,7 @@ const GUIDE_ICONS: Record<GuideKey, keyof typeof Ionicons.glyphMap> = {
   returns: 'notifications-outline',
   witness: 'person-add-outline',
   card: 'image-outline',
+  cardImage: 'image-outline',
   read: 'eye-outline',
   rewrite: 'refresh-outline',
   delete: 'trash-outline',
@@ -346,7 +351,11 @@ export default function LetterScreen() {
   const guideKeys = useMemo(
     () =>
       LETTER_GUIDE_ITEMS.filter(
-        (k) => (k !== 'mic' || dictation.available) && (k !== 'rewrite' || writable),
+        (k) =>
+          (k !== 'mic' || dictation.available) &&
+          (k !== 'rewrite' || writable) &&
+          (k !== 'card' || !imageShareAvailable) &&
+          (k !== 'cardImage' || imageShareAvailable),
       ),
     [dictation.available, writable],
   );
