@@ -48,11 +48,13 @@ import {
 } from '@/components/guide/screens/PracticesGuide';
 import { RewardsPill } from '@/components/RewardsPill';
 import { TodayHeader } from '@/components/TodayHeader';
+import { WeeklyChallengeCard } from '@/components/challenge/WeeklyChallengeCard';
 import { LetterHomeCard } from '@/components/letter/LetterHomeCard';
 import { RecantoCard } from '@/components/unlock/RecantoCard';
 import { useIsFirstDay } from '@/lib/unlock/useFirstDay';
 import { XPCoinFloat } from '@/components/XPCoinFloat';
 import { useCharacter } from '@/lib/api/character';
+import { useRefreshWeeklyChallenge } from '@/lib/api/weeklyChallenge';
 import {
   dateKeyFromLocal,
   taskFromCompletionSnapshot,
@@ -156,6 +158,7 @@ export default function HomeScreen() {
   const character = useCharacter();
   const buckets = useHomeBuckets(settings.weekStart);
   const allActiveTasks = useActiveTasks();
+  const refreshChallenge = useRefreshWeeklyChallenge();
   // Home only holds this query for pull-to-refresh — QuestChipsStrip shares
   // the key. With both quest modules off there is nothing to keep fresh, so
   // the fetch is gated too.
@@ -561,6 +564,8 @@ export default function HomeScreen() {
       // while the quest chips above them kept a stale count. refetch()
       // bypasses `enabled`, so it must be guarded by the module gate.
       ...(questsEnabled ? [quests.refetch()] : []),
+      // O desafio da semana, se o cartão estiver na tela.
+      refreshChallenge(),
     ]);
   };
   // Pull indicator is local state — the queries' isRefetching also flips on
@@ -1185,6 +1190,13 @@ export default function HomeScreen() {
                         a tour step owns the screen. */}
                     <LetterHomeCard enabled={!activeTourStep && tourFinished} />
                     <NotificationOptInCard enabled={!activeTourStep} />
+                    {/* Desafio da semana — só pra quem ligou em Módulos
+                        (lib/weeklyChallenge); fora enquanto um tour é dono
+                        da tela. */}
+                    <WeeklyChallengeCard
+                      enabled={!activeTourStep && tourFinished}
+                      tasks={allActiveTasks.data}
+                    />
                     {/* Minha Semana — module-gated; renders nothing when off. */}
                     <WeekStrip />
                   </View>

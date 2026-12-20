@@ -8,6 +8,7 @@ import {
   type CharacterWithProfile,
 } from '@/lib/api/character';
 import { supabase } from '@/lib/supabase';
+import type { WEEKLY_CHALLENGE_FLAG } from '@/lib/weeklyChallenge/rules';
 
 /**
  * Per-user opt-in modules — the foundation of the "simple by default,
@@ -26,6 +27,14 @@ import { supabase } from '@/lib/supabase';
  * zero extra fetch, survives reinstall, syncs across devices.
  */
 export type ModuleKey = 'semana' | 'missoes' | 'metas' | 'skills' | 'vida';
+
+/**
+ * Chaves que moram em `profile.modules` sem serem módulos: opt-ins GRÁTIS,
+ * fora de MODULE_REGISTRY e do corte Premium de useModules. Só passam pelo
+ * mesmo gravador (useSetModule), pra uma escrita não atropelar a outra.
+ *   desafio  Desafio da semana (lib/weeklyChallenge)
+ */
+export type ProfileFlagKey = typeof WEEKLY_CHALLENGE_FLAG;
 
 export interface ModuleDef {
   key: ModuleKey;
@@ -140,7 +149,7 @@ export function useSetModule() {
   const qc = useQueryClient();
   return useMutation({
     scope: { id: 'profile-modules' },
-    mutationFn: async (params: { key: ModuleKey; value: boolean }) => {
+    mutationFn: async (params: { key: ModuleKey | ProfileFlagKey; value: boolean }) => {
       const cached = qc.getQueryData<CharacterWithProfile>(characterKeys.me());
       if (!cached) throw new Error('Profile not loaded yet');
       const next = { ...cached.profile.modules, [params.key]: params.value };

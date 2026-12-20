@@ -21,6 +21,7 @@ import { LETTER_ENABLED, LETTER_YEAR, letterDoors } from '@/lib/letter';
 import type { ModuleKey } from '@/lib/modules';
 import { HUB_TOGETHER_CARD_ENABLED } from '@/lib/nav';
 import { useIsPremium } from '@/lib/premium';
+import { WEEKLY_CHALLENGE_ENABLED } from '@/lib/weeklyChallenge/rules';
 import { tokens } from '@/theme';
 
 /**
@@ -50,6 +51,7 @@ export const MODULES_GUIDE_ITEMS = [
   'spotlight',
   'rewards',
   'ai',
+  'challenge',
   'letter',
   'together',
   'turnOff',
@@ -81,7 +83,9 @@ function useModulesGuideKeys(): readonly ItemKey[] {
               ? HUB_TOGETHER_CARD_ENABLED
               : k === 'letter'
                 ? letterCard
-                : true,
+                : k === 'challenge'
+                  ? WEEKLY_CHALLENGE_ENABLED
+                  : true,
       ),
     [isPremium, letterCard],
   );
@@ -166,6 +170,19 @@ export function ModulesGuide() {
           icon="chatbubbles-outline"
           name={t('hub.cards.ai.name')}
           line={t('hub.cards.ai.credits', { left: 38, month: 40 })}
+        />,
+      ),
+    },
+    challenge: {
+      icon: 'trophy-outline',
+      iconColor: tokens.semantic.coin,
+      replica: half(
+        <HubCard
+          icon="trophy-outline"
+          tone="gold"
+          name={t('weeklyChallenge.hub.name')}
+          line={t('weeklyChallenge.hub.days', { done: 2, target: 4 })}
+          tag={{ label: t('hub.modules.state.on'), tone: 'on' }}
         />,
       ),
     },
