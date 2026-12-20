@@ -137,6 +137,7 @@ export default function SettingsScreen() {
   const dayEndPassedToday =
     settings.notificationsEnabled &&
     settings.moodCheckinPrompt &&
+    settings.moodCheckinPush &&
     settings.dayEndHour * 60 + settings.dayEndMinute < nowMinutes;
   const briefPassedToday =
     settings.notificationsEnabled &&
@@ -555,6 +556,14 @@ export default function SettingsScreen() {
             onPress={() => setTimeSheet('dayEnd')}
             chevron
             disabled={!settings.moodCheckinPrompt}
+          />
+          {/* The push alone: the in-app question above keeps working without it. */}
+          <ToggleRow
+            label={t('profile.notifications.moodPush')}
+            description={t('profile.notifications.moodPushDescription')}
+            value={settings.moodCheckinPush}
+            onChange={(v) => setSetting('moodCheckinPush', v)}
+            disabled={!settings.notificationsEnabled || !settings.moodCheckinPrompt}
           />
           {dayEndPassedToday && (
             <NoteText>{t('profile.notifications.startsTomorrow')}</NoteText>

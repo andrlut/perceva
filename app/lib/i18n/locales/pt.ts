@@ -1315,7 +1315,7 @@ const pt: Translations = {
       yes: 'Quero o lembrete',
       no: 'Agora não',
       on: 'Lembrete ligado. Horário aproximado: {{time}}.',
-      onOthers: 'Os outros avisos do app (humor à noite e resumo da semana) ficam desligados. Você liga em Ajustes › Notificações.',
+      onOthers: 'O aviso de humor à noite e o resumo da semana ficam desligados. A pergunta de humor dentro do app continua. Você liga esses avisos em Ajustes › Notificações.',
       morningOnly: 'Por enquanto o lembrete só existe de manhã (até 13h), mesmo para quem pratica mais tarde.',
       declined: 'Sem lembrete. Se mudar de ideia, é em Ajustes › Notificações.',
       refusedIos: 'O lembrete ficou desligado, porque as notificações do Perceva não foram permitidas no iPhone. Para ligar depois, abra os Ajustes do iPhone, toque em Notificações e escolha Perceva.',
@@ -3930,8 +3930,9 @@ const pt: Translations = {
       master: 'Ativar notificações',
       masterDescription: 'Chave geral pros lembretes abaixo.',
       mood: 'Check-in de humor',
-      moodDescription:
-        'Um lembrete gentil pra registrar como você se sentiu, no horário que você escolher abaixo.',
+      moodDescription: 'O app pergunta como você se sentiu, no horário que você escolher abaixo.',
+      moodPush: 'Aviso de humor no celular',
+      moodPushDescription: 'A mesma pergunta também como notificação, nesse horário.',
       daily: 'Lembrete diário',
       dailyDescription:
         'O resumo da manhã, mais um cutucão no meio-dia se você não abrir o app.',

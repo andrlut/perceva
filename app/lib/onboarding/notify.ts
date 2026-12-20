@@ -45,9 +45,9 @@ export async function willShowSystemPrompt(): Promise<boolean> {
 /**
  * "Yes": asks the system first, so the screen knows the answer, then writes
  * ONE settings update. Granted: the morning brief at the chosen time and the
- * 12:30 nudge stay on; the evening mood notice (and, sharing its setting, the
- * in-app evening prompt) and the weekly summary go off, which the screen
- * says. Refused: only the time is remembered; the master switch stays off, so
+ * 12:30 nudge stay on; the evening mood notice and the weekly summary go off,
+ * which the screen says. The in-app evening mood question stays: only its
+ * push is switched off (`moodCheckinPush`), not `moodCheckinPrompt`. Refused: only the time is remembered; the master switch stays off, so
  * Ajustes never reads "on" while the system blocks everything.
  */
 export async function armReminder(hour: number, minute: number): Promise<'granted' | 'denied'> {
@@ -67,7 +67,7 @@ export async function armReminder(hour: number, minute: number): Promise<'grante
       dailyReminder: true,
       briefHour: hour,
       briefMinute: minute,
-      moodCheckinPrompt: false,
+      moodCheckinPush: false,
       weeklySummary: false,
     });
     return 'granted';
