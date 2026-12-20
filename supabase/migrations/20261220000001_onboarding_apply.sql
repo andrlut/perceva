@@ -53,8 +53,8 @@ comment on column public.onboarding_receipt.v is
 comment on column public.onboarding_receipt.mode is
   'Mode of the last successful apply: new | update.';
 comment on column public.onboarding_receipt.fingerprint is
-  'sha256 hex of the payload minus mode and top-level local_date. Same value = retry of the '
-  'same draft (already_applied); different value = another draft (existing_account in mode new).';
+  'sha256 hex of the payload minus mode, top-level local_date and first_vote. Same value = retry '
+  'of the same draft (already_applied); different value = another draft (existing_account in mode new).';
 comment on column public.onboarding_receipt.local_date is
   'Device day of the save, clamped to utc today +/- 1. Day zero of the account for the metric.';
 comment on column public.onboarding_receipt.applied_at is
@@ -249,7 +249,9 @@ begin
   -- ── 3. one save at a time per account, then the receipt ──
   perform pg_advisory_xact_lock(hashtextextended('onboarding:' || v_uid::text, 0));
 
-  v_fp := encode(sha256(convert_to((p_payload - 'mode' - 'local_date')::text, 'UTF8')), 'hex');
+  -- first_vote stays out of the hash: between retries of one draft the client drops a
+  -- vote that got too old to be paid, and that retry must still be recognised.
+  v_fp := encode(sha256(convert_to((p_payload - 'mode' - 'local_date' - 'first_vote')::text, 'UTF8')), 'hex');
 
   select * into v_receipt from public.onboarding_receipt r where r.character_id = v_uid;
   v_has_receipt := found;

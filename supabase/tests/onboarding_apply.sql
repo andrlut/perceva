@@ -192,6 +192,12 @@ select pg_temp.check_('same draft resent as update, or after midnight: still alr
   (select v ->> 'status' = 'already_applied' from r where k = 'a3')
   and (select v ->> 'status' = 'already_applied' from r where k = 'a4')
   and (select count(*) = 1 from public.task_completion where character_id = pg_temp.u(1)));
+insert into r values ('a6', public.apply_onboarding(pg_temp.base_() || '{"first_vote":null}'::jsonb));
+select pg_temp.check_('same draft resent after the client dropped the stale vote: already_applied, stored pay',
+  (select v ->> 'status' = 'already_applied'
+          and v - 'status' = (select v - 'status' from r where k = 'a1')
+     from r where k = 'a6')
+  and (select count(*) = 1 from public.task_completion where character_id = pg_temp.u(1)));
 insert into r values ('a5', public.apply_onboarding(pg_temp.base_() || '{"best_time":"evening"}'::jsonb));
 select pg_temp.check_('a different draft in mode new on the same account: existing_account, nothing changes',
   (select v ->> 'status' = 'existing_account' from r where k = 'a5')
