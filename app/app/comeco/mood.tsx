@@ -121,7 +121,8 @@ export default function MoodScreen() {
         accessibilityRole="radiogroup"
         accessibilityLabel={t('onboarding.a11y.moodGroup')}
       >
-        <MoodFaceRow value={value} onSelect={setValue} size="lg" />
+        {/* Two lines: "Mais ou menos" is wider than a fifth of the row on most phones and would be cut. */}
+        <MoodFaceRow value={value} onSelect={setValue} size="lg" labelLines={2} />
       </View>
       {/* Always mounted, so the reply is announced as a change on web. */}
       <Text style={styles.reply} {...(Platform.OS === 'web' ? { 'aria-live': 'polite' as const } : null)}>

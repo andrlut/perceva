@@ -11,6 +11,8 @@ interface Props {
   onSelect: (v: MoodValue) => void;
   size?: 'lg' | 'md' | 'sm';
   showLabels?: boolean;
+  /** Lines a label may take. Default 1: a label wider than its fifth of the row is cut with an ellipsis. */
+  labelLines?: number;
 }
 
 const FACE_SIZE: Record<NonNullable<Props['size']>, number> = {
@@ -35,6 +37,7 @@ export function MoodFaceRow({
   onSelect,
   size = 'lg',
   showLabels = true,
+  labelLines = 1,
 }: Props) {
   const { t } = useT();
   const dim = FACE_SIZE[size];
@@ -72,7 +75,7 @@ export function MoodFaceRow({
                   { color: active ? tokens.text.hi : tokens.text.dim },
                   active && styles.labelActive,
                 ]}
-                numberOfLines={1}
+                numberOfLines={labelLines}
               >
                 {t(`mood.levels.${lvl.key}`)}
               </Text>
