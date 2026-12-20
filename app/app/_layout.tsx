@@ -32,7 +32,12 @@ import { InstrumentTeaserHost } from '@/components/premium/InstrumentTeaserHost'
 import { LimitReachedHost } from '@/components/premium/LimitReachedHost';
 import { useRecoveryStore, useRegisterRecoveryListener, useSession } from '@/lib/auth';
 import { useNotificationsSetup } from '@/lib/notifications/useNotificationsSetup';
-import { ONB_SEGMENT, enterOnboarding, useOnboardingGate } from '@/lib/onboarding/gate';
+import {
+  ONB_SEGMENT,
+  dropOnboardingBelow,
+  enterOnboarding,
+  useOnboardingGate,
+} from '@/lib/onboarding/gate';
 import { usePurchasesSetup } from '@/lib/purchases';
 import { ROUTE_MODULE_PATH } from '@/lib/tour/constants';
 import { useNextRouteModule, useTourReady } from '@/lib/tour/store';
@@ -105,6 +110,9 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       // guided tour behind a module nothing mounts. tourReady keeps a cold
       // start from flashing /tour before the store hydrates.
       if (tourReady && nextRouteModule && !onTour) {
+        // Password recovery started on the login the new flow pushed: nothing
+        // of the flow stays under the tour. Does nothing with the flag off.
+        if (onLogin || onForgot || onReset || onOnb) dropOnboardingBelow(router);
         router.replace(ROUTE_MODULE_PATH[nextRouteModule]);
         return;
       }

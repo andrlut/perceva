@@ -50,6 +50,16 @@ export function enterOnboarding(router: {
   router.replace('/comeco' as Href);
 }
 
+/**
+ * Called before the old tour is opened from the login, recovery or flow
+ * screens: with the flow on, the welcome screen (and the login it pushed) may
+ * sit underneath, and would come back under the tour and then under the
+ * tabs. With the flag off it does nothing, so the old path is untouched.
+ */
+export function dropOnboardingBelow(router: { canDismiss(): boolean; dismissAll(): void }): void {
+  if (ONBOARDING_V2_ENABLED && router.canDismiss()) router.dismissAll();
+}
+
 export interface UseOnbGateInput {
   isLoading: boolean;
   isAuthenticated: boolean;
