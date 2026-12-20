@@ -427,6 +427,8 @@ export const GATE_CASES: GateCase[] = [
   { name: 'row 16: draft bound to another account, incomplete: not discarded', input: signedIn({ userId: OTHER, draft: draftAt({ uid: U }) }), decision: decision('none') },
   { name: 'row 16: draft bound to another account, at the account step, fresh account: not adopted', input: signedIn({ userId: OTHER, freshAccount: true, draft: draftAt({ reached: true, uid: U }), draftSaveable: true }), decision: decision('none') },
   { name: 'row 17: signed out after "use another account"', input: signedOut({ device: SEEN, draft: draftAt({ uid: U }) }), decision: decision('none') },
+  // SAVE-2: "use another account" on a kept draft past its maximum age leaves it unbound and deferred again.
+  { name: 'row 17 later: unbound deferred draft past 14 days, the next account: the save step', input: signedIn({ userId: OTHER, draft: draftAt({ reached: true, deferred: true }), draftSaveable: true, deferredStale: true, device: { ...SEEN, passed: [OTHER], saved: savedAs('deferred', true) } }), decision: decision('flow') },
   { name: 'a hold never applies to another account', input: signedIn({ userId: OTHER, device: { ...SEEN, saved: savedAs('applied', false) } }), decision: decision('none') },
   { name: 'signed out never holds', input: signedOut({ device: { ...NEW_INSTALL, saved: savedAs('applied', false) } }), decision: decision('flow') },
   { name: 'dev panel forces the flow with the flag off', input: signedOut({ flagOn: false, device: RETURNING, devForce: true }), decision: decision('flow') },

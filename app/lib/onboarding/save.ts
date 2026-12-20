@@ -176,13 +176,25 @@ export async function bindDraftTo(userId: string): Promise<boolean> {
  * the save step. `reached` is what guarantees that for every account: a
  * draft that got here without the account screen (signed in early) would
  * otherwise be invisible to an account this device already let through.
+ *
+ * A draft whose save was deferred is never expired in silence, unbound or
+ * not. Past its maximum age, one whose silent retry was answered "this
+ * account already has data" only survived because the device record remembers
+ * the deferral for this account; unbound, that link is lost, so the draft
+ * gets its `deferred` mark back. The next account that signs in is then shown
+ * the save step (try again, or later) instead of finding nothing.
  */
 export async function leaveForAnotherAccount(): Promise<void> {
-  await useOnbDraft.getState().patch((d) => ({
-    ...d,
-    account: { ...d.account, uid: null, reached: true },
-    save: { ...d.save, existing: false },
-  }));
+  const saved = useOnbDevice.getState().device?.saved ?? null;
+  await useOnbDraft.getState().patch((d) => {
+    const wasDeferred = saved !== null && saved.outcome === 'deferred' && saved.uid === d.account.uid;
+    const deferred = d.save.deferred || (wasDeferred && isExpired(d, Date.now(), ONB_DRAFT_MAX_AGE_DAYS));
+    return {
+      ...d,
+      account: { ...d.account, uid: null, reached: true },
+      save: { ...d.save, existing: false, deferred },
+    };
+  });
   try {
     await supabase.auth.signOut();
   } catch {
