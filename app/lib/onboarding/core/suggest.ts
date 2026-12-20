@@ -5,7 +5,7 @@
  */
 import type { OnbPractice } from './catalog';
 import { otherOfArea, practiceById, practicesOfArea } from './catalog';
-import { lowestAreas } from './draft';
+import { allEqual, lowestAreas } from './draft';
 import type { AreaId, SubId } from './types';
 import { AREA_ORDER } from './types';
 
@@ -84,7 +84,8 @@ export function reasonFor(id: string, i: Pick<SuggestInput, 'ratings' | 'closer'
   if (i.closer && i.closer.choice !== 'both' && i.closer.choice === p.sub) return 'closerSub';
   if (i.closer && i.closer.choice === 'both' && i.closer.area === p.area) return 'closerBoth';
   if (i.norteAreas.includes(p.area)) return i.norteAreas.length === 1 ? 'chosenOnly' : 'chosenArea';
-  const lowest = lowestAreas(i.ratings);
+  // Six equal ratings have no lowest area: the mirror has just said that none stands out.
+  const lowest = allEqual(i.ratings) ? [] : lowestAreas(i.ratings);
   if (lowest.includes(p.area)) return lowest.length === 1 ? 'lowestArea' : 'lowestTied';
   return 'filler';
 }

@@ -211,8 +211,11 @@ export const SUGGEST_CASES: SuggestCase[] = [
   { name: 'bonds chosen, closer circle, 5: romance absent', input: { ratings: MIXED, closer: { area: 'bonds', choice: 'circle' }, norteAreas: ['bonds'], count: 5 }, ids: [CIRCLE, MEDITATE, BALANCE, CAREER, SLEEP], reasons: ['closerSub', 'filler', 'filler', 'filler', 'filler'] },
   // "Both" with no slot left for the second practice.
   { name: 'closer both, the closer area takes the last slot', input: { ratings: MIXED, closer: BOTH, norteAreas: ['mind', 'craft'], count: 3 }, ids: [MEDITATE, BUILD, CIRCLE], reasons: ['chosenArea', 'chosenArea', 'closerBoth'] },
-  // Ties follow the area order; tied lowest areas give "lowestTied".
-  { name: 'tied chosen areas keep the area order', input: { ratings: EQUAL, closer: null, norteAreas: ['craft', 'body'], count: 3 }, ids: [BALANCE, BUILD, SLEEP], reasons: ['chosenArea', 'chosenArea', 'lowestTied'] },
+  // Ties follow the area order; tied lowest areas give "lowestTied", except when all six are tied (S10-2):
+  // there is no lowest area then, and "among your lowest ratings" would contradict the mirror.
+  { name: 'tied chosen areas keep the area order', input: { ratings: EQUAL, closer: null, norteAreas: ['craft', 'body'], count: 3 }, ids: [BALANCE, BUILD, SLEEP], reasons: ['chosenArea', 'chosenArea', 'filler'] },
+  { name: 'six equal ratings, one area, 5: no card speaks of a lowest rating', input: { ratings: R(5, 5, 5, 5, 5, 5), closer: null, norteAreas: ['health'], count: 5 }, ids: [SLEEP, BALANCE, MEDITATE, CAREER, CIRCLE], reasons: ['chosenOnly', 'filler', 'filler', 'filler', 'filler'] },
+  { name: 'three lowest areas tied (not all six) keep lowestTied', input: { ratings: R(2, 2, 2, 4, 4, 4), closer: null, norteAreas: ['wealth'], count: 3 }, ids: [CAREER, SLEEP, BALANCE], reasons: ['chosenOnly', 'lowestTied', 'lowestTied'] },
   { name: 'two lowest areas tied', input: { ratings: R(2, 2, 3, 4, 4, 5), closer: null, norteAreas: ['mind'], count: 3 }, ids: [MEDITATE, SLEEP, BALANCE], reasons: ['chosenOnly', 'lowestTied', 'lowestTied'] },
   // The sub-area picked on screen 5 comes first inside its area, whatever the size.
   { name: 'closer nutrition puts the larger practice first', input: { ratings: R(1, 3, 3, 3, 3, 3), closer: { area: 'health', choice: 'nutrition' }, norteAreas: ['health'], count: 1 }, ids: ['nutrition_no_ultraprocessed'], reasons: ['closerSub'] },
