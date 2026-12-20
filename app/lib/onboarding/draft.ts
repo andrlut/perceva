@@ -118,15 +118,20 @@ export const useOnbDraft = create<OnbDraftState>((set, get) => {
       return null;
     }
 
-    // Signed out, a first vote too old to be paid is cleared so the person marks
-    // a practice again. With a session it is left for the save step, which
-    // must know the vote was dropped to say so on the closing screen.
-    const { data } = await supabase.auth.getSession();
-    if (!data.session) {
-      const fresh = freshenVote(stored, localDateKey(new Date()), false).draft;
-      if (fresh !== stored) {
-        await AsyncStorage.setItem(ONB_DRAFT_KEY, JSON.stringify(fresh));
-        return fresh;
+    // Unbound and signed out, a first vote too old to be paid is cleared so the
+    // person marks a practice again. With a session, or once the draft has its
+    // account, it is left for the save step, which must know the vote was
+    // dropped to say so on the closing screen. A bound draft is never asked
+    // about the session: on a launch without network and with an expired token
+    // the answer would be "none" although the person is signed in.
+    if (stored.account.uid === null) {
+      const { data } = await supabase.auth.getSession();
+      if (!data.session) {
+        const fresh = freshenVote(stored, localDateKey(new Date()), false).draft;
+        if (fresh !== stored) {
+          await AsyncStorage.setItem(ONB_DRAFT_KEY, JSON.stringify(fresh));
+          return fresh;
+        }
       }
     }
     return stored;

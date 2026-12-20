@@ -1,3 +1,4 @@
+import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import type { QueryClient } from '@tanstack/react-query';
 import { create } from 'zustand';
 
@@ -46,14 +47,43 @@ interface SessionUser {
   createdAt: string | null;
 }
 
-async function sessionUser(): Promise<SessionUser | null> {
+interface SessionRead {
+  user: SessionUser | null;
+  /**
+   * No user, but not signed out: the access token is expired and the server
+   * could not be reached to renew it. The client keeps the session in that
+   * case and only answers "none" for now.
+   */
+  unreachable: boolean;
+}
+
+/**
+ * An unreachable read waits for the client's own renewal attempts (about 25 s).
+ * The bookkeeping that follows a failed call reuses the answer for this long
+ * instead of waiting a second time.
+ */
+const UNREACHABLE_REUSE_MS = 60_000;
+let unreachableAt = 0;
+
+async function readSession(): Promise<SessionRead> {
   try {
-    const { data } = await supabase.auth.getSession();
+    const { data, error } = await supabase.auth.getSession();
     const user = data.session?.user;
-    return user ? { id: user.id, createdAt: user.created_at ?? null } : null;
+    if (user) {
+      unreachableAt = 0;
+      return { user: { id: user.id, createdAt: user.created_at ?? null }, unreachable: false };
+    }
+    const unreachable = isAuthRetryableFetchError(error);
+    unreachableAt = unreachable ? Date.now() : 0;
+    return { user: null, unreachable };
   } catch {
-    return null;
+    unreachableAt = 0;
+    return { user: null, unreachable: false };
   }
+}
+
+async function sessionUser(): Promise<SessionUser | null> {
+  return (await readSession()).user;
 }
 
 function isNetworkError(error: { message?: string } | null, aborted: boolean): boolean {
@@ -78,8 +108,14 @@ function isNetworkError(error: { message?: string } | null, aborted: boolean): b
  * is not changed, so every retry reports the same.
  */
 export async function applyOnboarding(draft: OnbDraft, mode: 'new' | 'update'): Promise<SaveOutcome> {
-  const user = await sessionUser();
-  if (!user) return { kind: 'error', code: 'onb_client_no_session' };
+  const read = await readSession();
+  const user = read.user;
+  if (!user) {
+    // Still signed in, token expired, no way to renew it: that is "no connection"
+    // for a draft that already has its account, and it counts as a failed attempt.
+    if (read.unreachable && draft.account.uid !== null) return { kind: 'offline' };
+    return { kind: 'error', code: 'onb_client_no_session' };
+  }
   if (draft.account.uid !== null && draft.account.uid !== user.id) {
     return { kind: 'error', code: 'onb_client_other_account' };
   }
@@ -259,12 +295,26 @@ async function recordApplied(
  * Records one outcome of the save step: the device record, the draft and the
  * funnel. Call it once per outcome, after `bindDraftTo`. Does nothing when
  * the draft is gone or the session is not the account the draft is bound to.
+ *
+ * `failed` and `later` write only to the phone. When the session cannot be
+ * read because the token is expired and the server is out of reach (never
+ * after a real sign-out), they are recorded for the account the draft is
+ * bound to: a failure must count and "later" must work without a connection.
  */
 export async function finalizeSave(input: FinalizeInput, queryClient: QueryClient): Promise<void> {
   const draftStore = useOnbDraft.getState();
   const draft = draftStore.draft;
   if (!draft) return;
-  const user = await sessionUser();
+  const localOnly = input.kind === 'failed' || input.kind === 'later';
+  const read: SessionRead =
+    localOnly && Date.now() - unreachableAt < UNREACHABLE_REUSE_MS
+      ? { user: null, unreachable: true }
+      : await readSession();
+  const user: SessionUser | null =
+    read.user ??
+    (localOnly && read.unreachable && draft.account.uid !== null
+      ? { id: draft.account.uid, createdAt: null }
+      : null);
   if (!user || draft.account.uid !== user.id) return;
   const device = useOnbDevice.getState();
 
