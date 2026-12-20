@@ -1,4 +1,4 @@
--- migration: 20261220000002_onboarding_counter.sql
+-- migration: 20261219000004_onboarding_counter.sql
 -- purpose: anonymous, identifier-free aggregate counter for the onboarding
 --          funnel, so the steps BEFORE the account can be counted at all.
 --

@@ -1,4 +1,4 @@
--- Manual checks of apply_onboarding (migration 20261220000001).
+-- Manual checks of apply_onboarding (migration 20261219000003).
 -- NOT a migration and NOT pgTAP.
 --
 -- Run against the LOCAL database with the migrations applied (never the cloud

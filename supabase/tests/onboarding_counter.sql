@@ -1,4 +1,4 @@
--- Manual checks of the anonymous onboarding counter (migration 20261220000002).
+-- Manual checks of the anonymous onboarding counter (migration 20261219000004).
 -- NOT a migration and NOT pgTAP. Same way to run as onboarding_apply.sql.
 -- Everything runs in one transaction that ends in ROLLBACK.
 

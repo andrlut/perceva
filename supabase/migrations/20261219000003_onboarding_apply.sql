@@ -1,4 +1,4 @@
--- migration: 20261220000001_onboarding_apply.sql
+-- migration: 20261219000003_onboarding_apply.sql
 -- purpose: server side of the new onboarding. One atomic, idempotent save
 --          (apply_onboarding) that writes everything the person answered on
 --          the device once the account exists, backed by a receipt table.
