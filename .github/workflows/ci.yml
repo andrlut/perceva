@@ -68,7 +68,9 @@ jobs:
       - name: Test (Sign in with Apple)
         working-directory: supabase/functions
         run: |
-          (cd _shared && npx -y deno@2.9.6 test --no-lock apple_test.ts)
+          # Run from a folder that has its own deno.json: from _shared, Deno falls back to
+          # the repository's package.json and asks for @types/node in node_modules.
+          (cd apple-credential && npx -y deno@2.9.6 test --no-lock ../_shared/apple_test.ts)
           (cd apple-credential && npx -y deno@2.9.6 check --no-lock index.ts)
           (cd delete-account && npx -y deno@2.9.6 check --no-lock index.ts)
 

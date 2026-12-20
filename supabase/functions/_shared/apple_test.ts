@@ -1,5 +1,5 @@
-// Run from this folder:  deno test --no-lock apple_test.ts
-// (no Deno installed? npx -y deno@2.9.6 test --no-lock apple_test.ts)
+// Run from a function folder that has a deno.json (from this one Deno falls back to the
+// repository's package.json):  cd ../apple-credential && npx -y deno@2.9.6 test --no-lock ../_shared/apple_test.ts
 // Also runs without Deno:  node --test apple_test.ts   (Node 24)
 //
 // No network and no real key: a throwaway P-256 key is generated here, the
