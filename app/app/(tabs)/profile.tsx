@@ -20,7 +20,7 @@ import { TourModule } from '@/components/tour/TourModule';
 import { TourTarget } from '@/components/tour/TourTarget';
 import { creditCost, monthLeft, useAiAccess, useRevokeAiConsent } from '@/lib/api/ai';
 import { useCharacter } from '@/lib/api/character';
-import { useSession } from '@/lib/auth';
+import { isAppleSignInAvailable, useSession } from '@/lib/auth';
 import { useT } from '@/lib/i18n';
 import { NAV_V2_ENABLED, navBackHref } from '@/lib/nav';
 import { MODULE_REGISTRY, moduleTextKey, useModules, useSetModule } from '@/lib/modules';
@@ -65,9 +65,16 @@ export default function SettingsScreen() {
   const profile = character.data?.profile;
   const isPremium = profile?.subscription_tier === 'premium';
   const email = session.user?.email ?? '—';
+  // Apple's relay address (Hide My Email) is that account's recovery address
+  // and nobody knows it by heart: only then the row can be copied and may wrap.
+  const emailIsAppleRelay = email.toLowerCase().endsWith('@privaterelay.appleid.com');
   const [usernameOpen, setUsernameOpen] = useState(false);
   const [timeSheet, setTimeSheet] = useState<'brief' | 'dayEnd' | null>(null);
   const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
+  // Deleting can take 10 s or more (the server asks Apple to revoke first).
+  // The ref closes the gap the state leaves while the confirm dialog is open.
+  const [isDeleting, setIsDeleting] = useState(false);
+  const deletingRef = useRef(false);
   const bottomClearance = useBottomNavClearance();
 
   // ── Help module (tour) plumbing ─────────────────────────────────────
@@ -138,7 +145,11 @@ export default function SettingsScreen() {
   const handleSignOut = async () => {
     // An account created with Apple has no password, and with the e-mail
     // hidden no address the person knows: "the same email" would mislead.
-    const createdWithApple = session.user?.app_metadata?.provider === 'apple';
+    // Only where the Apple button exists on this device: on Android, on the
+    // web or with the switch off the sentence would point to a button the
+    // sign-in screen does not draw, and the way back is the e-mail.
+    const createdWithApple =
+      isAppleSignInAvailable && session.user?.app_metadata?.provider === 'apple';
     const ok = await confirmAction(
       t('profile.actions.confirmSignOut'),
       t(createdWithApple ? 'auth.apple.signOutBody' : 'profile.actions.confirmSignOutBody'),
@@ -153,6 +164,10 @@ export default function SettingsScreen() {
   };
 
   const handleDeleteAccount = async () => {
+    // One deletion at a time: a second call would find the user already gone
+    // and report a failure over an account that was in fact deleted.
+    if (deletingRef.current) return;
+    deletingRef.current = true;
     const ok = await confirmAction(
       t('profile.actions.confirmDelete'),
       t('profile.actions.confirmDeleteBody'),
@@ -162,7 +177,11 @@ export default function SettingsScreen() {
         destructive: true,
       },
     );
-    if (!ok) return;
+    if (!ok) {
+      deletingRef.current = false;
+      return;
+    }
+    setIsDeleting(true);
     try {
       // Permanently deletes the auth user + cascades all personal data,
       // server-side (supabase/functions/delete-account). Then sign out so the
@@ -186,6 +205,9 @@ export default function SettingsScreen() {
     } catch (e) {
       const msg = e instanceof Error ? e.message : t('common.unknownError');
       showInfo(t('profile.actions.deleteFailTitle'), msg);
+    } finally {
+      deletingRef.current = false;
+      setIsDeleting(false);
     }
   };
 
@@ -355,7 +377,11 @@ export default function SettingsScreen() {
         {/* ───── ACCOUNT ───── */}
         <SectionHeader icon="person-outline" label={t('profile.sections.account')} />
         <Card>
-          <InfoRow label={t('profile.fields.email')} value={email} />
+          <InfoRow
+            label={t('profile.fields.email')}
+            value={email}
+            selectable={emailIsAppleRelay}
+          />
           <Divider />
           <ButtonRow
             icon="at-outline"
@@ -587,10 +613,17 @@ export default function SettingsScreen() {
             stores require; the confirm dialog stays the second gate. */}
         <Pressable
           onPress={handleDeleteAccount}
+          disabled={isDeleting}
           hitSlop={8}
           accessibilityRole="button"
-          style={({ pressed }) => [styles.deleteLink, pressed && { opacity: 0.6 }]}
+          accessibilityState={{ busy: isDeleting }}
+          style={({ pressed }) => [
+            styles.deleteLink,
+            isDeleting && styles.deleteLinkBusy,
+            (pressed || isDeleting) && { opacity: 0.6 },
+          ]}
         >
+          {isDeleting ? <ActivityIndicator size="small" color={tokens.text.faint} /> : null}
           <Text style={styles.deleteLinkText}>{t('profile.actions.deleteAccount')}</Text>
         </Pressable>
       </ScrollView>
@@ -679,12 +712,16 @@ function InfoRow({
   value,
   muted,
   description,
+  selectable,
 }: {
   label: string;
   value: string;
   muted?: boolean;
   /** A second line under the label — same anatomy as ToggleRow's. */
   description?: string;
+  /** The value can be copied (long press) and may take a second line
+   *  instead of being cut. Off: the row is exactly as before. */
+  selectable?: boolean;
 }) {
   return (
     <View style={styles.row}>
@@ -696,7 +733,11 @@ function InfoRow({
       ) : (
         <Text style={styles.rowLabel}>{label}</Text>
       )}
-      <Text style={[styles.rowValue, muted && { color: tokens.text.dim }]} numberOfLines={1}>
+      <Text
+        style={[styles.rowValue, muted && { color: tokens.text.dim }]}
+        numberOfLines={selectable ? 2 : 1}
+        selectable={selectable}
+      >
         {value}
       </Text>
     </View>
@@ -994,6 +1035,11 @@ const styles = StyleSheet.create({
     marginTop: tokens.space[6],
     paddingVertical: tokens.space[2],
     paddingHorizontal: tokens.space[3],
+  },
+  deleteLinkBusy: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.space[2],
   },
   deleteLinkText: {
     ...tokens.type.caption,

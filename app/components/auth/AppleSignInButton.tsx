@@ -52,6 +52,13 @@ export interface AppleSignInButtonProps {
   /** Called once the session exists, with what is known about the account. */
   onSuccess?: (info: AppleSignInSuccessInfo) => void;
   /**
+   * Called INSTEAD of the alert when Apple's sheet succeeded but the request
+   * that creates the session never got an answer (no connection). For a
+   * screen that has its own inline "no internet" line. Without it the button
+   * shows its usual alert.
+   */
+  onNetworkError?: () => void;
+  /**
    * Web only, development only: draws a look-alike that does nothing, so the
    * iPhone variant of a screen can be captured with Expo web. Never rendered
    * on a phone.
@@ -73,6 +80,7 @@ export function AppleSignInButton({
   disabled = false,
   onBusyChange,
   onSuccess,
+  onNetworkError,
   previewOnWeb = false,
   height = APPLE_BUTTON_HEIGHT,
   cornerRadius = tokens.radius.md,
@@ -120,7 +128,11 @@ export function AppleSignInButton({
     if (busy || disabled) return;
     setBusyBoth(true);
     try {
-      const result = await signInWithApple({ fallbackName: t('auth.apple.defaultName') });
+      const result = await signInWithApple({
+        fallbackName: t('auth.apple.defaultName'),
+        // The name write gave up and landed later: refresh the header then.
+        onNameApplied: () => void queryClient.invalidateQueries({ queryKey: characterKeys.me() }),
+      });
       switch (result.type) {
         case 'success':
           // The name landed after the first profile read: refresh the header.
@@ -144,11 +156,23 @@ export function AppleSignInButton({
           return;
         case 'supabase_error': {
           const code = (result.error as { code?: string }).code;
+          // auth-js reports a request with no usable answer as
+          // AuthRetryableFetchError: no `code`, and a raw English message
+          // ("Network request failed", or the gateway's 502/503/504 body)
+          // that localizeAuthError would show as it is. Status 0 means the
+          // request itself failed: the connection, not the server.
+          const noAnswer = result.error.name === 'AuthRetryableFetchError';
+          if (noAnswer && result.error.status === 0 && onNetworkError) {
+            onNetworkError();
+            return;
+          }
           Alert.alert(
             t('auth.apple.failed'),
             code === 'provider_disabled'
               ? t('auth.apple.notReady')
-              : localizeAuthError(result.error, t),
+              : noAnswer
+                ? t('auth.apple.failedBody')
+                : localizeAuthError(result.error, t),
           );
           return;
         }
