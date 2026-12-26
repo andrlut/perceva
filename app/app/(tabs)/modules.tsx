@@ -29,7 +29,7 @@ import { InfoSheet } from '@/components/InfoSheet';
 import { PremiumBadge } from '@/components/PremiumBadge';
 import { ScreenBackground } from '@/components/ScreenBackground';
 import { readAiCredits } from '@/components/suaIa/AiCreditsCard';
-import { useAiAccess } from '@/lib/api/ai';
+import { onPacksOnly, useAiAccess } from '@/lib/api/ai';
 import { useCharacter } from '@/lib/api/character';
 import { useCompletionStats } from '@/lib/api/history';
 import {
@@ -457,7 +457,11 @@ function ModulesScreenContent() {
                   line={
                     aiAccess.isLoading
                       ? undefined
-                      : aiCredits
+                      : onPacksOnly(aiAccess.data)
+                        ? t('hub.cards.ai.packs', {
+                            count: Math.max(aiAccess.data?.credits_left ?? 0, 0),
+                          })
+                        : aiCredits
                         ? t('hub.cards.ai.credits', {
                             left: aiCredits.left,
                             month: aiCredits.month,
