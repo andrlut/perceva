@@ -9,6 +9,15 @@ name: Promote to Production
 #
 # JS/TS only. Native changes (new deps, app.json, SDK bumps) still need a
 # fresh `eas build` + a Play Store release.
+#
+# Two lines can be promoted (input `line`):
+#   - main         the default: what this workflow always shipped.
+#   - release/1.4  JS-only fixes for the 1.4.0 binary after the 1.5.0 cut,
+#                  when main only talks to 1.5.0. docs/corte-1.5-correcao-1.4.md
+# The line is picked ONLY in that input. GitHub's own "Use workflow from"
+# (the `ref` of the dispatch API) stays on main: the guard refuses any other.
+# `dryRun` runs every guard and exports the bundle, then stops before
+# `eas update`: nothing is published. The confirmation is still required.
 
 on:
   workflow_dispatch:
@@ -22,6 +31,20 @@ on:
         required: true
       newRuntimeOk:
         description: 'Only if app.json version moved AND the matching build is already live in the Play Store'
+        type: boolean
+        required: false
+        default: false
+      # Not `ref`: that name is already GitHub's "Use workflow from".
+      line:
+        description: 'Line to ship: main, or release/1.4 (fixes for the 1.4.0 binary after the 1.5.0 cut). Leave "Use workflow from" on main.'
+        type: choice
+        options:
+          - main
+          - release/1.4
+        required: false
+        default: main
+      dryRun:
+        description: 'Dry run: every guard + a bundle export, publishes nothing'
         type: boolean
         required: false
         default: false
@@ -41,17 +64,63 @@ jobs:
           echo "::error::Confirmation did not match. Type exactly: production"
           exit 1
 
+      # The run must come from main ("Use workflow from"). The checkout below
+      # only reads the `line` input, so a run started from release/1.4 with
+      # `line` left on main would publish main: a promote nobody asked for.
+      # main also holds the newest copy of these guards. release/1.4 is cut
+      # from main after this check exists, so its copy refuses the same way.
+      #
+      # `line` is a choice in the UI, but an API call can send anything. Only
+      # these two names pass (and the checkout below can only ever resolve to
+      # one of them). release/1.4 never opens a runtime: it only ships to the
+      # 1.4.0 binary people already have.
+      - name: Check where it runs from and the line
+        env:
+          PROMOTE_LINE: ${{ inputs.line }}
+          NEW_RUNTIME_OK: ${{ inputs.newRuntimeOk }}
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Run this from main: \"Use workflow from\" must be main, found '${GITHUB_REF#refs/heads/}'. Pick the line to ship in the 'line' input."
+            exit 1
+          fi
+          case "$PROMOTE_LINE" in
+            main|release/1.4) ;;
+            *)
+              echo "::error::line must be main or release/1.4."
+              exit 1
+              ;;
+          esac
+          if [ "$PROMOTE_LINE" = "release/1.4" ] && [ "$NEW_RUNTIME_OK" = "true" ]; then
+            echo "::error::newRuntimeOk does not apply to release/1.4: that line only ships to the 1.4.0 binary already in the stores."
+            exit 1
+          fi
+
   promote:
     name: Publish OTA Update (production)
     needs: guard
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
+    # The bundle's public env (the same values as ci.yml and eas.json's
+    # production profile). Job level so the dry run exports with exactly what
+    # `eas update` publishes with.
+    env:
+      EXPO_PUBLIC_SUPABASE_URL: https://uneqnpyzevosznwkmvvo.supabase.co
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_sWLt4U0F5J4S-Se-6V7SXw_1LyQqysV
+      # Web client ID (público) — sem ele o eas update esconde o botão Google
+      EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: 961793707652-c617r29esfgrcqv4ls923unourufljrd.apps.googleusercontent.com
+      # RevenueCat public SDK key (Android) — sem ela o paywall cai em "Em breve"
+      EXPO_PUBLIC_REVENUECAT_GOOGLE_KEY: goog_XnOnkdVVlRWMmNeIkDRlrJbwPMJ
+      EXPO_PUBLIC_REVENUECAT_APPLE_KEY: appl_aVYyGubrAplehAnTAyBkIsGQFsd
+
     steps:
-      - name: Checkout main
+      # Whatever `line` carries, only main or release/1.4 is ever checked out.
+      # fetch-depth 0 also brings every other branch as origin/*: the two
+      # line checks below compare against the other line.
+      - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ inputs.line == 'release/1.4' && 'release/1.4' || 'main' }}
           fetch-depth: 0
 
       - name: Setup pnpm
@@ -89,6 +158,70 @@ jobs:
             exit 1
           fi
 
+      # release/1.4 only: the line that keeps fixing the 1.4.0 binary after
+      # main moves to 1.5.0. Two promises, checked on every run:
+      #   1. app.json stays on 1.4.x. A 1.5.0 here means main got merged in.
+      #   2. No native/config file changed since the cut, across the WHOLE
+      #      range (the check above only sees the last commit). The cut is
+      #      where release/1.4 left main.
+      - name: Check the 1.4 line (release/1.4 only)
+        if: inputs.line == 'release/1.4'
+        working-directory: app
+        run: |
+          set -euo pipefail
+          VERSION=$(node -e "console.log(require('./app.json').expo.version||'')")
+          if ! [[ "$VERSION" =~ ^1\.4\.[0-9]+$ ]]; then
+            echo "::error::release/1.4 must stay on app.json 1.4.x, found '$VERSION'. Was main merged into it? OTA from here would reach nobody."
+            exit 1
+          fi
+          git rev-parse -q --verify origin/main >/dev/null || git fetch --no-tags origin main
+          BASE=$(git merge-base HEAD origin/main || true)
+          if [ -z "$BASE" ]; then
+            echo "::error::Could not find where release/1.4 left main. Refusing to publish blind."
+            exit 1
+          fi
+          CHANGED=$(git diff --name-only "$BASE" HEAD)
+          # Same list as the last-commit check above.
+          NATIVE=$(printf '%s\n' "$CHANGED" | grep -E '^(app/app\.json|app/app\.config\.[jt]s|app/eas\.json|package\.json|pnpm-lock\.yaml|app/package\.json)$' || true)
+          if [ -n "$NATIVE" ]; then
+            echo "::error::Native/config change on release/1.4 since the cut. The 1.4.0 binary cannot take it over the air."
+            printf '%s\n' "$NATIVE"
+            exit 1
+          fi
+          echo "release/1.4 on app.json $VERSION, $(git rev-list --count "$BASE"..HEAD) commit(s) since the cut at $(git rev-parse --short "$BASE")."
+
+      # main only (the checkout resolves to main whenever `line` is not
+      # release/1.4). Once release/1.4 exists, the 1.4.0 binaries take fixes
+      # from it alone, so main must sit on a NEWER app.json version. main back
+      # on 1.4.0 (a conflict solved the wrong way, a partial revert, then
+      # another commit that hides it from the last-commit check) would ship
+      # main's JS to the 1.4.0 binaries. The runtime guard below cannot see
+      # that when the newest production group is a 1.4 fix: 1.4.0 = 1.4.0.
+      # Before the cut release/1.4 does not exist and this passes. On the cut
+      # day, between creating release/1.4 and merging the 1.5.0 bump, main is
+      # refused here on purpose: the 1.4.0 binaries already belong to the line.
+      - name: Check main is ahead of the 1.4 line (main only)
+        if: inputs.line != 'release/1.4'
+        working-directory: app
+        run: |
+          set -euo pipefail
+          if ! git rev-parse -q --verify refs/remotes/origin/release/1.4 >/dev/null; then
+            echo "No release/1.4 line: nothing to compare."
+            exit 0
+          fi
+          MAIN_V=$(node -e "console.log(require('./app.json').expo.version||'')")
+          LINE_V=$(git show refs/remotes/origin/release/1.4:app/app.json | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{console.log((JSON.parse(s).expo||{}).version||'')})")
+          if [ -z "$MAIN_V" ] || [ -z "$LINE_V" ]; then
+            echo "::error::Could not read app.json version on main ('$MAIN_V') or release/1.4 ('$LINE_V'). Refusing to publish blind."
+            exit 1
+          fi
+          NEWEST=$(printf '%s\n' "$MAIN_V" "$LINE_V" | sort -V | tail -1)
+          if [ "$MAIN_V" = "$LINE_V" ] || [ "$NEWEST" != "$MAIN_V" ]; then
+            echo "::error::main is on app.json $MAIN_V and release/1.4 on $LINE_V. main must be ahead: the binaries on $LINE_V take fixes from release/1.4 only. Was app.json reverted on main? On the cut day, merge the version bump before promoting main again."
+            exit 1
+          fi
+          echo "main on app.json $MAIN_V, ahead of release/1.4 on $LINE_V."
+
       # The file check above only sees the LAST commit, so a native change
       # merged a few commits back slips past it. This one checks the thing that
       # actually decides whether an update is reachable: the runtimeVersion.
@@ -102,14 +235,31 @@ jobs:
       #
       # The mismatch is legitimate exactly once: right after the matching build
       # is released to the Play Store. That case passes `newRuntimeOk`.
+      #
+      # After the 1.5.0 cut, production carries updates for TWO runtimes:
+      # 1.5.0 from main and 1.4.0 from release/1.4. The newest group can then
+      # be either one, so "different from the newest" no longer means "nobody
+      # has it". When the runtimes differ, the guard asks EAS whether
+      # production has EVER served this runtime: yes = a binary on it exists
+      # and receives the update. On main that second question only runs where
+      # the old rule failed AND main's runtime is NEWER than the newest group
+      # (main always carries the newest runtime; one behind it means app.json
+      # went backwards and main's JS would reach older binaries). It can only
+      # pass once main's runtime already went out through `newRuntimeOk`
+      # (1.5.0 live, first promote done). Until then main fails as before.
       - name: Reject a runtime the installed binary cannot receive
         working-directory: app
         env:
           NEW_RUNTIME_OK: ${{ inputs.newRuntimeOk }}
+          PROMOTE_LINE: ${{ inputs.line }}
         run: |
           set -euo pipefail
           LOCAL_RUNTIME=$(node -e "const v=require('./app.json').expo; const p=v.runtimeVersion; console.log(typeof p==='string'?p:(p&&p.policy==='appVersion'?v.version:''))")
           if [ -z "$LOCAL_RUNTIME" ]; then
+            if [ "$PROMOTE_LINE" != "main" ]; then
+              echo "::error::Could not resolve a runtimeVersion from app.json on $PROMOTE_LINE. Refusing to publish blind."
+              exit 1
+            fi
             echo "::warning::Could not resolve a runtimeVersion from app.json (non-appVersion policy?). Skipping this guard."
             exit 0
           fi
@@ -126,21 +276,86 @@ jobs:
           fi
           LIVE_RUNTIME=$(printf '%s' "$LIST_JSON" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const j=JSON.parse(s);const g=(j.currentPage||j)[0]||{};console.log(g.runtimeVersion||((g.updates||[{}])[0]||{}).runtimeVersion||'')})")
           echo "app.json runtime: $LOCAL_RUNTIME | production is serving: $LIVE_RUNTIME"
-          if [ -n "$LIVE_RUNTIME" ] && [ "$LOCAL_RUNTIME" != "$LIVE_RUNTIME" ] && [ "$NEW_RUNTIME_OK" != "true" ]; then
+          if [ "$PROMOTE_LINE" = "main" ]; then
+            # The pre-cut rule, unchanged: these three cases pass.
+            if [ -z "$LIVE_RUNTIME" ] || [ "$LOCAL_RUNTIME" = "$LIVE_RUNTIME" ] || [ "$NEW_RUNTIME_OK" = "true" ]; then
+              exit 0
+            fi
+            # Only a runtime AHEAD of the newest group may ask the second
+            # question. Behind it = app.json went backwards on main.
+            NEWEST=$(printf '%s\n' "$LIVE_RUNTIME" "$LOCAL_RUNTIME" | sort -V | tail -1)
+            if [ "$NEWEST" != "$LOCAL_RUNTIME" ]; then
+              echo "::error::app.json on main ($LOCAL_RUNTIME) is behind the newest runtime production serves ($LIVE_RUNTIME). main always carries the newest runtime: check app/app.json (a merge or revert gone wrong?). Fixes for an older binary go through its release line."
+              exit 1
+            fi
+          elif [ -n "$LIVE_RUNTIME" ] && [ "$LOCAL_RUNTIME" = "$LIVE_RUNTIME" ]; then
+            exit 0
+          fi
+          SAME_JSON=$(eas update:list --branch production --runtime-version "$LOCAL_RUNTIME" --limit 1 --json --non-interactive || true)
+          if [ -z "$SAME_JSON" ]; then
+            echo "::error::Could not read the production branch from EAS to compare runtimes (CLI or EXPO_TOKEN problem). Refusing to publish blind."
+            exit 1
+          fi
+          SERVED=$(printf '%s' "$SAME_JSON" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const j=JSON.parse(s);const g=(j.currentPage||j)[0]||{};console.log(g.runtimeVersion||((g.updates||[{}])[0]||{}).runtimeVersion||'')})")
+          if [ "$SERVED" = "$LOCAL_RUNTIME" ]; then
+            echo "production already serves $LOCAL_RUNTIME next to $LIVE_RUNTIME: the binaries on $LOCAL_RUNTIME receive this update."
+            exit 0
+          fi
+          if [ "$PROMOTE_LINE" = "main" ]; then
             echo "::error::runtimeVersion moved ($LIVE_RUNTIME -> $LOCAL_RUNTIME). Installed binaries on $LIVE_RUNTIME would IGNORE this update. Ship 'eas build --profile production' + a Play Store release first, then re-run with newRuntimeOk=true."
+          else
+            echo "::error::production never served runtime $LOCAL_RUNTIME, so no installed binary would receive this. release/1.4 only ships to the runtime already in the stores: check app/app.json on $PROMOTE_LINE."
+          fi
+          exit 1
+
+      # Dry run: stop before `eas update`. Export the same bundles it would
+      # upload (`eas update` runs `expo export` for android + ios under the
+      # hood) with the job's EXPO_PUBLIC_* values, then prove each value was
+      # inlined. Nothing reaches EAS.
+      #
+      # `--clear`: a warm Metro cache keeps the process.env values of the
+      # previous export (the fase1-test incident in CLAUDE.md). CI starts cold
+      # anyway; this keeps the step honest if it is ever copied elsewhere.
+      # The two Supabase values must be in EVERY bundle (no login without
+      # them). The Google and RevenueCat keys are dropped from the platform
+      # that never reads them, so each must be in at least one bundle.
+      - name: Dry run - export the bundle, publish nothing
+        if: inputs.dryRun
+        working-directory: app
+        run: |
+          set -euo pipefail
+          npx expo export --output-dir dist --platform android --platform ios --clear
+          BUNDLES=$(find dist/_expo/static/js -type f | wc -l)
+          MISSING=0
+          for NAME in EXPO_PUBLIC_SUPABASE_URL EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID EXPO_PUBLIC_REVENUECAT_GOOGLE_KEY EXPO_PUBLIC_REVENUECAT_APPLE_KEY; do
+            VALUE="${!NAME:-}"
+            HITS=0
+            if [ -n "$VALUE" ]; then
+              HITS=$( (grep -rlaF -- "$VALUE" dist/_expo/static/js || true) | wc -l)
+            fi
+            case "$NAME" in
+              EXPO_PUBLIC_SUPABASE_*) NEED=$BUNDLES ;;
+              *) NEED=1 ;;
+            esac
+            echo "$NAME: in $HITS of $BUNDLES bundle(s)"
+            if [ "$BUNDLES" -lt 2 ] || [ "$HITS" -lt "$NEED" ]; then
+              echo "::error::$NAME is missing from the exported bundles."
+              MISSING=1
+            fi
+            # The OTA should carry what the binary was built with.
+            BUILT=$(node -e "const e=((require('./eas.json').build||{}).production||{}).env||{}; console.log(e[process.argv[1]]||'')" "$NAME")
+            if [ "$BUILT" != "$VALUE" ]; then
+              echo "::warning::$NAME differs from eas.json (build.production.env) on this ref."
+            fi
+          done
+          if [ "$MISSING" != "0" ]; then
             exit 1
           fi
 
       - name: Publish to production channel
+        if: ${{ !inputs.dryRun }}
         working-directory: app
         env:
-          EXPO_PUBLIC_SUPABASE_URL: https://uneqnpyzevosznwkmvvo.supabase.co
-          EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_sWLt4U0F5J4S-Se-6V7SXw_1LyQqysV
-          # Web client ID (público) — sem ele o eas update esconde o botão Google
-          EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: 961793707652-c617r29esfgrcqv4ls923unourufljrd.apps.googleusercontent.com
-          # RevenueCat public SDK key (Android) — sem ela o paywall cai em "Em breve"
-          EXPO_PUBLIC_REVENUECAT_GOOGLE_KEY: goog_XnOnkdVVlRWMmNeIkDRlrJbwPMJ
-          EXPO_PUBLIC_REVENUECAT_APPLE_KEY: appl_aVYyGubrAplehAnTAyBkIsGQFsd
           # Via env, not inline `${{ }}` — a quote or backtick in the message
           # would otherwise be pasted straight into the shell body.
           INPUT_MESSAGE: ${{ inputs.message }}
@@ -151,13 +366,34 @@ jobs:
           fi
           eas update --channel production --message "$MSG" --non-interactive
 
+      - name: Dry run summary
+        if: inputs.dryRun
+        env:
+          PROMOTE_LINE: ${{ inputs.line }}
+        run: |
+          {
+            echo "### Dry run: nothing was published"
+            echo ""
+            echo "- Line: \`$PROMOTE_LINE\` at \`$(git rev-parse --short HEAD)\` $(git log -1 --pretty=%s)"
+            echo "- Every guard passed and the bundle exported with the production EXPO_PUBLIC_* values."
+            echo ""
+            echo "To publish, run again with the same line and dryRun off."
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Summary
+        if: ${{ !inputs.dryRun }}
+        env:
+          PROMOTE_LINE: ${{ inputs.line }}
         run: |
           {
             echo "### Promoted to production"
             echo ""
             echo "- Commit: \`$(git rev-parse --short HEAD)\` $(git log -1 --pretty=%s)"
             echo "- Channel: \`production\` (Play Store app)"
+            if [ "$PROMOTE_LINE" != "main" ]; then
+              echo "- Line: \`$PROMOTE_LINE\` (reaches only the binaries on its runtime)"
+              echo "- Rollback here = republish the previous group OF THE SAME runtime (\`eas update:list --branch production --runtime-version <v>\`)."
+            fi
             echo ""
             echo "Reaches users on next app open — the bundle downloads in the"
             echo "background and applies on the following launch, so it can take"
