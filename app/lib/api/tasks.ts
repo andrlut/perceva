@@ -19,6 +19,7 @@ import { asCoinMultiplier, rewardForTaskSubs } from '@/lib/xp';
 import { characterKeys, type CharacterWithProfile } from './character';
 import { historyKeys } from './history';
 import { questKeys } from './quests';
+import { weeklyChallengeKeys } from './weeklyChallenge';
 
 export const taskKeys = {
   all: ['tasks'] as const,
@@ -410,6 +411,8 @@ export function invalidateTaskSurfaces(queryClient: QueryClient, taskId?: string
   queryClient.invalidateQueries({ queryKey: taskKeys.archived() });
   queryClient.invalidateQueries({ queryKey: historyKeys.all });
   queryClient.invalidateQueries({ queryKey: PARTNER_STATUS_KEY });
+  // Um desafio de prática mostra o nome dela e sai junto se ela for apagada.
+  queryClient.invalidateQueries({ queryKey: weeklyChallengeKeys.all });
   if (taskId) queryClient.invalidateQueries({ queryKey: taskKeys.detail(taskId) });
 }
 
@@ -756,6 +759,8 @@ export function useCompleteTask() {
       // hooks like useSubStarsProgress) — completing a task can move the
       // star count for any accumulate_sub_stars quest the sub touches.
       queryClient.invalidateQueries({ queryKey: questKeys.all });
+      // Os dias de um desafio de prática andam com a conclusão.
+      queryClient.invalidateQueries({ queryKey: weeklyChallengeKeys.all });
       queryClient.invalidateQueries({ queryKey: PARTNER_STATUS_KEY });
     },
   });
@@ -1046,6 +1051,7 @@ export function useUndoCompletion() {
       queryClient.invalidateQueries({ queryKey: characterKeys.me() });
       queryClient.invalidateQueries({ queryKey: historyKeys.all });
       queryClient.invalidateQueries({ queryKey: questKeys.active() });
+      queryClient.invalidateQueries({ queryKey: weeklyChallengeKeys.all });
       queryClient.invalidateQueries({ queryKey: PARTNER_STATUS_KEY });
     },
   });
