@@ -922,7 +922,7 @@ const pt: Translations = {
     m1: {
       complete: {
         title: 'Marque como feita',
-        body: 'Toque no check quando fizer a prática. Você ganha Dedicação e moedas.',
+        body: 'Toque na caixa quando fizer a prática. Você ganha Dedicação e moedas.',
       },
     },
     settings: {
@@ -2118,9 +2118,9 @@ const pt: Translations = {
       demoEdit: 'Aqui abriria a edição da prática.',
       items: {
         check: {
-          title: 'Toque no check',
+          title: 'Toque na caixa',
           body: 'Conclui na hora, com as estrelas de sempre.',
-          ai: 'Cada estrela vale 10 de XP, e as moedas seguem o ajuste de moedas da prática. A prática sai da lista e vai pra "Feitas hoje". Num dia passado, a conclusão fica registrada ao meio-dia daquele dia. Só o check conclui num toque; tocar no resto do cartão abre o menu.',
+          ai: 'Cada estrela vale 10 de XP, e as moedas seguem o ajuste de moedas da prática. A prática sai da lista e vai pra "Feitas hoje". Num dia passado, a conclusão fica registrada ao meio-dia daquele dia. Só a caixa conclui num toque; tocar no resto do cartão abre o menu.',
         },
         swipeRight: {
           title: 'Arraste pra direita',
@@ -2135,7 +2135,7 @@ const pt: Translations = {
         tap: {
           title: 'Toque na prática',
           body: 'Abre o menu: concluir ajustando, pular ou editar.',
-          ai: 'Ajustar estrelas abre o mesmo ajuste de arrastar pra direita; Pular faz o mesmo que arrastar pra esquerda; Editar prática abre o título, as sub-áreas e a frequência. Segurar o check também abre esse menu.',
+          ai: 'Ajustar estrelas abre o mesmo ajuste de arrastar pra direita; Pular faz o mesmo que arrastar pra esquerda; Editar prática abre o título, as sub-áreas e a frequência. Segurar a caixa também abre esse menu.',
         },
         hold: {
           title: 'Segure a prática',
