@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ProgressBar } from '@/components/ProgressBar';
+import { TestTopBar } from '@/components/assessment/TestTopBar';
 import { ScreenBackground } from '@/components/ScreenBackground';
 import {
   psychKeys,
@@ -164,57 +164,16 @@ export default function EcrRScreen() {
     qc.invalidateQueries({ queryKey: psychKeys.lastSession(INSTRUMENT_ID) });
   };
 
-  const handleBack = () => {
-    if (phase === 'answering' && idx > 0) {
-      setIdx(idx - 1);
-      return;
-    }
-    if (phase === 'answering') {
-      Alert.alert(
-        ecrLocale === 'pt' ? 'Sair do teste?' : 'Leave the test?',
-        ecrLocale === 'pt'
-          ? 'Suas respostas até aqui não serão salvas.'
-          : "Your answers so far won't be saved.",
-        [
-          { text: ecrLocale === 'pt' ? 'Continuar' : 'Continue', style: 'cancel' },
-          {
-            text: ecrLocale === 'pt' ? 'Sair' : 'Leave',
-            style: 'destructive',
-            onPress: () => router.back(),
-          },
-        ],
-      );
-      return;
-    }
-    router.back();
-  };
-
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <ScreenBackground>
-        <View style={styles.topBar}>
-          <Pressable
-            onPress={handleBack}
-            style={({ pressed }) => [styles.backBtn, pressed && { opacity: 0.7 }]}
-            hitSlop={8}
-          >
-            <Ionicons name="chevron-back" size={22} color={tokens.text.hi} />
-          </Pressable>
-          {phase === 'answering' && (
-            <View style={styles.progressWrap}>
-              <ProgressBar
-                value={idx + 1}
-                max={total}
-                color={tokens.brand.violet2}
-                height={4}
-              />
-              <Text style={styles.progressText}>
-                {idx + 1}/{total}
-              </Text>
-            </View>
-          )}
-          <View style={{ width: 44 }} />
-        </View>
+        <TestTopBar
+          answering={phase === 'answering'}
+          index={idx}
+          total={total}
+          answered={answers.size}
+          onPrevious={() => setIdx(idx - 1)}
+        />
 
         {phase === 'loading' && (
           <View style={styles.center}>
@@ -707,27 +666,6 @@ function QuadrantMap({
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: tokens.bg.deep },
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: tokens.space[4],
-    paddingTop: tokens.space[3],
-    paddingBottom: tokens.space[3],
-    gap: tokens.space[3],
-  },
-  backBtn: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  progressWrap: { flex: 1, gap: 4 },
-  progressText: {
-    fontFamily: 'Manrope_500Medium',
-    fontSize: 11,
-    color: tokens.text.dim,
-    textAlign: 'right',
-  },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   submittingText: { ...tokens.type.body, color: tokens.text.mid },
 

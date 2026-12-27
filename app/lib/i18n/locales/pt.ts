@@ -3695,9 +3695,10 @@ const pt: Translations = {
     },
     exit: {
       title: 'Sair do questionário?',
-      body: 'Suas respostas até aqui não serão salvas.',
+      body: 'Se você sair agora, vai perder as respostas que já deu.',
       stay: 'Continuar',
       leave: 'Sair',
+      previous: 'Pergunta anterior',
     },
     errors: {
       openTitle: 'Não foi possível abrir o questionário',
