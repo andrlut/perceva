@@ -3863,10 +3863,11 @@ const en = {
       calculating: 'Calculating…',
     },
     exit: {
-      title: 'Exit the questionnaire?',
-      body: "Your answers so far won't be saved.",
-      stay: 'Stay',
+      title: 'Leave the questionnaire?',
+      body: "If you leave now, you'll lose the answers you've given so far.",
+      stay: 'Keep going',
       leave: 'Leave',
+      previous: 'Previous question',
     },
     errors: {
       openTitle: "Couldn't open the questionnaire",
