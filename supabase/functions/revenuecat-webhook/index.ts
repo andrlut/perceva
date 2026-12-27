@@ -8,7 +8,8 @@
 // unchanged — RevenueCat just becomes who maintains the flag).
 //
 // Only HTTP and auth live here. What each event does, and who may overwrite
-// whom: logic.ts. The writes: store.ts.
+// whom: logic.ts. The writes: store.ts. The read from RevenueCat's API, and
+// its optional secrets: revenuecat-api.ts.
 //
 // Identity: the app calls Purchases.logIn(auth.uid) after login, so
 // app_user_id is the Supabase user UUID. Anonymous RC ids
@@ -28,6 +29,7 @@ import { createClient } from '@supabase/supabase-js';
 
 import { secretKey } from '../_shared/keys.ts';
 import { handleEvent, type RcEvent } from './logic.ts';
+import { premiumCheckFromEnv } from './revenuecat-api.ts';
 import { supabaseStore } from './store.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
@@ -65,7 +67,9 @@ Deno.serve(async (req) => {
   });
 
   try {
-    return json(await handleEvent(event, supabaseStore(admin)), 200);
+    // Per request, so a new RevenueCat API secret counts at once.
+    const premium = premiumCheckFromEnv();
+    return json(await handleEvent(event, supabaseStore(admin), { premium }), 200);
   } catch (err) {
     // Non-200 → RevenueCat retries with backoff, which is what we want for
     // transient DB errors.

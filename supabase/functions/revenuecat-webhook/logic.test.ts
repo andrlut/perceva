@@ -11,6 +11,7 @@ import {
   CREDIT_PACKS,
   type CreditPacks,
   handleEvent,
+  type PremiumCheck,
   type RcEvent,
   type Store,
 } from './logic.ts';
@@ -25,17 +26,11 @@ const MANUAL: Row = { tier: 'premium', source: 'manual' };
 const PAID: Row = { tier: 'premium', source: 'revenuecat' };
 const TEST: Row = { tier: 'premium', source: 'revenuecat_sandbox' };
 
-/** Runs events in order; Premium writes follow the Store contract. */
-async function run(
-  events: RcEvent[],
-  start: Record<string, Row> = { [ANA]: FREE, [BIA]: FREE },
-  packs: CreditPacks = PACKS,
-) {
-  const rows: Record<string, Row> = structuredClone(start);
+/** Premium writes over `rows` following the Store contract; credit calls are
+ *  only recorded. */
+function fakeStore(rows: Record<string, Row>) {
   const credits: Parameters<Store['addCredits']>[0][] = [];
   const refunds: Parameters<Store['refundCredits']>[0][] = [];
-  const alerts: string[] = [];
-  const bodies: Record<string, unknown>[] = [];
   const store: Store = {
     grantPremium(uid, source, replaces) {
       const row = rows[uid];
@@ -59,7 +54,23 @@ async function run(
       return Promise.resolve('refunded');
     },
   };
-  for (const e of events) bodies.push(await handleEvent(e, store, packs, (m) => alerts.push(m)));
+  return { store, credits, refunds };
+}
+
+/** Runs events in order over a copy of `start`. */
+async function run(
+  events: RcEvent[],
+  start: Record<string, Row> = { [ANA]: FREE, [BIA]: FREE },
+  packs: CreditPacks = PACKS,
+  premium: PremiumCheck | null = null,
+) {
+  const rows: Record<string, Row> = structuredClone(start);
+  const { store, credits, refunds } = fakeStore(rows);
+  const alerts: string[] = [];
+  const bodies: Record<string, unknown>[] = [];
+  for (const e of events) {
+    bodies.push(await handleEvent(e, store, { packs, alert: (m) => alerts.push(m), premium }));
+  }
   return { ana: rows[ANA], bia: rows[BIA], credits, refunds, alerts, bodies };
 }
 
@@ -214,6 +225,123 @@ Deno.test('TRANSFER without environment: revokes either source, and what it gran
   assert.deepEqual((await run([event], { [ANA]: FREE, [BIA]: PAID })).bia, PAID);
 });
 
+// ── TRANSFER confirmed with RevenueCat's API ────────────────────────────────
+
+/** A fake API: what RevenueCat says about each account. */
+function api(answers: Record<string, 'production' | 'sandbox' | null>) {
+  const asked: string[] = [];
+  const check: PremiumCheck = (uid) => {
+    asked.push(uid);
+    return Promise.resolve(answers[uid] ?? null);
+  };
+  return { check, asked };
+}
+
+Deno.test('without the API, TRANSFER grants as before and says so in the log', async () => {
+  const { bia, alerts } = await run([transfer()], { [ANA]: PAID, [BIA]: FREE });
+  assert.deepEqual(bia, PAID);
+  assert.deepEqual(alerts.map((a) => a.split(' ')[1]), ['transfer_unverified']);
+  const nobody = await run([transfer({ transferred_to: [] })], { [ANA]: PAID });
+  assert.deepEqual(nobody.alerts, []);
+});
+
+Deno.test('with the API, only an account RevenueCat confirms gets Premium', async () => {
+  const { check, asked } = api({ [BIA]: null });
+  const { ana, bia, bodies, alerts } = await run(
+    [transfer()],
+    { [ANA]: PAID, [BIA]: FREE },
+    PACKS,
+    check,
+  );
+  assert.deepEqual([ana, bia], [FREE, FREE]);
+  assert.deepEqual(asked, [BIA]);
+  assert.deepEqual(bodies, [
+    { ok: true, transferred: { from: [ANA], to: [] }, not_granted: [BIA] },
+  ]);
+  assert.deepEqual(alerts.map((a) => a.split(' ')[1]), ['transfer_without_premium']);
+  assert.ok(!alerts[0].includes(BIA) && !alerts[0].includes(ANA));
+});
+
+/** Bia after one TRANSFER, when RevenueCat says `answer` about her. */
+const biaAfter = async (
+  answer: 'production' | 'sandbox' | null,
+  bia: Row = FREE,
+  event = transfer(),
+) => (await run([event], { [ANA]: FREE, [BIA]: bia }, PACKS, api({ [BIA]: answer }).check)).bia;
+
+Deno.test('with the API, the source is the environment RevenueCat confirms', async () => {
+  for (const environment of ['PRODUCTION', 'SANDBOX', undefined]) {
+    assert.deepEqual(await biaAfter('production', FREE, transfer({ environment })), PAID);
+    assert.deepEqual(await biaAfter('sandbox', FREE, transfer({ environment })), TEST);
+  }
+  const { alerts } = await run([transfer()], undefined, PACKS, api({ [BIA]: 'production' }).check);
+  assert.deepEqual(alerts, []);
+});
+
+Deno.test('with the API, a confirmed sandbox never replaces a real Premium or a manual one', async () => {
+  assert.deepEqual(await biaAfter('sandbox', PAID), PAID);
+  assert.deepEqual(await biaAfter('sandbox', MANUAL), MANUAL);
+  assert.deepEqual(await biaAfter('production', MANUAL), MANUAL);
+  assert.deepEqual(await biaAfter('production', TEST), PAID);
+});
+
+Deno.test('with the API, a refused account keeps what it had', async () => {
+  for (const row of [FREE, PAID, TEST, MANUAL]) assert.deepEqual(await biaAfter(null, row), row);
+});
+
+Deno.test('with the API, the origin side is unchanged: revoked by the event environment', async () => {
+  const { check } = api({ [BIA]: 'production' });
+  const real = await run([transfer()], { [ANA]: PAID, [BIA]: FREE }, PACKS, check);
+  assert.deepEqual(real.ana, FREE);
+  const sandbox = await run([transfer({ environment: 'SANDBOX' })], { [ANA]: PAID, [BIA]: FREE }, PACKS, check);
+  assert.deepEqual(sandbox.ana, PAID);
+  const manual = await run([transfer()], { [ANA]: MANUAL, [BIA]: FREE }, PACKS, check);
+  assert.deepEqual(manual.ana, MANUAL);
+});
+
+Deno.test('with the API, each destination is asked on its own', async () => {
+  const CAI = '33333333-3333-4333-8333-333333333333';
+  const { check, asked } = api({ [BIA]: 'production', [CAI]: null });
+  const { bodies } = await run(
+    [transfer({ transferred_to: [BIA, CAI, 'not-a-uuid'] })],
+    { [ANA]: FREE, [BIA]: FREE, [CAI]: FREE },
+    PACKS,
+    check,
+  );
+  assert.deepEqual(asked, [BIA, CAI]);
+  assert.deepEqual(bodies, [
+    { ok: true, transferred: { from: [ANA], to: [BIA] }, not_granted: [CAI] },
+  ]);
+});
+
+Deno.test('with the API, only TRANSFER asks; every other event works as before', async () => {
+  const { check, asked } = api({});
+  const events = [
+    sub('INITIAL_PURCHASE'), sub('RENEWAL'), sub('NON_RENEWING_PURCHASE'), sub('EXPIRATION'),
+    pack(), pack({ type: 'CANCELLATION', cancel_reason: 'CUSTOMER_SUPPORT' }),
+    pack({ type: 'TRANSFER', transferred_from: [ANA], transferred_to: [BIA] }),
+  ];
+  const { ana, credits, refunds } = await run(events, undefined, PACKS, check);
+  assert.deepEqual(asked, []);
+  assert.deepEqual(ana, FREE);
+  assert.deepEqual([credits.length, refunds.length], [1, 1]);
+});
+
+Deno.test('with the API down, TRANSFER fails so RevenueCat retries, and the retry finishes it', async () => {
+  let up = false;
+  const flaky: PremiumCheck = () =>
+    up ? Promise.resolve('production') : Promise.reject(new Error('revenuecat_api: timeout'));
+  const rows: Record<string, Row> = { [ANA]: PAID, [BIA]: FREE };
+  const { store } = fakeStore(rows);
+  const options = { alert: () => {}, premium: flaky };
+  await assert.rejects(handleEvent(transfer(), store, options), /timeout/);
+  assert.deepEqual([rows[ANA], rows[BIA]], [FREE, FREE]);
+  up = true;
+  await handleEvent(transfer(), store, options);
+  await handleEvent(transfer(), store, options);
+  assert.deepEqual([rows[ANA], rows[BIA]], [FREE, PAID]);
+});
+
 // ── Manual Premium ──────────────────────────────────────────────────────────
 
 Deno.test('manual Premium survives a whole subscription, in either environment', async () => {
@@ -250,12 +378,26 @@ Deno.test('a real purchase takes over a sandbox one', async () => {
 
 // ── Credit packs ────────────────────────────────────────────────────────────
 
-Deno.test('CREDIT_PACKS ships empty, so no pack can be credited yet', async () => {
-  assert.deepEqual(CREDIT_PACKS, {});
-  const { ana, credits, bodies } = await run([pack()], { [ANA]: FREE }, CREDIT_PACKS);
+Deno.test('CREDIT_PACKS holds exactly the two packs the app sells', async () => {
+  assert.deepEqual(CREDIT_PACKS, { perceva_credits_10: 10, perceva_credits_25: 25 });
+  const { ana, credits, alerts } = await run(
+    [
+      pack({ product_id: 'perceva_credits_10' }),
+      pack({ product_id: 'perceva_credits_25', transaction_id: 'GPA.PACK-2', quantity: 4 }),
+    ],
+    { [ANA]: FREE },
+    CREDIT_PACKS,
+  );
+  assert.deepEqual(credits.map((c) => [c.transaction, c.credits]), [
+    ['GPA.PACK-1', 10],
+    ['GPA.PACK-2', 25],
+  ]);
   assert.deepEqual(ana, FREE);
-  assert.deepEqual(credits, []);
-  assert.deepEqual(bodies, [{ ok: true, ignored: 'unknown_credit_pack' }]);
+  assert.deepEqual(alerts, []);
+  for (const product_id of ['perceva_credits_test', 'perceva_credits_10:buy', 'Perceva_credits_10']) {
+    const unknown = await run([pack({ product_id })], { [ANA]: FREE }, CREDIT_PACKS);
+    assert.deepEqual(unknown.credits, []);
+  }
 });
 
 Deno.test('a known pack goes with its transaction, the same on every repeat', async () => {
@@ -312,7 +454,7 @@ Deno.test('no event about a pack ever writes Premium, even tied to the entitleme
       for (const entitlement_ids of [null, [], ['premium'], ['other']]) {
         const moved = { transferred_from: [ANA], transferred_to: [BIA] };
         const event = pack({ type, product_id, entitlement_ids, ...moved });
-        await handleEvent(event, store, PACKS, () => {});
+        await handleEvent(event, store, { packs: PACKS, alert: () => {} });
       }
     }
   }
@@ -400,7 +542,7 @@ Deno.test('only a result that needs a person is logged; all answer 200', async (
   });
   const alerts: string[] = [];
   const send = (event: RcEvent, result: string) =>
-    handleEvent(event, answer(result), PACKS, (m) => alerts.push(m.split(' ')[1]));
+    handleEvent(event, answer(result), { packs: PACKS, alert: (m) => alerts.push(m.split(' ')[1]) });
 
   for (const result of ['credited', 'duplicate', 'already_refunded', 'sandbox_not_allowed', 'no_account']) {
     assert.deepEqual(await send(pack(), result), { ok: true, credits: result });
@@ -447,6 +589,6 @@ Deno.test('a failed write throws, so RevenueCat retries', async () => {
     refundCredits: fail,
   };
   for (const event of [sub('RENEWAL'), sub('EXPIRATION'), transfer(), pack(), refund()]) {
-    await assert.rejects(handleEvent(event, store, PACKS, () => {}), /db down/);
+    await assert.rejects(handleEvent(event, store, { packs: PACKS, alert: () => {} }), /db down/);
   }
 });
