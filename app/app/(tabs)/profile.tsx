@@ -17,7 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useBottomNavClearance } from '@/components/BottomNavBar';
 import { TourModule } from '@/components/tour/TourModule';
 import { TourTarget } from '@/components/tour/TourTarget';
-import { creditCost, monthLeft, useAiAccess, useRevokeAiConsent } from '@/lib/api/ai';
+import { creditCost, monthLeft, onPacksOnly, useAiAccess, useRevokeAiConsent } from '@/lib/api/ai';
 import { useCharacter } from '@/lib/api/character';
 import { useSession } from '@/lib/auth';
 import { useT } from '@/lib/i18n';
@@ -188,6 +188,8 @@ export default function SettingsScreen() {
   // packs will be bought later.
   const aiMonth = monthLeft(aiAccess.data);
   const aiDayCost = creditCost(aiAccess.data, 'day_voice') ?? 1;
+  // Bought credits only: no month, so no "N de 40" and no renewal.
+  const aiPacksOnly = onPacksOnly(aiAccess.data);
   const handleDayVoiceToggle = async (on: boolean) => {
     if (on) {
       router.push('/day-voice');
@@ -331,8 +333,12 @@ export default function SettingsScreen() {
                 <Divider />
                 <InfoRow
                   label={t('profile.aiCredits')}
-                  description={t('profile.aiCreditsHint', { cost: aiDayCost })}
-                  value={t('profile.aiCreditsValue', { left: aiMonth.left, total: aiMonth.total })}
+                  description={t(aiPacksOnly ? 'profile.aiCreditsPacksHint' : 'profile.aiCreditsHint', { cost: aiDayCost })}
+                  value={
+                    aiPacksOnly
+                      ? t('profile.aiCreditsPacksValue', { count: aiMonth.left })
+                      : t('profile.aiCreditsValue', { left: aiMonth.left, total: aiMonth.total })
+                  }
                 />
               </>
             ) : null}

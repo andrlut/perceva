@@ -30,6 +30,7 @@ import { MoodFaceRow } from '@/components/mood/MoodFaceRow';
 import { ScreenBackground } from '@/components/ScreenBackground';
 import {
   monthLeft,
+  onPacksOnly,
   recordAiOutcome,
   useAiAccess,
   useDayVoiceDraft,
@@ -38,6 +39,7 @@ import {
   type DayVoiceFailure,
 } from '@/lib/api/ai';
 import { closeTasksOnDay } from '@/lib/api/history';
+import { purchasesAvailable } from '@/lib/purchases';
 import {
   dayFromParam,
   todayDateKey,
@@ -151,7 +153,9 @@ export default function DayVoiceScreen() {
 
   const [phase, setPhase] = useState<Phase>('input');
   const [text, setText] = useState('');
-  const [error, setError] = useState<{ message: string; refunded: boolean } | null>(null);
+  // `buy`: the credits ran out and the packs are on sale — the box gets a
+  // door to them.
+  const [error, setError] = useState<{ message: string; refunded: boolean; buy?: boolean } | null>(null);
   const [remark, setRemark] = useState<string | null>(null);
   const [requestId, setRequestId] = useState<string | null>(null);
   const [proposedLines, setProposedLines] = useState(0);
@@ -247,6 +251,8 @@ export default function DayVoiceScreen() {
       case 'rate_day':
         return t('dayVoice.errors.rate_day', { total: extra.total ?? perDay });
       case 'rate_month':
+        // Bought credits only: there is no month to wait for.
+        if (onPacksOnly(access.data)) return t('dayVoice.errors.rate_month_packs');
         return t('dayVoice.errors.rate_month', { total: extra.monthTotal ?? month?.total ?? 60 });
       case 'too_long':
         return t('dayVoice.errors.too_long', { max: extra.max ?? maxChars });
@@ -306,6 +312,7 @@ export default function DayVoiceScreen() {
       setError({
         message: failureMessage(res.reason, { max: res.max_chars, total: res.per_day, monthTotal: res.per_month }),
         refunded: res.reason === 'not_understood' || res.reason === 'ai_failed' || res.reason === 'too_long',
+        buy: res.reason === 'rate_month' && access.data?.packs === true && purchasesAvailable(),
       });
       return;
     }
@@ -690,6 +697,17 @@ export default function DayVoiceScreen() {
                   <Text style={styles.errorText}>{error.message}</Text>
                   {remark ? <Text style={styles.errorSub}>{remark}</Text> : null}
                   {error.refunded ? <Text style={styles.errorSub}>{t('dayVoice.refunded')}</Text> : null}
+                  {error.buy ? (
+                    <Pressable
+                      onPress={() => router.push('/ai-credits')}
+                      hitSlop={8}
+                      style={({ pressed }) => [styles.buyLink, pressed && { opacity: 0.7 }]}
+                      accessibilityRole="button"
+                    >
+                      <Text style={styles.buyLinkText}>{t('dayVoice.buyCredits')}</Text>
+                      <Ionicons name="chevron-forward" size={14} color={tokens.brand.violet2} />
+                    </Pressable>
+                  ) : null}
                 </View>
               </View>
             ) : null}
@@ -993,6 +1011,19 @@ const styles = StyleSheet.create({
     lineHeight: 17,
     color: tokens.text.dim,
     marginTop: 2,
+  },
+  buyLink: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    minHeight: 32,
+    marginTop: 2,
+  },
+  buyLinkText: {
+    fontFamily: 'Manrope_700Bold',
+    fontSize: 13,
+    color: tokens.brand.violet2,
   },
   card: {
     backgroundColor: tokens.bg.surface,
