@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Linking,
+  Platform,
   Pressable,
   ScrollView,
   Share,
@@ -216,7 +217,8 @@ export default function ConectorScreen() {
                   onPress={() => openWeb(CLAUDE_SIGNUP_URL)}
                 />
                 <LinkChip
-                  icon="logo-google-playstore"
+                  // the store of this phone: the iPhone never shows Google Play
+                  icon={Platform.OS === 'ios' ? 'logo-apple-appstore' : 'logo-google-playstore'}
                   label={t('conector.links.app')}
                   onPress={() => {
                     Linking.openURL(CLAUDE_APP_URL).catch(() => {});
@@ -401,8 +403,8 @@ function Step({
   );
 }
 
-/** A link out of the app: to claude.ai, the Play Store or a spot on this
- *  screen. `primary` for the one a step is about. */
+/** A link out of the app: to claude.ai, the phone's app store or a spot on
+ *  this screen. `primary` for the one a step is about. */
 function LinkChip({
   icon,
   label,
@@ -763,7 +765,7 @@ const styles = StyleSheet.create({
     color: tokens.text.base,
   },
 
-  // Links out (claude.ai, Play Store, a spot on this screen).
+  // Links out (claude.ai, the app store, a spot on this screen).
   linkRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   linkChip: {
     alignSelf: 'flex-start',

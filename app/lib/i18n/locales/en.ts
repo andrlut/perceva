@@ -427,6 +427,19 @@ const en = {
         live: 'Drawn on {{date}}',
         empty: 'Start drawing it',
       },
+      /** Free module: `screen` (Android) or `sleep` when connected; `connected`
+       *  while connected with nothing to show; `empty` = nothing connected.
+       *  `offIos`/`emptyIos`: an iPhone binary without Screen Time (health
+       *  only, see screenTimeShownHere in lib/connect/screenTimeIOS). */
+      conectividades: {
+        off: 'Health and screen time · free',
+        offIos: 'Sleep, exercise and steps · free',
+        screen: 'Today: {{time}} on screen',
+        sleep: 'Sleep: {{time}}',
+        connected: 'Connected · tap to see',
+        empty: 'Connect health or screen time',
+        emptyIos: 'Connect the Health app',
+      },
     },
     /** The floating notice after turning a module on from its card. */
     toast: {
@@ -462,8 +475,8 @@ const en = {
       items: {
         modules: {
           title: 'Your modules',
-          body: 'Each card is a module. On Premium, a tap turns an off one on right away and opens the screen of one that is on.',
-          ai: 'There are five: Quests, Goals, My Week, Skills and The life I want. The tag in the corner tells the state: "on" in green, "turn on" in gold, or "Premium" on a free account, where a tap shows what the module does. Once on, the line shows a live number: active quests, goals in progress, how many of the week\'s big 3 are done, skills with a record, or the day the life was drawn. Right after turning one on, a notice shows at the bottom for a few seconds with Undo. Pulling the screen down refreshes the numbers.',
+          body: 'Each card is a module. A tap turns an off one on right away and opens the screen of one that is on.',
+          ai: 'There are six: Quests, Goals, My Week, Skills, The life I want and Connections. The first five are part of Premium; Connections is free for everyone. The tag in the corner tells the state: "on" in green, "turn on" in gold, or "Premium" on a free account, where a tap shows what the module does. Once on, the line shows a live number: active quests, goals in progress, how many of the week\'s big 3 are done, skills with a record, the day the life was drawn, or today\'s screen time (or last night\'s sleep). Right after turning one on, a notice shows at the bottom for a few seconds with Undo. Pulling the screen down refreshes the numbers.',
         },
         spotlight: {
           title: 'Now showing',
@@ -497,8 +510,8 @@ const en = {
         },
         premium: {
           title: 'Premium',
-          body: 'Modules are part of Premium. On a free account, a tap shows what the module does.',
-          ai: "The sheet brings the module's name, its description and the See Premium button, which opens the subscription screen. Rewards and the Claude connector do not depend on Premium.",
+          body: 'Modules are part of Premium, except Connections, which is free. On a free account, a tap on a Premium module shows what it does.',
+          ai: "The sheet brings the module's name, its description and the See Premium button, which opens the subscription screen. Connections turns on and opens normally on a free account. Rewards and the Claude connector do not depend on Premium either.",
         },
       },
     },
@@ -641,6 +654,8 @@ const en = {
       // → "5 months free"; 18.99/12 = 1.5825 → $1.58.
       annualBadge: '5 months free',
       annualBadgeLive: '{{months}} months free',
+      /** With the free trial on the annual card: the saving, not "months free". */
+      annualBadgeSave: 'Save {{pct}}%',
       annualName: 'Annual',
       annualPrice: '$18.99/year',
       annualEquiv: "that's $1.58/month",
@@ -664,6 +679,21 @@ const en = {
     cta: {
       subscribe: 'Get Perceva Premium',
       soon: 'Coming soon',
+    },
+    /** Under the button when there is no free trial (App Review 3.1.2). */
+    autoRenew: 'Renews automatically. Cancel anytime in the store, at least 24 hours before renewal.',
+    /** The store's free trial (2026-12-08): shown only when the store has
+     *  the offer and this person can take it. {{days}} comes from the
+     *  store; {{price}} is the store price of the chosen plan. */
+    trial: {
+      card: '{{days}}-day free trial',
+      cta: 'Start {{days}}-day free trial',
+      terms: {
+        monthly:
+          'Free for {{days}} days, then {{price}}/month. Cancel in the store at least 24 hours before it ends and you pay nothing.',
+        annual:
+          'Free for {{days}} days, then {{price}}/year. Cancel in the store at least 24 hours before it ends and you pay nothing.',
+      },
     },
     footer: {
       cancel: 'Cancel anytime.',
@@ -3354,8 +3384,12 @@ const en = {
       skillsDesc: 'Personal records with a medal ladder, per life area.',
       vida: 'The life I want',
       vidaDesc: 'Your dream life in three things, at the top of Desired.',
+      conectividades: 'Connections',
+      conectividadesDesc: 'Sleep, exercise, steps and screen time, read on your phone. Free.',
+      /** iPhone binary without Screen Time: health only (moduleTextKey). */
+      conectividadesDescIos: 'Sleep, exercise and steps from the Health app, read on your phone. Free.',
       footnote: 'Turning a module off never deletes anything. Turn it back on and everything returns.',
-      premiumNote: 'Modules are part of Premium. Tap one to learn more.',
+      premiumNote: 'Modules are part of Premium, except Connections, which is free. Tap one to learn more.',
     },
     fields: {
       displayName: 'Display name',
@@ -3426,7 +3460,8 @@ const en = {
       confirmSignOutBody: 'You can log back in with the same email.',
       deleteAccount: 'Delete account',
       confirmDelete: 'Delete account?',
-      confirmDeleteBody: 'This will permanently delete your character, practices, rewards, and history. This cannot be undone.',
+      confirmDeleteBody:
+        "This will permanently delete your character, practices, rewards, and history. This cannot be undone.\n\nIf you subscribe to Premium, deleting your account does not cancel the subscription: cancel it in your phone's app store.",
       deleteNotYet: 'Not yet available',
       deleteNotYetBody: 'Account deletion is wired to the server but the admin endpoint is not active yet. For now, sign out and contact us if you need the account removed.',
       deleteFailTitle: 'Could not delete account',
@@ -4229,6 +4264,9 @@ const en = {
       invite: 'Send the invitation',
       hideA11y: 'Leave only the card on screen',
       showA11y: 'Show the buttons again',
+      /** Only in a binary that makes the image (lib/shareImage). */
+      shareImage: 'Share image',
+      imageFailed: 'Could not share the image. Tap the card and take a screenshot.',
     },
     /** The invitation on top of Practices. */
     home: {
@@ -4294,6 +4332,12 @@ const en = {
           title: 'The card',
           body: 'A story-shaped picture with the seal, the areas and the first step. Take a screenshot to send it.',
           ai: 'Tapping the card hides the buttons so the screenshot comes out clean, and tapping again brings them back. The app does not produce the image file by itself yet.',
+        },
+        /** Instead of `card`, in a binary that makes the image. */
+        cardImage: {
+          title: 'The card',
+          body: 'A story-shaped picture with the seal, the areas and the first step. On the card screen, Share image sends it as a photo.',
+          ai: 'The Share image button makes a picture of the card alone, without the buttons, and opens the phone\'s share sheet. The picture is the same card as on screen: it never carries the text of the wishes. A screenshot works too: tapping the card hides the buttons, and tapping again brings them back.',
         },
         read: {
           title: 'Read my letter',
@@ -4442,6 +4486,253 @@ const en = {
     fail: "Couldn't send it.",
     failNetwork: 'Check your connection and try again.',
   },
+  // Conectividades (app/conectividades*.tsx, components/connect): health and
+  // screen time read on the device. `help.items` follow CONNECT_GUIDE_ITEMS
+  // (components/guide/screens/ConnectGuide.tsx): title + body on the sheet,
+  // `ai` only in the AI prompt. No personal data in any of these.
+  conectividades: {
+    eyebrow: 'Module',
+    title: 'Connections',
+    connect: 'Connect',
+    disconnect: 'Disconnect',
+    notNow: 'Not now',
+    retry: 'Try again',
+    nothing: 'Nothing recorded yet',
+    readFailed: "Couldn't read it now. Pull the screen down to refresh.",
+    notInBuild: 'Available in the updated app (version 1.5)',
+    /** One letter per weekday, starting on SUNDAY (the bars' labels). */
+    weekInitials: 'SMTWTFS',
+    offBody: 'Perceva stops reading right away. You can connect again whenever you want.',
+    revokeFailTitle: 'Disconnected on this phone',
+    revokeFailBody:
+      "Perceva already stopped reading. We just couldn't record on the server that you withdrew your consent. Check your connection and try again.",
+    footer: 'What shows here is read on your phone and does not go to the server.',
+    privacy: 'Privacy policy',
+    health: {
+      title: 'Health',
+      sourceAndroid: 'Health Connect · Samsung Health and other apps',
+      sourceIos: 'Apple Health',
+      platformAndroid: 'Health Connect',
+      platformIOS: 'Apple Health',
+      pitch: 'Your sleep, your workouts and your steps, right next to your practices.',
+      disabled: 'The health connection is paused for now. It comes back in an app update.',
+      unsupportedAndroid: 'This phone has no Health Connect. It needs Android 9 or newer.',
+      unsupportedIos: 'This device has no Health app.',
+      needsInstall:
+        "To connect, install Health Connect, Google's app that keeps the phone's health data.",
+      install: 'Install Health Connect',
+      noAccess: 'Reading is not allowed yet',
+      noAccessHint:
+        'Perceva is connected, but Health Connect does not let it read sleep, exercise and steps yet.',
+      noAccessHintIos:
+        'Perceva is connected, but the Health app does not let it read sleep, exercise and steps yet.',
+      grant: 'Allow',
+      sleepTitle: 'Last night',
+      sleepWeek: 'Last 7 nights',
+      exerciseTitle: 'Exercise today',
+      stepsTitle: 'Steps today',
+      stepsUnit: { one: 'step', other: 'steps' },
+      asleep: 'asleep',
+      exerciseUnit: 'of exercise',
+      range: '{{start}} → {{end}}',
+      via: 'via {{source}}',
+      hintIos:
+        'Something missing? On iPhone, the Health app does not say when reading is blocked. Check that Perceva can read sleep, workouts and steps.',
+      hintAndroid:
+        'Something missing? Check that your watch or phone app sends this data to Health Connect.',
+      openSourceIos: 'Open the Health app',
+      openSourceAndroid: 'Open Health Connect',
+      offTitle: 'Disconnect health?',
+      offIosTitle: 'Remove access in the Health app',
+      offIosBody:
+        'Perceva already stopped reading. To remove the permission for good, open the Health app and turn Perceva off there.',
+      stages: { deep: 'Deep', light: 'Light', rem: 'REM', awake: 'Awake' },
+      kinds: {
+        walking: 'Walk',
+        running: 'Run',
+        cycling: 'Ride',
+        strength: 'Strength',
+        swimming: 'Swim',
+        yoga: 'Yoga',
+        hiit: 'HIIT',
+        sports: 'Sport',
+        other: 'Workout',
+      },
+    },
+    screen: {
+      title: 'Screen time',
+      sourceAndroid: 'On this phone',
+      sourceIos: 'iPhone Screen Time',
+      pitch: 'How much screen time you had today, and in which apps.',
+      disabled: 'Screen time is paused for now. It comes back in an app update.',
+      unsupported: 'This phone does not let apps read screen time.',
+      iosLater: 'On iPhone, screen time comes in a later version of the app.',
+      noAccess: 'Usage access is still off',
+      noAccessHint: 'In Settings, under Usage access, turn Perceva on and come back to the app.',
+      openSettings: 'Open Settings',
+      noAccessIos: 'Screen Time is not allowed yet',
+      noAccessIosHint: 'The iPhone asks you to confirm with Face ID.',
+      allow: 'Allow',
+      todayTitle: 'Today',
+      noDataYet: 'No data for today yet',
+      noDataYetHint: 'Android has not gathered today’s usage yet. Unlock the phone and pull down to refresh.',
+      ofScreen: 'on screen',
+      vsAvgLess: '{{diff}} less than the 7-day average',
+      vsAvgMore: '{{diff}} more than the 7-day average',
+      vsAvgSame: 'Close to the 7-day average',
+      appsTitle: 'Your apps',
+      appsEmpty: 'No app picked',
+      appsEmptyHint: 'Pick the apps you want to follow.',
+      chooseApps: 'Pick apps',
+      weekTitle: 'Last 7 days',
+      iosPicked: {
+        one: '{{count}} app or category picked',
+        other: '{{count}} apps or categories picked',
+      },
+      iosNonePicked: 'No app picked yet.',
+      offTitle: 'Disconnect screen time?',
+      usageOffTitle: 'Also remove Usage access?',
+      usageOffBody:
+        'Perceva already stopped reading. If you want, turn Perceva off in Settings › Usage access.',
+    },
+    /** /conectividades-conectar — the consent shown before the system asks. */
+    consent: {
+      headerTitle: 'Before connecting',
+      lead: 'Before your phone asks for permission, see what Perceva does with this data.',
+      readsTitle: 'What we read',
+      neverTitle: "What we don't do",
+      neverServer: "We don't send it to the server: it is read and shown on your phone only.",
+      neverAds: 'It never becomes ads and is never sold.',
+      neverShare: "We don't share it with anyone, not even the AI.",
+      receipt: 'The server keeps only the record that you agreed, with the date.',
+      offTitle: 'How to turn it off',
+      policy: 'Read the privacy policy',
+      accept: 'Agree and connect',
+      decline: 'Not now',
+      failTitle: "Couldn't connect",
+      failBody: 'Check your connection and try again. Nothing was read.',
+      failLimitBody: 'You switched this on and off many times today. Try again tomorrow. Nothing was read.',
+      unavailable: 'This connection is not available on this device right now.',
+      health: {
+        title: 'Connect health',
+        readsSubAndroid: 'From Health Connect, where Samsung Health and other apps keep it.',
+        readsSubIos: "From the iPhone's Health app.",
+        readSleep: 'Sleep: time, length and stages',
+        readExercise: 'Workouts: type and length',
+        readSteps: "The day's steps",
+        why: 'To show it here, next to your practices. Read only: Perceva writes nothing there.',
+        offAndroid:
+          'In Connections, tap Disconnect: Perceva stops reading right away and gives the Health Connect permission back.',
+        offIos:
+          'In Connections, tap Disconnect: Perceva stops reading right away. The permission itself is removed in the Health app.',
+      },
+      screen: {
+        title: 'Connect screen time',
+        readsSubAndroid: 'From Android itself, through Usage access.',
+        readsSubIos: "From the iPhone's Screen Time, in a panel drawn by Apple.",
+        readTotal: 'Total screen time of each day',
+        readApps: 'Time in the apps you pick',
+        readList: "The phone's list of apps, for you to pick from",
+        why: 'To show it here, next to your practices. Perceva does not block or touch any app.',
+        offAndroid:
+          'In Connections, tap Disconnect: Perceva stops reading right away. Usage access is removed in Settings › Usage access › Perceva.',
+        offIos:
+          'In Connections, tap Disconnect: Perceva stops showing it right away. The permission can also be removed in the iPhone Settings.',
+        nextTitle: 'After you agree',
+        nextAndroid: 'Android opens the Usage access screen. Turn Perceva on and come back to the app.',
+      },
+    },
+    /** /conectividades-apps (Android). */
+    apps: {
+      title: 'Pick apps',
+      lead: {
+        one: 'The card shows {{count}} app. Your pick stays on this phone only.',
+        other: 'The card shows {{count}} apps. Your pick stays on this phone only.',
+      },
+      search: 'Search apps',
+      clear: 'Clear search',
+      suggested: 'Suggested',
+      all: 'All apps',
+      weekUsage: '{{time}} in the last 7 days',
+      noMatch: 'No app with that name.',
+      none: 'No app found.',
+      androidOnly: 'Picking apps on this screen is for Android.',
+      needsConnect: 'Connect screen time first.',
+    },
+    help: {
+      title: 'How Connections works',
+      a11y: 'How Connections works',
+      screenName: 'Connections',
+      purpose:
+        "It's where I see my sleep, my workouts, my steps and my screen time, read on my phone, next to my practices.",
+      /** iPhone binary without Screen Time: health only. */
+      purposeIos:
+        "It's where I see my sleep, my workouts and my steps, read on my phone, next to my practices.",
+      examples: 'from my practices and my mood',
+      screenLabel: 'On the screen',
+      sampleApp1: 'Social app',
+      sampleApp2: 'Messages',
+      sampleApp3: 'Videos',
+      items: {
+        connectHealth: {
+          title: 'Connect health',
+          body: 'Tap Connect on the Health card. Before the phone asks for permission, a screen shows what we read and what we never do.',
+          ai: 'On Android, health comes from Health Connect, where Samsung Health and other apps keep sleep, exercise and steps; on Android 13 or older the card may ask to install Health Connect first. On iPhone it comes from the Health app. Agreeing only records the consent; then the system asks for read permission. If the permission is missing, the card shows the Allow button.',
+        },
+        sleep: {
+          title: 'Sleep',
+          body: 'Last night in hours, with the stages when the recording app has them, and the last 7 nights as bars.',
+          ai: 'The big number is time asleep, not counting awake time in bed. The bar splits it into deep, light, REM and awake. Below it come the start and end times and the app that recorded it. In the 7-night bars, today is brighter and a night with no record is a dot.',
+        },
+        exercise: {
+          title: 'Exercise',
+          body: "Today's total and one line per workout, with the type and the minutes.",
+          ai: 'Workouts come from the app that recorded them (a watch, Samsung Health, a running app). The icon shows the type: walk, run, ride, strength, swim, yoga, HIIT or sport.',
+        },
+        steps: {
+          title: 'Steps',
+          body: "Today's steps.",
+          ai: 'With no record it says "Nothing recorded yet", never zero. On iPhone the Health app does not tell when reading was denied, so the card shows how to check the permission in the Health app.',
+        },
+        connectScreen: {
+          title: 'Connect screen time',
+          body: 'Tap Connect on the Screen time card. The same consent screen comes first.',
+          ai: 'On Android, after agreeing, the Usage access screen in Settings opens: just turn Perceva on. The first time, Instagram, TikTok, Facebook and WhatsApp come already picked if installed. On iPhone the system asks for Screen Time permission with Face ID, and the numbers stay in a panel drawn by Apple, which Perceva cannot read. If the card says it comes in a later version, it cannot be connected on iPhone yet.',
+        },
+        total: {
+          title: "Today's total",
+          body: 'How much screen time you had today, compared with the average of the 7 days before.',
+          ai: 'The total adds up every app in the foreground, not counting the home screen. The comparison says how much more or less than the average; close to the average, it says so.',
+        },
+        apps: {
+          title: 'Your apps',
+          body: "One line per picked app, with today's time and a bar.",
+          ai: 'The bar is relative to the most used app on the list. Apps go from most to least used. An uninstalled app leaves the list by itself.',
+        },
+        chooseApps: {
+          title: 'Pick apps',
+          body: "Opens the phone's list of apps to check which ones show up.",
+          ai: 'On Android the list has search, the suggested apps on top (social, video, messages) and then every app, from the most used in the last 7 days down. Each tap checks or unchecks and saves at once. On iPhone it opens Apple\'s own picker.',
+        },
+        week: {
+          title: 'Last 7 days',
+          body: 'The total screen time of each day, as bars.',
+          ai: "Today's bar is brighter. A day with no data kept is a dot.",
+        },
+        disconnect: {
+          title: 'Disconnect',
+          body: 'At the bottom of each card. Perceva stops reading right away.',
+          ai: 'Disconnecting turns the source off on this phone and records that you withdrew your consent. On Android, health also loses its Health Connect permission; for screen time, the app offers to open Settings to remove Usage access. On iPhone, the Health permission is removed in the Health app itself. You can connect again whenever you want.',
+        },
+        privacy: {
+          title: 'Privacy',
+          body: 'What shows here is read on your phone and does not go to the server.',
+          ai: 'The server keeps only the record of the consent, with the date. None of it becomes ads, is sold or goes to the AI. The module is free. The link at the end of the screen opens the privacy policy.',
+        },
+      },
+    },
+  },
+
   dayVoice: {
     title: 'Tell your day',
     entry: 'Tell how your day went',

@@ -1,3 +1,5 @@
+import Constants from 'expo-constants';
+
 import { dateKeyFromLocal } from '@/lib/api/history';
 import type { YearWish } from '@/lib/api/yearLetter';
 import type { DimensionId, TaskTemplateWithSubs } from '@/lib/db/types';
@@ -19,7 +21,7 @@ import type { DimensionId, TaskTemplateWithSubs } from '@/lib/db/types';
  * The calendar (all dates are LOCAL day keys):
  *   until 19/12    nothing shows in the store app; the route /carta already
  *                  works, so the owner writes his own first (a development
- *                  build shows the doors early)
+ *                  build and the Perceva Dev show the doors early)
  *   20/12 – 31/01  the doors are up: the card on Práticas, "em cartaz" and
  *                  the card on Módulos
  *   from 01/02     writing is closed; whoever has a letter keeps the Módulos
@@ -29,6 +31,16 @@ import type { DimensionId, TaskTemplateWithSubs } from '@/lib/db/types';
 /** OTA kill-switch: false hides every door of the campaign. A letter that
  *  was already kept stays readable on its route. */
 export const LETTER_ENABLED: boolean = true;
+
+/**
+ * Builds that open the letter ahead of its calendar: a development build and
+ * the Perceva Dev (perceva.app.dev), the owner's test app that runs on its
+ * own, away from the PC. The store app (perceva.app) never does.
+ */
+const OPENS_EARLY: boolean =
+  __DEV__ ||
+  Constants.expoConfig?.android?.package === 'perceva.app.dev' ||
+  Constants.expoConfig?.ios?.bundleIdentifier === 'perceva.app.dev';
 
 /** The year the letter wishes for. */
 export const LETTER_YEAR = 2027;
@@ -62,12 +74,12 @@ export const LETTER_LAST_RETURN = '2027-12-31';
 /**
  * The invitation (the card on Práticas, "em cartaz") can only show in this
  * window, so a letter is only looked for there while it holds. A
- * development build opens it ahead of the calendar.
+ * development build and the Perceva Dev open it ahead of the calendar.
  */
 export function letterInviteWindow(todayKey?: string): boolean {
   if (!LETTER_ENABLED) return false;
   const phase = letterPhase(todayKey);
-  return phase === 'open' || (phase === 'before' && __DEV__);
+  return phase === 'open' || (phase === 'before' && OPENS_EARLY);
 }
 
 /**
@@ -77,7 +89,7 @@ export function letterInviteWindow(todayKey?: string): boolean {
  */
 export function letterReturnsWindow(todayKey: string = dateKeyFromLocal(new Date())): boolean {
   if (!LETTER_ENABLED) return false;
-  if (letterPhase(todayKey) === 'before' && !__DEV__) return false;
+  if (letterPhase(todayKey) === 'before' && !OPENS_EARLY) return false;
   return todayKey <= LETTER_LAST_RETURN;
 }
 

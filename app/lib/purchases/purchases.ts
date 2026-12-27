@@ -84,6 +84,24 @@ export async function getCurrentOffering(): Promise<PurchasesOffering | null> {
   return offerings.current ?? null;
 }
 
+/**
+ * iOS only: which of these products this Apple ID can still start the
+ * introductory offer (the free trial) on. Only ELIGIBLE counts: unknown,
+ * ineligible, no offer or an error all leave the product out, so the
+ * paywall shows the normal price instead of a trial Apple won't give.
+ * Google filters offers by eligibility itself (see trial.ts).
+ */
+export async function introEligibleProductIds(productIds: string[]): Promise<string[]> {
+  if (Platform.OS !== 'ios' || productIds.length === 0 || !ensureConfigured()) return [];
+  try {
+    const statuses = await Purchases!.checkTrialOrIntroductoryPriceEligibility(productIds);
+    const eligible = Purchases!.INTRO_ELIGIBILITY_STATUS.INTRO_ELIGIBILITY_STATUS_ELIGIBLE;
+    return productIds.filter((id) => statuses[id]?.status === eligible);
+  } catch {
+    return [];
+  }
+}
+
 export type PurchaseOutcome = 'premium' | 'cancelled' | 'pending';
 
 /**

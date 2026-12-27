@@ -96,8 +96,16 @@ export type AppEventName =
   | 'letter_shared'
   /** The card screen opened. */
   | 'letter_card_opened'
+  /** The card went out as an image: the share sheet opened with it (1.5.0 binary on). */
+  | 'letter_card_image_shared'
   /** The person deleted the letter. */
-  | 'letter_deleted';
+  | 'letter_deleted'
+  /**
+   * Conectividades: a source switched on or off. Props: `source` (health |
+   * screen_time) ONLY, plus the envelope — never a value read from the source.
+   */
+  | 'connect_on'
+  | 'connect_off';
 
 export type AppEventProps = Record<string, string | number | boolean | null>;
 

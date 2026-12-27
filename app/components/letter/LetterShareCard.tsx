@@ -10,8 +10,8 @@ import { DIMENSION_META } from '@/theme/dimensions';
 
 /**
  * The card the person shows a witness — a 9:16 story-shaped picture made to
- * be screenshotted (the app cannot hand out an image before the 1.5.0 build
- * brings view-shot; until then this screen IS the image).
+ * be screenshotted, and, in a binary with view-shot (1.5.0 on), captured as
+ * a PNG exactly as drawn here (app/carta-cartao.tsx, lib/shareImage.ts).
  *
  * It follows the campaign's first rule (lib/letter.ts): it shows the seal,
  * the AREAS of the wishes and the first step, never a wish's text. The step
