@@ -65,6 +65,15 @@ jobs:
           npx -y deno@2.9.6 check --no-lock index.ts
           npx -y deno@2.9.6 test --no-lock --allow-env
 
+      - name: Test (Sign in with Apple)
+        working-directory: supabase/functions
+        run: |
+          # Run from a folder that has its own deno.json: from _shared, Deno falls back to
+          # the repository's package.json and asks for @types/node in node_modules.
+          (cd apple-credential && npx -y deno@2.9.6 test --no-lock ../_shared/apple_test.ts)
+          (cd apple-credential && npx -y deno@2.9.6 check --no-lock index.ts)
+          (cd delete-account && npx -y deno@2.9.6 check --no-lock index.ts)
+
   # Staging only. This reaches the internal test APK, NOT the Play Store app —
   # that one listens on the `production` channel. Merging to main does not ship
   # to real users; promote deliberately via the "Promote to Production"
